@@ -109,9 +109,7 @@ for revision in (['baseline'] if args.baseline_ref else []) + ['current']:
     source = {}
     for name in ['cnc_sidebar.h', 'cnc_eyes.cpp', 'codex_mod.h', 'unitcard_mod.h']:
         path = 'game/' + name
-        source[name] = (root / path).read_text() if revision == 'current' else subprocess.check_output(['git', 'show', args.baseline_ref + ':' + path], cwd=root, text=True)
-    if revision == 'current':
-        source['cnc_eyes.cpp'] = eyes_source.text(root)
+        source[name] = eyes_source.header(root, path) if revision == 'current' else subprocess.check_output(['git', 'show', args.baseline_ref + ':' + path], cwd=root, text=True)
     sidebar = source['cnc_sidebar.h']
     enum = re.search(r'enum SbHit\s*\{[^}]+\};', sidebar).group()
     defines = '\n'.join(re.search(r'^#define ' + name + r' .+$', sidebar, re.M).group()

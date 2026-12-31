@@ -96,8 +96,12 @@ try:
     here = Path(__file__).resolve().parent.parent / 'game'
     if not calibration.get('passed') or calibration.get('errors'):
         raise ValueError('native calibration failed')
-    for key, path in [('source_sha256', here / 'bibenh_mod.h'),
-                      ('helper_sha256', here / 'gate_bibhue_calibration.py'),
+    sys.path.insert(0, str(here.parent / 'tools'))
+    import eyes_source
+    # The shader is in one of the eyes_*.cpp files; the calibration read both together.
+    if calibration.get('source_sha256') != hashlib.sha256(eyes_source.read(here / 'bibenh_mod.h').encode()).hexdigest():
+        raise ValueError('native calibration identity differs: source_sha256')
+    for key, path in [('helper_sha256', here / 'gate_bibhue_calibration.py'),
                       ('pack_sha256', Path('bibenh.pack'))]:
         if calibration.get(key) != digest(path):
             raise ValueError('native calibration identity differs: ' + key)
@@ -116,7 +120,7 @@ try:
            if r['kind'] == 'road' and r['theater'] == 'TEMPERATE'):
         raise ValueError('old grey-road pink fault was not witnessed')
     notes.append('six source-native calibration means within3; old grey-road fault witnessed; exterior exact')
-except (OSError, ValueError, KeyError, TypeError) as error:
+except (OSError, ValueError, KeyError, TypeError, ImportError) as error:
     bad.append('controlled calibration: ' + str(error))
 
 

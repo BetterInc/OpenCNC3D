@@ -4,6 +4,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 import struct
 import subprocess
 
@@ -107,12 +111,12 @@ def main():
     args.repo = args.repo.resolve()
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=False)
-    current = (args.repo / "game/ebld_mod.h").read_text()
+    current = eyes_source.header(args.repo, "game/ebld_mod.h")
     previous = subprocess.check_output(["git", "show", args.reference + ":game/ebld_mod.h"], cwd=args.repo, text=True)
     extracted = "\n".join(function(current, name) for name in ("ebld_resident", "ebld_resident_stage"))
     reference = function(previous, "ebld_resident").replace("ebld_resident(", "reference_resident(")
-    header = (args.repo / "game/ebld_texture_mask.h").read_text()
-    service_source = (args.repo / "game/building_service.h").read_text()
+    header = eyes_source.header(args.repo, "game/ebld_texture_mask.h")
+    service_source = eyes_source.header(args.repo, "game/building_service.h")
     service_start = service_source.index("static long bservice_upload(")
     service_end = service_source.index("\n}", service_start) + 2
     service = service_source[service_start:service_end].replace("bservice_upload(", "source_bservice_upload(", 1)

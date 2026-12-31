@@ -5,6 +5,10 @@ native grey-road witness exercises the old pink fault. World captures in
  gate_bibhue.py independently test the current terrain, lighting and post chain.
 """
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import eyes_source  # noqa: E402
+
 import argparse, hashlib, json, os, shlex, shutil, struct, subprocess, sys
 import numpy as np
 from PIL import Image, ImageFilter
@@ -92,7 +96,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     # The gate is copied to playable/ by the build; the measured shader stays in game/.
     source = Path(__file__).resolve().parent.parent / 'game' / 'bibenh_mod.h'
-    text = source.read_text()
+    text = eyes_source.read(source)
     native = text[text.index('struct BibEnhApron {'):text.index('static GLuint g_beProg = 0;')]
     cpp = output / 'probe.cpp'
     cpp.write_text(HEAD + native + BODY)
@@ -122,7 +126,7 @@ def main():
     if run.returncode:
         raise RuntimeError('hidden calibration renderer failed: %d' % run.returncode)
     rows, errors = measure(output, args.pack)
-    result = dict(passed=not errors, source_sha256=sha(source), pack_sha256=sha(args.pack), helper_sha256=sha(__file__), generated_source_sha256=sha(cpp), executable_sha256=sha(executable), rows=rows, errors=errors)
+    result = dict(passed=not errors, source_sha256=hashlib.sha256(text.encode()).hexdigest(), pack_sha256=sha(args.pack), helper_sha256=sha(__file__), generated_source_sha256=sha(cpp), executable_sha256=sha(executable), rows=rows, errors=errors)
     temporary = output / 'RESULTS.json.tmp'
     temporary.write_text(json.dumps(result, indent=2) + '\n')
     temporary.replace(output / 'RESULTS.json')

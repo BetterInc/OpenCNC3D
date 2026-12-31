@@ -1,10 +1,14 @@
 """Exercise the production contact-height builder on nonflat native banks."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import subprocess,tempfile,unittest
 ROOT=Path(__file__).resolve().parents[2]
 class NativeContact(unittest.TestCase):
  def test_native_heights_shared_edges_and_no_floor_mesh(self):
-  raw=(ROOT/'game/water_plane.h').read_text();a=raw.index('static int water_plane_lay_heights');b=raw.index('\n/* Build from precisely',a);fn=raw[a:b]
+  raw=eyes_source.header(ROOT, 'game/water_plane.h');a=raw.index('static int water_plane_lay_heights');b=raw.index('\n/* Build from precisely',a);fn=raw[a:b]
   code='''#include <vector>
 #include <cassert>
 #include <cmath>
@@ -16,7 +20,7 @@ int main(){g_waterPlane.level={-4};g_waterPlane.shoreBody={0,0,0,-1};water_plane
 '''
   with tempfile.TemporaryDirectory() as t:
    q=Path(t);(q/'test.cpp').write_text(code);subprocess.run(['clang++','-std=c++14',str(q/'test.cpp'),'-o',str(q/'test')],check=True);subprocess.run([str(q/'test')],check=True)
-  bed=(ROOT/'game/water_bed.h').read_text();self.assertNotIn('g_waterBedNodes',bed);self.assertNotIn('WATER_BANK_STEPS',bed)
+  bed=eyes_source.header(ROOT, 'game/water_bed.h');self.assertNotIn('g_waterBedNodes',bed);self.assertNotIn('WATER_BANK_STEPS',bed)
 
 # Reuse the camera/field fixture used to calibrate the older geometry gate, but
 # replace its generated bank lattice with the new empty-bed contract.

@@ -165,8 +165,9 @@ def known_names():
     t = open(os.path.join(REPO, "audio", "sfxtable.c"), encoding="latin-1").read()
     names |= set(re.findall(r'\{"([A-Z0-9_]+)",', t))
     names |= set(re.findall(r'^\s*"([A-Z0-9_]+)",', t, re.M))
-    for f in ("app/campaign.c", *eyes_source.paths(REPO)):
-        names |= set(re.findall(r'"([A-Z0-9_]+)\.AUD"', open(os.path.join(REPO, f), encoding="latin-1").read()))
+    for t in (open(os.path.join(REPO, "app", "campaign.c"), encoding="latin-1").read(),
+              eyes_source.text(REPO, encoding="latin-1")):
+        names |= set(re.findall(r'"([A-Z0-9_]+)\.AUD"', t))
     return names
 
 

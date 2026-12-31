@@ -2,8 +2,12 @@
 """Compile the actual generated-mesh finalizer against bounded data fixtures."""
 import argparse,hashlib,json,subprocess
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=Path);p.add_argument('--out',required=True,type=Path);a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
-source=a.repo/'game/ebld_mod.h';s=source.read_text();start=s.index('static int ebld_mesh_end(PackMesh& pm)');cur=s.index('{',start);depth=0
+source=a.repo/'game/ebld_mod.h';s=eyes_source.read(source);start=s.index('static int ebld_mesh_end(PackMesh& pm)');cur=s.index('{',start);depth=0
 for i in range(cur,len(s)):
  if s[i]=='{':depth+=1
  elif s[i]=='}':

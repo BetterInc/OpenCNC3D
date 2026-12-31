@@ -4,6 +4,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 import struct
 import subprocess
 import zlib
@@ -63,9 +67,9 @@ def main():
     args.out = args.out.resolve()
     args.out.mkdir(parents=True, exist_ok=False)
     source_paths = ("game/n64fix_mod.h", "game/ebld_mod.h")
-    current = [(args.repo / name).read_text() for name in source_paths]
+    current = [eyes_source.header(args.repo, name) for name in source_paths]
     previous = [subprocess.check_output(["git", "show", args.reference + ":" + name], cwd=args.repo, text=True) for name in source_paths]
-    filter_source = (args.repo / "game/fx_filter.h").read_text()
+    filter_source = eyes_source.header(args.repo, "game/fx_filter.h")
     start = filter_source.index("FX_MAYBE_UNUSED static long fx_bleed_rgba(")
     finish = filter_source.index("\n}", start) + 2
     bleed = filter_source[start:finish].replace("FX_MAYBE_UNUSED ", "", 1)

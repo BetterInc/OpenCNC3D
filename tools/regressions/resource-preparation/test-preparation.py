@@ -4,6 +4,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 import re
 import subprocess
 
@@ -23,7 +27,7 @@ args.out = args.out.resolve()
 args.out.mkdir(parents=True, exist_ok=False)
 source = Path(__file__).with_name('preparation-test.cpp')
 binary = args.out / ('test.exe' if os.name == 'nt' else 'test')
-command = [args.compiler, '-std=c++14', '-O2', '-I' + str(args.repo / 'game'),
+command = [args.compiler, '-std=c++14', '-O2', '-I' + str(eyes_source.tree(args.repo, args.out / 'source') / 'game'),
            str(source), '-o', str(binary)] + args.cxxflag
 if args.windows_headroom:
     command.append('-DTEST_WINDOWS_HEADROOM=1')

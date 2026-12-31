@@ -2,10 +2,14 @@
 """Data-only tests of the actual automatic logger; no SDL windows or GL drivers."""
 import argparse,csv,json,subprocess,tempfile,time
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
 p=argparse.ArgumentParser();p.add_argument('--repo',type=Path,default=Path(__file__).resolve().parents[3]);p.add_argument('--out',type=Path);p.add_argument('--cxx',default='c++');a=p.parse_args()
 def run(out):
     out.mkdir(parents=True,exist_ok=True);exe=out/'diagnostic-session-test'
-    src=a.repo/'tools/performance/windows-diagnostic/diagnostic-session-test.cpp'
+    test='tools/performance/windows-diagnostic/diagnostic-session-test.cpp'
+    src=eyes_source.tree(a.repo,out/'source',a.repo/test)/test
     subprocess.run([a.cxx,'-std=c++14','-O2','-pthread',str(src),'-o',str(exe)],check=True)
     checks=0
     for mode in ('off','permission','queue','writeerror','long','gaps','missions','privacy','caps','collision','partial','blocked'):

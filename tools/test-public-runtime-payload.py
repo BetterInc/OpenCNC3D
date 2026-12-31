@@ -5,6 +5,10 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+
 import random
 import shutil
 import struct
@@ -194,7 +198,7 @@ def main():
         checks.append('windows-cooked-strip-then-reduce'if cooked else'windows-developer-preserves-debug-donor-and-provenance')
     # Compile the production loader body itself. GL calls capture its final atlas
     # in CPU memory; there is no GL context, game process, geometry or shader.
-    header=(ROOT/'game/terrain_surface.h').read_text()
+    header=eyes_source.header(ROOT, 'game/terrain_surface.h')
     function=header[header.index('static void terrain_surface_material_place('):header.index('static GLuint terrain_surface_normal_program(')]
     prefix=r'''#include <algorithm>
 #include <cmath>

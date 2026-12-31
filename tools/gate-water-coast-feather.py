@@ -70,7 +70,7 @@ def function(text, name):
 def production_order(source):
     td = function(eyes_source.text(source), 'draw_frame')
     terrain = function(eyes_source.text(source), 'draw_terrain')
-    ra = function((source / 'game/ra3d_terrain.h').read_text() + eyes_source.text(source), 'ra3d_world_ground')
+    ra = function(eyes_source.header(source, 'game/ra3d_terrain.h') + eyes_source.text(source), 'ra3d_world_ground')
     td_start = td.index('draw_seabed();', td.index('ra3d_world_ground();'))
     td = td[td_start:td.index('water_shore_draw();', td_start)]
     ra_start = ra.index('ra3d_cache_frame();')
@@ -148,7 +148,7 @@ def main():
     p.add_argument('--prepare-only', action='store_true', help='Write/compile fixture without using the GPU')
     args = p.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    raw = (args.source / 'game/water_mod.h').read_text()
+    raw = eyes_source.header(args.source, 'game/water_mod.h')
     orders, structural = production_order(args.source)
     water_fs = declaration(raw, 'WATER_FS')
     structural['water_respects_exact_owner_without_replacing_native_feather'] = (
@@ -172,8 +172,9 @@ def main():
     opaque[:, :, 3] = solid
     native.tofile(args.output / 'native.rgba')
     opaque.tofile(args.output / 'opaque.rgba')
-    code = GPU.replace('RAIN_HEADER', str((args.source / 'game/rain_glsl.h').resolve()))
-    code = code.replace('BED_HEADER', str((args.source / 'game/water_virtual_bed.h').resolve()))
+    headers = eyes_source.tree(args.source, args.output / 'source').resolve() / 'game'
+    code = GPU.replace('RAIN_HEADER', str(headers / 'rain_glsl.h'))
+    code = code.replace('BED_HEADER', str(headers / 'water_virtual_bed.h'))
     code = code.replace('SHADERS', shaders).replace('ORDERS', ','.join(str(int(o[0] == 'water')) for o in orders))
     cpp, exe = args.output / 'coast-feather.cpp', args.output / 'coast-feather'
     cpp.write_text(code)

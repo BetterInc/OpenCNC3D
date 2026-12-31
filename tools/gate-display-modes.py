@@ -131,15 +131,15 @@ def run(repo, source, out, tag, cxx, sdl_flags, baseline=False):
     actual_renderer = eyes_source.text(source)
     functions += "\n" + function(actual_renderer, "game_display_wanted")
     functions += "\n" + function(actual_renderer, "opt_apply_display")
-    helper = (source / "game/fullscreen.h").read_text()
+    helper = eyes_source.header(source, "game/fullscreen.h")
     extra_fs = ""
     # New startup/status observers let the same test exercise the old mode-switching
     # implementation. They do not replace the baseline helper being measured.
     if "static int fs_window_mode(" not in helper:
-        functions += "\n" + function((repo / "game/fullscreen.h").read_text(), "fs_window_mode")
+        functions += "\n" + function(eyes_source.header(repo, "game/fullscreen.h"), "fs_window_mode")
     if "static void fs_set_change_handler(" not in helper:
         extra_fs = "typedef void (*FS_DisplayChanged)(SDL_Window*,int);\n" + function(
-            (repo / "game/fullscreen.h").read_text(), "fs_set_change_handler")
+            eyes_source.header(repo, "game/fullscreen.h"), "fs_set_change_handler")
     app = (source / "app/opencnc3d.cpp").read_text()
     bootstrap = ""
     anchor = "        const int actualMode = fs_window_mode(win);"
@@ -154,7 +154,7 @@ def run(repo, source, out, tag, cxx, sdl_flags, baseline=False):
         bootstrap = app[start:end]
     status = next(line for line in (source / "menu/enhanced_menu.cpp").read_text().splitlines()
                   if 'text("Current: ' in line)
-    assignments = "\n".join(line for line in (source / "game/dosopt_gl.h").read_text().splitlines()
+    assignments = "\n".join(line for line in eyes_source.header(source, "game/dosopt_gl.h").splitlines()
                             if "g_optState.vis.drawable_" in line)
     replacements = {
         "@FX_STATE@": str(repo / "game/fx_state.h"),

@@ -109,7 +109,7 @@ int main() {
             cpp = folder / "test.cpp"
             cpp.write_text(code)
             binary = folder / "test"
-            subprocess.run(["clang++", "-std=c++14", "-I", str(ROOT / "game"),
+            subprocess.run(["clang++", "-std=c++14", "-I", str(eyes_source.tree(ROOT, folder) / "game"),
                             str(cpp), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
 

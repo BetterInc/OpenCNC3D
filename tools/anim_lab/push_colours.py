@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Put the soldier colours saved in the anim lab into the game.
 
-    python3 tools/anim_lab/push_colours.py            # write them into game/cnc_eyes.cpp
+    python3 tools/anim_lab/push_colours.py            # write them into the game's source
     python3 tools/anim_lab/push_colours.py --check    # say whether the two agree, change nothing
 
 The lab saves to tools/anim_lab/colours.json:
@@ -9,7 +9,7 @@ The lab saves to tools/anim_lab/colours.json:
     {"gdi": {"team": [r, g, b], "cloth": [r, g, b], "amount": a}, "nod": {...}}
 
 linear values, exactly what the model shader takes. This rewrites the block between
-BEGIN SOLDIER PALETTE and END SOLDIER PALETTE in game/cnc_eyes.cpp and nothing else. The
+BEGIN SOLDIER PALETTE and END SOLDIER PALETTE, wherever in game/ it is, and nothing else. The
 same parser is what the lab's server reads the game's current values with, so the page
 can say whether what it shows is in the game yet.
 """

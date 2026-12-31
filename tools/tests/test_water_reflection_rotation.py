@@ -1,5 +1,9 @@
 """Exercise the production F5 schema and the water-only reflection direction."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import hashlib
 import subprocess
 import tempfile
@@ -77,7 +81,7 @@ class WaterReflectionRotation(unittest.TestCase):
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
 
     def test_production_shader_ownership(self):
-        water = (ROOT / "game/water_mod.h").read_text()
+        water = eyes_source.header(ROOT, "game/water_mod.h")
         for snippet in (
             'fx_set3f(prog, "uSunDir", -g_fxSunDir[0], -g_fxSunDir[1], -g_fxSunDir[2]);',
             "water_reflection_direction(g_fxSunDir, g_fx.water_reflection_yaw, reflectionLight);",

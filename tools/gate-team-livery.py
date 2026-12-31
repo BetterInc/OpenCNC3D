@@ -43,7 +43,7 @@ static void gl_upload_mips(const unsigned char* p,int w,int h){glTexImage2D(0,0,
 struct SimObject {int act,remap;char house[16];};
 static std::vector<SimObject> g_objects;
 '''
-filter_source=(r/'game/fx_filter.h').read_text();a=filter_source.index('static long fx_bleed_rgba');b=filter_source.index('\n/* Flip it',a);bleed='static int fx_bilfix_on=1;\n'+filter_source[a:b];text=text.replace('BLEED_IMPLEMENTATION',bleed)
+filter_source=eyes_source.header(r, 'game/fx_filter.h');a=filter_source.index('static long fx_bleed_rgba');b=filter_source.index('\n/* Flip it',a);bleed='static int fx_bilfix_on=1;\n'+filter_source[a:b];text=text.replace('BLEED_IMPLEMENTATION',bleed)
 a=s.index('struct LiveryFactionTexel');b=s.index('bool mips = false; };',a)+len('bool mips = false; };');text+=s[a:b]+'\n'
 a=s.index('enum { LIVERY_COUNT');b=s.index('/* Which PlayerColorType a house wears',a);text+=s[a:b]+'\n'
 text+='static std::map<std::string,int> g_liveryOf;static std::map<std::string,unsigned> g_liveryFactionOf;static bool g_liveryLive=false;\n'

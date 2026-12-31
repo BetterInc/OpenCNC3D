@@ -14,7 +14,7 @@ s=eyes_source.text(repo)
 def function(name):return eyes_source.function(s,name)+'\n'
 start=s.index('static const struct { int elem; int fxr; } VIS_FXR[]');end=s.index('\n};',start)+3
 adapters=s[start:end]+'\n'+''.join(function(n) for n in ['vis_clampi','prof_from_rows','rows_from_prof'])
-model=(repo/'game/model3d_mod.h').read_text()+s;m=re.search(r'static bool m3inf_set_now\(void\)\s*\{[^}]*\}',model);assert m;adapters+=m.group(0)+'\n'
+model=eyes_source.header(repo, 'game/model3d_mod.h')+s;m=re.search(r'static bool m3inf_set_now\(void\)\s*\{[^}]*\}',model);assert m;adapters+=m.group(0)+'\n'
 with tempfile.TemporaryDirectory(prefix='opencnc3d-infantry-') as d:
  work=pathlib.Path(d);(work/'production-adapters.inc').write_text(adapters)
  for f in ['fx_state.h','dosopt.h']:shutil.copy2(repo/'game'/f,work/f)

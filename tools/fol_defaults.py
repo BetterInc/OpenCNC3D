@@ -6,7 +6,7 @@ that file back at start, so a saved tuning already survives a restart in that fo
 does not survive into the next build: a fresh folder has no opencnc3d-fx.cfg and starts from
 the compiled defaults. This copies the BUSHES AND FOLIAGE dials (every key beginning
 fol_) from a saved file into the block between the FOLIAGE DEFAULTS markers in
-fx_defaults (game/fx_state.h), so every later build starts from them.
+fx_defaults (the FOLIAGE DEFAULTS block in game/), so every later build starts from them.
 
 Only that block is touched, and only keys already in it, so a saved file cannot move
 any other default by accident. A fol_ key in the file that the block does not carry is
@@ -19,8 +19,12 @@ Usage:
 import os, re, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-STATE = os.path.join(HERE, '..', 'game', 'fx_state.h')
+sys.path.insert(0, HERE)
+import eyes_source  # noqa: E402
+
 BEGIN = '/* FOLIAGE DEFAULTS BEGIN */'
+STATE = str(eyes_source.holding(os.path.join(HERE, '..'), BEGIN))
+NAME = 'game/' + os.path.basename(STATE)
 END = '/* FOLIAGE DEFAULTS END */'
 
 
@@ -48,7 +52,7 @@ def main():
     src = open(STATE).read()
     a, b = src.find(BEGIN), src.find(END)
     if a < 0 or b < 0 or b < a:
-        sys.exit('the FOLIAGE DEFAULTS markers are missing from game/fx_state.h')
+        sys.exit('the FOLIAGE DEFAULTS markers are missing from ' + NAME)
     block = src[a:b]
     changed, seen = [], set()
 
@@ -80,9 +84,9 @@ def main():
         print('%-18s %-10s -> %s' % (key, old, new))
     if write:
         open(STATE, 'w').write(src[:a] + block2 + src[b:])
-        print('wrote %d default(s) into game/fx_state.h' % len(changed))
+        print('wrote %d default(s) into %s' % (len(changed), NAME))
     else:
-        print('(dry run: pass --write to change game/fx_state.h)')
+        print('(dry run: pass --write to change %s)' % NAME)
 
 
 if __name__ == '__main__':

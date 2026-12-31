@@ -8,6 +8,10 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+
 import re
 import subprocess
 import sys
@@ -173,7 +177,7 @@ def main():
     p.add_argument('--source',type=Path,required=True,help='game/water_mod.h')
     p.add_argument('--output',type=Path,required=True)
     a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
-    raw=a.source.read_text();check_source(raw)
+    raw=eyes_source.read(a.source);check_source(raw)
     start=raw.index('#define WATER_COAST_FLOW_GLSL');end=raw.index('static const char* WATER_FS',start)
     parts=[]
     for line in raw[start:end].splitlines():

@@ -3,6 +3,10 @@
 import argparse
 import os
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 import re
 import subprocess
 import tempfile
@@ -82,7 +86,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[3])
     args = parser.parse_args()
-    source = (args.repo / "game" / "mesh_batch.h").read_text()
+    source = eyes_source.header(args.repo, "game/mesh_batch.h")
     names = ["mesh_batch_kept_find", "mesh_batch_evict_one", "mesh_batch_capacity", "mesh_batch_admit", "mesh_batch_keep"]
     runtime = "".join(extract_function(source, name) for name in names)
     with tempfile.TemporaryDirectory(prefix="opencnc3d-cache-admission-") as folder:
