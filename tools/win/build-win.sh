@@ -6,7 +6,8 @@
 #
 # Run tools/win/setup-toolchain.sh once first.
 #
-#   OPENCNC3D_WIN_JOBS=1 tools/win/build-win.sh   -> the brain compiled one file at a time
+#   OPENCNC3D_WIN_JOBS=1 tools/win/build-win.sh   -> the renderer and the brain compiled
+#                                                  one file at a time
 #
 # 64-BIT ONLY. Every program and DLL this script writes is x86-64 (PE32+), and any other
 # compiler host is refused below. The engine's pointers already live at 64-bit addresses
@@ -154,6 +155,7 @@ run_cc() {   # run_cc <compiler command...>
 tools/win/check-sources.sh
 
 . tools/win/sources.sh
+. tools/build-parts.sh
 
 HDR=""
 for c in brain/vanilla/tiberiandawn; do
@@ -260,29 +262,42 @@ echo "== renderer"
 # unions GCC rejects and clang accepts. Nothing in our own code relies on it. It would
 # also let a pointer-to-int truncation through as a warning, which in a 64-bit program is
 # a real bug; run_cc's search of the log is what stops the build on one.
-# -DOPENCNC3D_NO_MAIN compiles cnc_eyes.cpp as a library for opencnc3d-game.exe, exactly as the Mac
-# app build does. It is compiled twice because cnc_eyes.exe (what the gates drive) needs
-# the main() and opencnc3d-game.exe must not have two. Both take the build header, so
-# cnc_eyes.exe carries the same build mark the Mac renderer does.
-run_cc $CXX -std=c++14 -O3 -g $WIN_CPU -fms-extensions -fpermissive -DOPENCNC3D_NO_MAIN \
-     $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes_lib.o"
-run_cc $CXX -std=c++14 -O3 -g $WIN_CPU -fms-extensions -fpermissive \
-     $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes_main.o"
-# The app list can contain more than one translation unit. Compile every
-# listed source independently for both entry points; source-list parity alone
-# cannot catch a quoted list passed as one nonexistent filename.
-APP_OBJECTS=""
-APP_DIAGNOSTIC_OBJECTS=""
-for f in $WIN_APP_CPP; do
-    app_object="$OBJ/$(basename "$f" .cpp).o"
-    diagnostic_object="$OBJ/$(basename "$f" .cpp)_diagnostics.o"
-    run_cc $CXX -std=c++14 -O2 -g $WIN_CPU -fms-extensions -fpermissive \
-         $CDEFS $INC -I"$HDR" -c "$f" -o "$app_object"
-    run_cc $CXX -std=c++14 -O2 -g $WIN_CPU -fms-extensions -fpermissive \
-         -DOPENCNC3D_DIAGNOSTIC_APP=1 $CDEFS $INC -I"$HDR" -c "$f" -o "$diagnostic_object"
-    APP_OBJECTS="$APP_OBJECTS $app_object"
-    APP_DIAGNOSTIC_OBJECTS="$APP_DIAGNOSTIC_OBJECTS $diagnostic_object"
-done
+#
+# Each file on game/eyes_sources.txt is compiled once, and the objects go into all three
+# programs. -DOPENCNC3D_NO_MAIN makes them a library, exactly as the Mac app build does, and
+# KEEP_MAIN keeps the main() of cnc_eyes.exe (what the gates drive) under another name;
+# app/eyes_main.cpp calls it. SDL_MAIN_HANDLED stops SDL's header from renaming main() here
+# as well: only app/eyes_main.cpp and the game's own main() are SDL's to rename.
+# As many at a time as cores and memory allow, unless OPENCNC3D_WIN_JOBS says otherwise.
+date "+   started %H:%M:%S"
+PART_JOBS=${OPENCNC3D_WIN_JOBS:-$(build_jobs 1024)}
+PARTS_LOG="$LOG" parts_compile "$ROOT" game/eyes_sources.txt "" "$OBJ" "$PART_JOBS" \
+     env LC_ALL=C $CXX -std=c++14 -O3 -g $WIN_CPU -fms-extensions -fpermissive \
+     -DOPENCNC3D_NO_MAIN -DOPENCNC3D_KEEP_MAIN -Dmain=cnc_eyes_main -DSDL_MAIN_HANDLED \
+     $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" || {
+    echo "ERROR: the compiler failed; its messages are in $LOG" >&2
+    exit 1; }
+truncation_guard "$LOG"
+EYES_OBJ=$(part_objects "$OBJ" $WIN_EYES_CPP)
+run_cc $CXX -std=c++14 -O2 -g $CDEFS $INC -c app/eyes_main.cpp -o "$OBJ/eyes_main.o"
+date "+   finished %H:%M:%S"
+# The menu and game program, app/oc3d_sources.txt, compiled twice: the diagnostic program has
+# a define that its shared header reads, so it needs objects of its own.
+echo "== menu and game program"
+mkdir -p "$OBJ/diagnostics"
+compile_app() {   # compile_app <object folder> [extra defines]
+    _to=$1; shift
+    PARTS_LOG="$LOG" parts_compile "$ROOT" app/oc3d_sources.txt "" "$_to" "$PART_JOBS" \
+         env LC_ALL=C $CXX -std=c++14 -O2 -g $WIN_CPU -fms-extensions -fpermissive "$@" \
+         $CDEFS $INC -I"$HDR" || {
+        echo "ERROR: the compiler failed; its messages are in $LOG" >&2
+        exit 1; }
+    truncation_guard "$LOG"
+}
+compile_app "$OBJ"
+compile_app "$OBJ/diagnostics" -DOPENCNC3D_DIAGNOSTIC_APP=1
+APP_OBJECTS=$(part_objects "$OBJ" $WIN_APP_CPP)
+APP_DIAGNOSTIC_OBJECTS=$(part_objects "$OBJ/diagnostics" $WIN_APP_CPP)
 
 # EVERYTHING IS LINKED INTO THE PROGRAM, SDL2 INCLUDED, so no DLL travels beside the .exe.
 #
@@ -412,10 +427,10 @@ fi
 # The linker's option takes "reserve,commit" as one argument, so it is passed with -Xlinker:
 # -Wl splits at every comma and would hand the commit size to the linker as a file name.
 LDSTACK="-Xlinker --stack -Xlinker 2097152,524288"
-run_cc $CXX $LDSEC $LDSTACK -o "$OUT/cnc_eyes.exe" "$OBJ/cnc_eyes_main.o" $MANOBJ $COBJ $LIBDIRS $LIBS
-run_cc $CXX $LDSEC $LDSTACK -o "$OUT/opencnc3d-game.exe"    $APP_OBJECTS "$OBJ/cnc_eyes_lib.o" $RCOBJ $MANOBJ $COBJ $LIBDIRS $ARCHIVE_LIBS $LIBS -lbcrypt -lxmllite -ladvapi32 -lcomdlg32 -lwinspool
+run_cc $CXX $LDSEC $LDSTACK -o "$OUT/cnc_eyes.exe" "$OBJ/eyes_main.o" $EYES_OBJ $MANOBJ $COBJ $LIBDIRS $LIBS
+run_cc $CXX $LDSEC $LDSTACK -o "$OUT/opencnc3d-game.exe"    $APP_OBJECTS $EYES_OBJ $RCOBJ $MANOBJ $COBJ $LIBDIRS $ARCHIVE_LIBS $LIBS -lbcrypt -lxmllite -ladvapi32 -lcomdlg32 -lwinspool
 
-run_cc $CXX -mwindows $LDSEC $LDSTACK -o "$OUT/OpenCNC3D-Diagnostics.exe" $APP_DIAGNOSTIC_OBJECTS "$OBJ/cnc_eyes_lib.o" $RCOBJ $MANOBJ $COBJ $LIBDIRS $ARCHIVE_LIBS $LIBS -lbcrypt -lxmllite -ladvapi32 -lcomdlg32 -lwinspool
+run_cc $CXX -mwindows $LDSEC $LDSTACK -o "$OUT/OpenCNC3D-Diagnostics.exe" $APP_DIAGNOSTIC_OBJECTS $EYES_OBJ $RCOBJ $MANOBJ $COBJ $LIBDIRS $ARCHIVE_LIBS $LIBS -lbcrypt -lxmllite -ladvapi32 -lcomdlg32 -lwinspool
 PRODUCED="$PRODUCED $OUT/cnc_eyes.exe $OUT/opencnc3d-game.exe $OUT/OpenCNC3D-Diagnostics.exe"
 python3 tools/map-archive/stage.py build-native/map-archive/windows "$OUT"
 PRODUCED="$PRODUCED $OUT/archive.dll"

@@ -1,15 +1,19 @@
 """Source palette selection and explicit-mask reference regression without a GL window."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class RaInfantryColour(unittest.TestCase):
     def test_source_palette_material_reference_and_unchanged_remaps(self):
-        source = (ROOT / "game/cnc_eyes.cpp").read_text()
+        source = eyes_source.text(ROOT)
         marker = "static bool ra_infantry_campaign_palette(void)\n{"
         start = source.index(marker)
         end = source.index("\n}", start) + 2
@@ -105,7 +109,7 @@ int main() {
             cpp = folder / "test.cpp"
             cpp.write_text(code)
             binary = folder / "test"
-            subprocess.run(["clang++", "-std=c++14", "-I", str(ROOT / "game"),
+            subprocess.run(["clang++", "-std=c++14", "-I", str(eyes_source.tree(ROOT, folder) / "game"),
                             str(cpp), "-o", str(binary)], check=True)
             subprocess.run([str(binary)], check=True)
 

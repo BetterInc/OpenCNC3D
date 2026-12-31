@@ -2,7 +2,7 @@
 """Native exact wind-input cache tests without building or running the game.
 
 Install with wind-unique-cache-fixture.cpp.in in tools/perf. The default source is
-<repository>/game/cnc_eyes.cpp; --source accepts a private production candidate.
+<repository>/game/eyes_sources.txt; --source accepts a private production candidate.
 Supports Clang/GCC/MSVC. --arch arm64 --arch x86_64 selects both macOS targets.
 The fixture mocks pack/frame inputs and exercises source-key invalidation, cache
 capacity/eviction and bad_alloc fallback. It does not validate real mutation
@@ -19,6 +19,9 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
 
 TOKENS = re.compile(r'/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]')
 
@@ -50,8 +53,8 @@ def main():
     parser.add_argument('--arch', action='append', choices=('arm64', 'x86_64'), default=[])
     parser.add_argument('--artifacts', type=Path, help='Fresh directory for fixture, logs and source-bound receipt')
     args = parser.parse_args()
-    source_path = (args.source or args.repo / 'game/cnc_eyes.cpp').resolve()
-    source = source_path.read_text()
+    source_path = (args.source or args.repo / 'game/eyes_sources.txt').resolve()
+    source = args.source.read_text() if args.source else eyes_source.text(args.repo)
     if any(marker in source for marker in (
             'OPENCNC3D_WIND_UNIQUE_BENCH', 'OPENCNC3D_MESH_WIND_UNIQUE_BENCH')):
         raise ValueError('Use the production source, not the private benchmark variant')

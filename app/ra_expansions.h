@@ -1,6 +1,6 @@
 /* Original expansion missions, listed by the source-built installation manifest.
    A selectable row always has both its original INI and its own 3D scene. */
-static void ra_expansions_scan(void)
+void ra_expansions_scan(void)
 {
     g_specops.clear(); g_specopsRows.clear();
     FILE* f = fopen("ra3d/expansions.txt", "rb");
@@ -49,11 +49,11 @@ static void ra_expansions_scan(void)
     }
 }
 
-static bool ra_ant_scenario(const char* scen) {
+bool ra_ant_scenario(const char* scen) {
     return scen && strlen(scen)==7 && !strncmp(scen,"SCA0",4)
         && scen[4]>='1' && scen[4]<='4' && !strcmp(scen+5,"EA");
 }
-static bool ra_ants_installed(void) {
+bool ra_ants_installed(void) {
     for(int i=1;i<=4;i++) {
         char path[80];snprintf(path,sizeof path,"ra3d/missions/SCA%02dEA.INI",i);
         FILE* f=fopen(path,"rb");if(!f)return false;fclose(f);
@@ -62,7 +62,7 @@ static bool ra_ants_installed(void) {
     }
     return true;
 }
-static void ra_ants_scan(void) {
+void ra_ants_scan(void) {
     g_specops.clear();g_specopsRows.clear();
     FILE* f=fopen("ra3d/ants.txt","rb");if(!f)return;
     char line[512],family[24],code[16],name[384];

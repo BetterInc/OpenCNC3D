@@ -65,17 +65,28 @@ extern "C" {
 
 typedef struct FxFilterEntry { GLuint tex; GLint off_filter; } FxFilterEntry;
 
+#ifdef OPENCNC3D_EYES_PARTS
+extern FxFilterEntry fx_filter_reg[FX_FILTER_MAX];
+extern int  fx_filter_n;
+extern int  fx_filter_full;
+extern int  fx_filter_on;
+#else
 static FxFilterEntry fx_filter_reg[FX_FILTER_MAX];
 static int  fx_filter_n = 0;
 static int  fx_filter_full = 0;
 static int  fx_filter_on = 0;         /* THE switch. 0 = the shipped picture. */
+#endif
 
 /* The A/B for the two corrections bilinear filtering needs: the alpha bleed below and
    the half-texel atlas inset in draw_terrain. --nobilfix turns BOTH off, which is what
    lets gate G36g prove itself -- it renders the same frame with and without them and
    asserts the fault appears in one and not the other, rather than testing a threshold
    somebody guessed. The same reason --noshade, --nocmtint and --novshadow exist. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern int  fx_bilfix_on;
+#else
 static int  fx_bilfix_on = 1;
+#endif
 
 /* What to pass to glTexParameteri right now. `off` is what this site wants when the
    switch is off, which is what it always used to pass. */

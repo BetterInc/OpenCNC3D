@@ -1,5 +1,9 @@
 """Dry coast feathers continue across icons without changing land, alpha or the floor."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import subprocess
 import tempfile
 import unittest
@@ -9,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class WaterCoastFeather(unittest.TestCase):
     def test_td_atlas_scale_and_variant_offsets(self):
-        source = (ROOT / 'game/water_mod.h').read_text()
+        source = eyes_source.header(ROOT, 'game/water_mod.h')
         edt = source[source.index('#define WATER_EDT_INF'):
                      source.index('/* One separable box blur')]
         gutter = source[source.index('static void water_coast_gutter'):
@@ -40,7 +44,7 @@ static const TtSlot* tt_table(const char*,int* count){*count=2;return table;}
 static int ts_slot_of_cell(const PackCell& cell,int){return cell.slot;}
 static bool water_cell_wet(const PackCell& cell){return cell.holes;}
 static bool coast_mask_apply(unsigned char*,int,int,size_t,int,const char*,int,int){return false;}
-''' + edt + '\n#include "' + str(ROOT / 'game/water_coast_feather.h') + '"\n' + gutter + wiring + r'''
+''' + edt + '\n' + eyes_source.header(ROOT, 'game/water_coast_feather.h') + '\n' + gutter + wiring + r'''
 int main() {
     for(int scale:{1,5,6}) {
         const int pitch=26*scale,cell=24*scale,gutter=scale;
@@ -98,7 +102,7 @@ int main() {
             subprocess.run([str(executable)], check=True)
 
     def test_cross_icon_material_and_immutable_coverage(self):
-        source = (ROOT / 'game/water_mod.h').read_text()
+        source = eyes_source.header(ROOT, 'game/water_mod.h')
         edt = source[source.index('#define WATER_EDT_INF'):
                      source.index('/* One separable box blur')]
         code = r'''
@@ -107,7 +111,7 @@ int main() {
 #include <cmath>
 #include <cstring>
 #include <vector>
-''' + edt + '\n#include "' + str(ROOT / 'game/water_coast_feather.h') + '"\n' + r'''
+''' + edt + '\n' + eyes_source.header(ROOT, 'game/water_coast_feather.h') + '\n' + r'''
 int main() {
     // The right icon has no dry donor of its own. It must get the actual bank
     // across the logical template join, never a neighbouring atlas slot's blue.

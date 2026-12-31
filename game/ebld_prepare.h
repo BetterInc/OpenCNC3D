@@ -41,7 +41,11 @@ struct EbldPrepareState {
     std::set<int> constructing;
     std::map<int, uint64_t> requiredTextures;
 };
+#ifdef OPENCNC3D_EYES_PARTS
+extern EbldPrepareState g_ebldPrepare;
+#else
 static EbldPrepareState g_ebldPrepare;
+#endif
 /* (Red Alert's structures carry several full-size damaged, glow and overlay atlases each, and
    its whole base is prepared on the first tick: eight times the room, still under the headroom
    test where the system reports its memory) */
@@ -1016,7 +1020,11 @@ static void ebld_prepare_print_rejected(const char* when)
             g_ebldPrepare.rejectedCap, g_ebldPrepare.rejectedHeadroom, g_ebldPrepare.rejectedTransient,
             g_ebldPrepare.budgetHit ? 1 : 0, g_ebldPrepare.disabledByFailure ? 1 : 0, when);
 }
+#ifdef OPENCNC3D_EYES_PARTS
+void evhc_prepare_tick(void);  /* evhc_mod.h */
+#else
 static void evhc_prepare_tick(void);  /* evhc_mod.h */
+#endif
 static void ebld_prepare_loading(double budgetMs = 2000.0, bool deferRequired = false)
 {
     if (!ebld_prepare_on()) return;

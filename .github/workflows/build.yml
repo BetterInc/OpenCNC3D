@@ -218,7 +218,7 @@ jobs:
           MESA_SHA256: 13e1eac06eae95235d9fc539479e76249aae620073db2a9f3724c25a4d92f48c
         run: |
           7z x -y -oprograms package/*.zip > /dev/null
-          curl -fsSL --retry 3 -o mesa.7z "$MESA"
+          curl -fsSL --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30 -o mesa.7z "$MESA"
           echo "$MESA_SHA256  mesa.7z" | sha256sum -c -
           7z x -y -omesa mesa.7z x64 > /dev/null
           bin=$(dirname programs/*/cnc_eyes.exe)
@@ -265,6 +265,10 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           cd packages
+          # GitHub turns ~ in a file name into a dot, so do that before the sums are made.
+          for f in *~*; do
+            if [ -e "$f" ]; then mv -- "$f" "$(printf '%s' "$f" | tr '~' '.')"; fi
+          done
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release upload "$TAG" --clobber -- *

@@ -1924,7 +1924,7 @@ void TeamTypeClass::Write_INI(CCINIClass& ini)
         char buf[256];
 
         buf[0] = 0;
-        team->Build_INI_Entry(buf);
+        team->Build_INI_Entry(buf, sizeof(buf));
         ini.Put_String(INI_Name(), team->IniName, buf);
     }
 }
@@ -1946,8 +1946,9 @@ void TeamTypeClass::Write_INI(CCINIClass& ini)
  * HISTORY:                                                                                    *
  *   07/30/1996 JLB : Created.                                                                 *
  *=============================================================================================*/
-void TeamTypeClass::Build_INI_Entry(char* buf)
+void TeamTypeClass::Build_INI_Entry(char* buf, int size)
 {
+    char const* const end = buf + size;
     int code = 0;
     code |= IsRoundAbout ? 0x0001 : 0;
     code |= IsSuicide ? 0x0002 : 0;
@@ -1958,34 +1959,35 @@ void TeamTypeClass::Build_INI_Entry(char* buf)
     /*
     **	Output the general data for this team type.
     */
-    sprintf(buf,
-            "%d,%d,%d,%d,%d,%d,%d",
-            House,
-            code,
-            RecruitPriority,
-            InitNum,
-            MaxAllowed,
-            Origin,
-            TriggerTypes.Logical_ID(Trigger));
+    snprintf(buf,
+             end - buf,
+             "%d,%d,%d,%d,%d,%d,%d",
+             House,
+             code,
+             RecruitPriority,
+             InitNum,
+             MaxAllowed,
+             Origin,
+             TriggerTypes.Logical_ID(Trigger));
     buf += strlen(buf);
 
     /*
     **	For every class in the team, record the class's name & desired count
     */
-    sprintf(buf, ",%d", ClassCount);
+    snprintf(buf, end - buf, ",%d", ClassCount);
     buf += strlen(buf);
     for (int i = 0; i < ClassCount; i++) {
-        sprintf(buf, ",%s:%d", Members[i].Class->IniName, Members[i].Quantity);
+        snprintf(buf, end - buf, ",%s:%d", Members[i].Class->IniName, Members[i].Quantity);
         buf += strlen(buf);
     }
 
     /*
     **	Record the # of missions, and each mission name & argument value.
     */
-    sprintf(buf, ",%d", MissionCount);
+    snprintf(buf, end - buf, ",%d", MissionCount);
     buf += strlen(buf);
     for (int i = 0; i < MissionCount; i++) {
-        sprintf(buf, ",%d:%d", MissionList[i].Mission, MissionList[i].Data.Value);
+        snprintf(buf, end - buf, ",%d:%d", MissionList[i].Mission, MissionList[i].Data.Value);
         buf += strlen(buf);
     }
 }

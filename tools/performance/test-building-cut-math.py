@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import subprocess,json,re
 import argparse
 p=argparse.ArgumentParser(description='Check actual building overlay alpha math against the original calculation.')
@@ -10,7 +14,7 @@ def func(s,n):
  while depth:depth+=(s[i]=='{')-(s[i]=='}');i+=1
  return s[a:i]
 orig='static unsigned char reference(float x, float z, int zone)\n{\n    const float ang = atan2f(-z, x) * (180.0f / EBLD_PI);\n    float d = ang - 45.0f * (float)zone;\n    while (d > 180.0f)  d -= 360.0f;\n    while (d < -180.0f) d += 360.0f;\n    float w = 1.0f - fabsf(d) / 45.0f;\n    if (w < 0.0f) w = 0.0f;\n    return (unsigned char)(255.0f * w + 0.5f);\n}'
-s=(private/'ebld_mod.h').read_text();assert 'static const float EBLD_PI = 3.14159265f;' in s;actual=func(s,'ebld_zone_alpha_angle')+'\n'+func(s,'ebld_zone_alpha')
+s=eyes_source.read(private/'ebld_mod.h');assert 'static const float EBLD_PI = 3.14159265f;' in s;actual=func(s,'ebld_zone_alpha_angle')+'\n'+func(s,'ebld_zone_alpha')
 code='''#include <cmath>\n#include <cstdio>\n#include <cstring>\n#include <cstdint>\n#define EBLD_PI 3.14159265358979323846f\n'''+orig+'\n'+actual+r'''
 int main(){unsigned long checks=0;uint32_t state=982451653;auto next=[&](){state^=state<<13;state^=state>>17;state^=state<<5;return state;};
  auto check=[&](float x,float z){float ang=atan2f(-z,x)*(180.0f/EBLD_PI);for(int zone=0;zone<8;zone++){unsigned char a=reference(x,z,zone),b=ebld_zone_alpha(x,z,zone),c=ebld_zone_alpha_angle(ang,zone);if(a!=b||a!=c){printf("FAIL %g %g %d %d %d %d\n",x,z,zone,a,b,c);return false;}checks++;}return true;};

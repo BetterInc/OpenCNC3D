@@ -7,6 +7,10 @@ rotors keep the existing landed-blade / airborne-disc replacement. No GL require
 import argparse
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 import subprocess
 import tempfile
 
@@ -14,7 +18,7 @@ p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--repo', type=Path, default=Path(__file__).resolve().parents[3])
 p.add_argument('--out', type=Path, required=True)
 a = p.parse_args()
-s = (a.repo / 'game/evhc_mod.h').read_text()
+s = eyes_source.header(a.repo, 'game/evhc_mod.h')
 start = s.index('static bool evhc_piece_shows(')
 begin = s.index('{', start)
 level = 1

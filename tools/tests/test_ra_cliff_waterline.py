@@ -1,17 +1,21 @@
 """Static cliff surf is removed locally; alpha, dry snow and distant details survive."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import subprocess,tempfile,unittest
 R=Path(__file__).resolve().parents[2]
 class CliffWaterline(unittest.TestCase):
  def test_production_whole_template_material(self):
-  s=(R/'game/water_mod.h').read_text();edt=s[s.index('static void water_edt_1d'):s.index('/* One separable box blur')]
+  s=eyes_source.header(R, 'game/water_mod.h');edt=s[s.index('static void water_edt_1d'):s.index('/* One separable box blur')]
   c='''#include <algorithm>
 #include <cmath>
 #include <vector>
 #include <cstring>
 #include <cassert>
 static const double WATER_EDT_INF=1e20;
-'''+edt+'\n'+(R/'game/ra3d_cliff_material.h').read_text()+'''
+'''+edt+'\n'+eyes_source.header(R, 'game/ra3d_cliff_material.h')+'''
 int main(){const int w=48,h=48;std::vector<unsigned char> rgb(w*h*3),wet(w*h,0),mask;
 for(int y=0;y<h;y++)for(int x=0;x<w;x++){int i=y*w+x;rgb[i*3]=95;rgb[i*3+1]=78;rgb[i*3+2]=60;
 if(y>=40){wet[i]=1;rgb[i*3]=35;rgb[i*3+1]=85;rgb[i*3+2]=110;}}

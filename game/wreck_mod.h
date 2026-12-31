@@ -66,12 +66,12 @@
    g_walls and the shroud use. Filled once at scenario start; the terrain does not
    change under it. */
 struct WreckCell { int x, y; };
-static std::vector<WreckCell> g_wrecks;
+extern std::vector<WreckCell> g_wrecks;
 
 /* Off switches, in the shape the other passes use: one for the feature and one for the
    mesh lookup's one-time cache. */
-static bool g_wreckDraw = true;
-static int  g_wreckMesh = -2;      /* -2 not looked up yet, -1 looked up and absent */
+extern bool g_wreckDraw;
+extern int  g_wreckMesh;      /* -2 not looked up yet, -1 looked up and absent */
 
 /* THE PACK CODE. The bake names this mesh after the PC template, for the reason at the
    top of this file: the cartridge has no name of its own to use. */
@@ -86,129 +86,15 @@ static int  g_wreckMesh = -2;      /* -2 not looked up yet, -1 looked up and abs
    pixels landed relative to the ground point printed here. */
 static const float WRECK_YLIFT = 0.0f;
 
-/* WHERE THE BRAIN ACTUALLY PUT StaticCells, found rather than assumed: the first
-   NUL-terminated string in the raw buffer that ends in ".tga", walked back to its
-   start. Every exported cell name ends that way and nothing before StaticCells does,
-   so the first hit IS the array. Returns (size_t)-1 when the buffer holds no cell name
-   at all, which is a different failure and is reported as one. */
-static size_t wreck_brain_cells_offset(const CNCMapDataStruct& md)
-{
-    const unsigned char* raw = (const unsigned char*)&md;
-    for (size_t k = 0; k + 8 < sizeof md; k++) {
-        if (memcmp(raw + k, ".tga", 4) == 0) {
-            size_t j = k;
-            while (j > 0 && raw[j - 1] != 0) j--;
-            return j;
-        }
-    }
-    return (size_t)-1;
-}
+size_t wreck_brain_cells_offset(const CNCMapDataStruct& md);
 
-/* THE PRINTED ASSERTION. One line in every log, whichever way it goes, because a silent
-   agreement is worth as much as a silent disagreement is dangerous. The machine-readable
-   line carries a VERDICT WORD and the two offsets beside it; the gate reads the verdict
-   and never the offsets, so a platform where the pair legitimately comes out elsewhere
-   still passes. */
-static bool wreck_layout_ok(const CNCMapDataStruct& md)
-{
-    const size_t host  = (size_t)offsetof(CNCMapDataStruct, StaticCells);
-    const size_t brain = wreck_brain_cells_offset(md);
-    if (brain == (size_t)-1) {
-        fprintf(stderr, "STATICCELLS|verdict=NOCELLS|host=%lu|brain=-1|skew=0|rec=%lu\n",
-                (unsigned long)host, (unsigned long)sizeof(CNCStaticCellStruct));
-        fprintf(stderr, "STATICCELLS: the brain returned a map buffer with no cell name "
-                        "in it, so its layout cannot be checked and no terrain "
-                        "decoration is read.\n");
-        return false;
-    }
-    fprintf(stderr, "STATICCELLS|verdict=%s|host=%lu|brain=%lu|skew=%+ld|rec=%lu\n",
-            (host == brain) ? "AGREE" : "DISAGREE",
-            (unsigned long)host, (unsigned long)brain,
-            (long)host - (long)brain,
-            (unsigned long)sizeof(CNCStaticCellStruct));
-    fprintf(stderr, "STATICCELLS: brain wrote the array at %lu, this build compiled it "
-                    "at %lu (skew %+ld), cell record %lu bytes -- %s\n",
-            (unsigned long)brain, (unsigned long)host,
-            (long)host - (long)brain,
-            (unsigned long)sizeof(CNCStaticCellStruct),
-            (host == brain) ? "AGREE" : "DISAGREE");
-    if (host != brain) {
-        fprintf(stderr,
-                "*** THE HOST AND THE BRAIN DISAGREE ABOUT CNCMapDataStruct.\n"
-                "*** Only StaticCells is affected: it is the sole field after "
-                "ScenarioName, which is char[_MAX_FNAME + _MAX_EXT], and those two "
-                "macros are set in cnc_eyes.cpp from the brain's own wwstd.h. Every "
-                "field before it (MapCellX..Theater, and ScenarioName's own start) is "
-                "at the same offset either way and is still correct.\n"
-                "*** Nothing is read through the skew and no terrain decoration is "
-                "drawn. Rebuild both sides from one tree.\n");
-        return false;
-    }
-    return true;
-}
+bool wreck_layout_ok(const CNCMapDataStruct& md);
 
-/* Is this exported cell name the template the wreck stands on? The exported string is
-   "<IniName>_i<icon>.tga"; compare the stem case-insensitively and take the icon from
-   the struct's own field rather than by re-parsing the string, because the cartridge
-   selects on the (template, icon) PAIR and the pair is what has to match. */
-static bool wreck_is_our_cell(const CNCStaticCellStruct& c)
-{
-    if (c.IconNumber != 0)
-        return false;
-    const char* n = c.TemplateTypeName;
-    const char* w = WRECK_TYPE_CODE;
-    size_t i = 0;
-    for (; w[i]; i++) {
-        char a = n[i], b = w[i];
-        if (a >= 'a' && a <= 'z') a = (char)(a - 'a' + 'A');
-        if (b >= 'a' && b <= 'z') b = (char)(b - 'a' + 'A');
-        if (a != b) return false;
-    }
-    return n[i] == '_' && n[i + 1] == 'i';
-}
+bool wreck_is_our_cell(const CNCStaticCellStruct& c);
 
-/* Read the scenario's terrain once. Safe to call on a brain that failed the layout
-   check: it simply records nothing. */
-static void wreck_scan(const CNCMapDataStruct& md)
-{
-    g_wrecks.clear();
-    g_wreckMesh = -2;
-    if (!wreck_layout_ok(md))
-        return;
-    const int w = md.MapCellWidth, h = md.MapCellHeight;
-    if (w <= 0 || h <= 0)
-        return;
-    long total = (long)w * (long)h;
-    if (total > (long)MAX_EXPORT_CELLS)
-        total = (long)MAX_EXPORT_CELLS;
-    for (long i = 0; i < total; i++) {
-        if (!wreck_is_our_cell(md.StaticCells[i]))
-            continue;
-        WreckCell c;
-        c.x = md.MapCellX + (int)(i % w);
-        c.y = md.MapCellY + (int)(i / w);
-        g_wrecks.push_back(c);
-    }
-    fprintf(stderr, "wreck: %d cell%s carry N64 draw index 38 (PC template 70 "
-                    "\"%s\", icon 0) on this map\n",
-            (int)g_wrecks.size(), g_wrecks.size() == 1 ? "" : "s", WRECK_TYPE_CODE);
-}
+void wreck_scan(const CNCMapDataStruct& md);
 
-/* The mesh, looked up once. A pack baked before this mesh existed simply has no such
-   type, and that is said once rather than silently drawing nothing forever. */
-static int wreck_mesh(void)
-{
-    if (g_wreckMesh != -2)
-        return g_wreckMesh;
-    std::map<std::string, PackType>::iterator it = g_pack.type.find(WRECK_TYPE_CODE);
-    g_wreckMesh = (it == g_pack.type.end()) ? -1 : it->second.mesh;
-    if (g_wreckMesh < 0 && !g_wrecks.empty())
-        fprintf(stderr, "wreck: this pack carries no \"%s\" mesh, so %d cell%s that "
-                        "should show one show bare ground. Re-bake the packs.\n",
-                WRECK_TYPE_CODE, (int)g_wrecks.size(),
-                g_wrecks.size() == 1 ? "" : "s");
-    return g_wreckMesh;
-}
+int wreck_mesh(void);
 
 /* The one predicate this pass applies, written once so that the draw and the dump can
    never answer differently about the same cell. */
@@ -218,71 +104,6 @@ static bool wreck_cell_visible(const WreckCell& c, int mi)
            && !shroud_cell_hidden(c.x, c.y);
 }
 
-/* Drawn with the walls' own two tests and the walls' own anchor. The cartridge's
-   cell-decoration path passes yaw 0 and takes its piece offset from entry 0 of the
-   connectivity table at RAM 0x802100D0, which is offset 0, so the model is UNROTATED on
-   the cell centre; face -1 is how this renderer spells that. Per-vertex ground for the
-   same reason the walls take it: the airframe is 0.81 x 0.67 cells and overhangs its
-   own cell, so a single ground height under the anchor would float one end of it on
-   any slope. */
-static void wreck_draw(void)
-{
-    if (!g_wreckDraw || g_wrecks.empty())
-        return;
-    const int mi = wreck_mesh();
-    if (mi < 0)
-        return;
-    g_meshGroundPerVertex = true;
-    for (size_t i = 0; i < g_wrecks.size(); i++) {
-        const WreckCell& c = g_wrecks[i];
-        if (!wreck_cell_visible(c, mi))
-            continue;
-        /* the remastered crashed Orca under Enhanced (ebld_terr.h), at the same anchor
-           and with the same per-vertex ground */
-        const int er = eterr_cell_draw(ETERR_WRECK, WRECK_TYPE_CODE, c.x, c.y, MODE_OPAQUE);
-        if (er == ETERR_OFF)
-            continue;
-        if (er == ETERR_NONE)
-            draw_mesh(mi, (float)c.x + 0.5f, (float)c.y + 0.5f, -1, MODE_OPAQUE,
-                      0, 0.0f, 0, 1.0f, WRECK_YLIFT);
-        g_nMesh++;
-    }
-    g_meshGroundPerVertex = false;
-}
+void wreck_draw(void);
 
-/* THE GATE'S OWN WINDOW ON THIS PASS, built like walldump's beside it and then carried
-   one step further, because walldump's shape is exactly what let a sibling gate report
-   green with a floating crate. A mesh index of -1 says the pack was not re-baked, and
-   drawn=0 on a cell the camera is looking at says the cull is wrong rather than the art
-   -- but neither says WHERE the model went. So this also prints, per cell, the anchor
-   the pass hands draw_mesh, the terrain height under that anchor, the lift added on top
-   of it, and the SCREEN POINT that ground position projects to under the camera as it
-   stands. The gate holds that screen point against the pixels that actually changed,
-   which is a claim about position that drawing in the wrong place cannot satisfy. */
-static void wreck_dump(int fbw, int fbh)
-{
-    const int mi = wreck_mesh();
-    int drawn = 0;
-    for (size_t i = 0; i < g_wrecks.size(); i++) {
-        const WreckCell& c = g_wrecks[i];
-        /* The SAME predicate the pass itself applies, evaluated here rather than read
-           back off the last frame, so the dump answers even before a frame has been
-           drawn, which is how walldump beside it behaves. */
-        const int shown = wreck_cell_visible(c, mi) ? 1 : 0;
-        drawn += shown;
-        const float ax = (float)c.x + 0.5f, az = (float)c.y + 0.5f;
-        const float gy = terrain_y(ax, az);
-        /* THE GROUND POINT, NOT THE MODEL'S ORIGIN, and the difference is the whole
-           value of this line. Projecting gy + WRECK_YLIFT would move this reference by
-           exactly the amount any lift moves the pixels, and the gate comparing the two
-           would agree with itself no matter how far off the ground the model floated.
-           gy alone is a fact about the terrain that the draw cannot influence. */
-        float col = -1.0f, row = -1.0f;
-        world_to_screen(ax, gy, az, fbw, fbh, &col, &row);
-        printf("WRECKDUMP|%d,%d|mesh=%d|drawn=%d|anchor=%.3f,%.3f|ground=%.3f|"
-               "lift=%.3f|screen=%.1f,%.1f\n",
-               c.x, c.y, mi, shown, ax, az, gy, WRECK_YLIFT, col, row);
-    }
-    printf("WRECKDUMP-END|cells=%d|drawn=%d|mesh=%d|code=%s|fb=%dx%d\n",
-           (int)g_wrecks.size(), drawn, mi, WRECK_TYPE_CODE, fbw, fbh);
-}
+void wreck_dump(int fbw, int fbh);

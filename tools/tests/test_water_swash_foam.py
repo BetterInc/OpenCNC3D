@@ -2,6 +2,10 @@
 import importlib.util
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import subprocess
 import sys
 import tempfile
@@ -11,7 +15,7 @@ GATE=ROOT/'tools/gate-water-swash-foam.py'
 spec=importlib.util.spec_from_file_location('foam_gate',GATE);gate=importlib.util.module_from_spec(spec);spec.loader.exec_module(gate)
 
 class SwashFoam(unittest.TestCase):
-    def source(self):return (ROOT/'game/water_mod.h').read_text()
+    def source(self):return eyes_source.header(ROOT, 'game/water_mod.h')
     def run_gate(self,raw):
         with tempfile.TemporaryDirectory(prefix='cnc3d-foam-life-')as t:
             p=Path(t);(p/'water.h').write_text(raw)

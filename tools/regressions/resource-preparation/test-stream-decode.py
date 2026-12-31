@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 import argparse,subprocess,json,re
 p=argparse.ArgumentParser();p.add_argument('--source',type=Path,default=Path(__file__).parent/'prototype/game/ebld_mod.h');p.add_argument('--out',type=Path,default=Path(__file__).parent/'decode-test');a=p.parse_args();a.out.mkdir(exist_ok=True)
-s=a.source.read_text();st=s.index('static bool ebld_inflate_texture(');beg=s.index('{',st);end=beg+1;depth=1
+s=eyes_source.read(a.source);st=s.index('static bool ebld_inflate_texture(');beg=s.index('{',st);end=beg+1;depth=1
 while depth:depth+=(s[end]=='{')-(s[end]=='}');end+=1
 code=r'''#include <cstdio>
 #include <cstring>

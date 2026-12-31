@@ -3,26 +3,26 @@
 /* Opaque sun depth needs positions alone. Fill its shared position store directly,
    keeping the original CPU equations and the CPU pose for later colour/normal passes.
    Unsupported articulation, wind, animation and geometry retain draw_mesh's loop. */
-static int mesh_depth_direct_mode() {
+inline int mesh_depth_direct_mode() {
     static const int mode=[](){const char* p=getenv("OPENCNC3D_MESH_DEPTH_DIRECT");
         return !p?1:!strcmp(p,"0")?0:!strcmp(p,"verify")?2:1;}();return mode;
 }
 #include "mesh_transform_four.h"
-static bool mesh_depth_four_enabled() {
+inline bool mesh_depth_four_enabled() {
     static const bool on=[](){const char* p=getenv("OPENCNC3D_MESH_DEPTH_FOUR");
 return !p||strcmp(p,"0"); // Native Mac bundle and Windows strict-corner proof.
 }();return on;
 }
-static unsigned long long g_meshDepthFourBlocks=0;
-static unsigned long long g_meshDepthLoops=0,g_meshDepthDraws=0,g_meshDepthVertices=0;
-static unsigned long long g_meshDepthVerified=0,g_meshDepthBad=0,g_meshDepthFallbacks=0;
+extern unsigned long long g_meshDepthFourBlocks;
+extern unsigned long long g_meshDepthLoops,g_meshDepthDraws,g_meshDepthVertices;
+extern unsigned long long g_meshDepthVerified,g_meshDepthBad,g_meshDepthFallbacks;
 static void mesh_depth_direct_dump() {
     printf("MESHDEPTHFOUR|enabled=%d|blocks=%llu|vertices=%llu\n",mesh_depth_four_enabled()?1:0,g_meshDepthFourBlocks,g_meshDepthFourBlocks*4);
     printf("MESHDEPTHDIRECT|loops=%llu|draws=%llu|vertices=%llu|verified=%llu|bad=%llu|fallbacks=%llu\n",
         g_meshDepthLoops,g_meshDepthDraws,g_meshDepthVertices,g_meshDepthVerified,g_meshDepthBad,g_meshDepthFallbacks);
 }
 template<bool Extra,bool Wobble>
-static void mesh_depth_direct_fill(const PackMesh& mesh,const MeshPreparedEntry& source,
+void mesh_depth_direct_fill(const PackMesh& mesh,const MeshPreparedEntry& source,
         MeshGeometryPose& geometry,size_t first,const float* extra,float cx,float cz,
         float ground,float lift,float rc,float rs,float wsx,float wcx,float wsz,float wcz,
         bool verify,float* lo,float* hi) {
@@ -78,21 +78,9 @@ static void mesh_depth_direct_fill(const PackMesh& mesh,const MeshPreparedEntry&
         cursor++;
     }
 }
-static bool mesh_depth_direct_prepare(const Pack& src,const PackMesh& mesh,MeshGeometryPose& geometry,
+bool mesh_depth_direct_prepare(const Pack& src,const PackMesh& mesh,MeshGeometryPose& geometry,
         size_t first,size_t last,const float* extra,float cx,float cz,float ground,float lift,
-        float rc,float rs,bool wob,float wsx,float wcx,float wsz,float wcz,bool verify,float* lo,float* hi) {
-    const auto* source=mesh_prepared_source(src,mesh,first,last,MODE_OPAQUE,true,false,false,true);
-    if(!source||!source->compatible||source->corners.empty()||source->corners.size()>16u*1024u*1024u/(3*sizeof(float)))return false;
-    try {
-        if(!mesh_perf_switch("OPENCNC3D_MESH_DEPTH_DIRECT_ALLOC_OK"))throw std::bad_alloc();
-        g_meshGeometryUpload.resize(source->corners.size()*3);
-#define DEPTH_FILL(EXTRA,WOB) mesh_depth_direct_fill<EXTRA,WOB>(mesh,*source,geometry,first,extra,cx,cz,ground,lift,rc,rs,wsx,wcx,wsz,wcz,verify,lo,hi)
-        if(extra){if(wob)DEPTH_FILL(true,true);else DEPTH_FILL(true,false);}
-        else{if(wob)DEPTH_FILL(false,true);else DEPTH_FILL(false,false);}
-#undef DEPTH_FILL
-        g_meshDepthLoops++;g_meshDepthVertices+=source->corners.size();return true;
-    } catch(const std::bad_alloc&){return false;}
-}
+        float rc,float rs,bool wob,float wsx,float wcx,float wsz,float wcz,bool verify,float* lo,float* hi);
 static void mesh_depth_direct_compare(const MeshBatch& output,const float* lo,const float* hi) {
     g_meshDepthVerified++;bool same=output.vertices.size()*3==g_meshGeometryUpload.size();
     for(size_t i=0;same&&i<output.vertices.size();i++)same=!memcmp(output.vertices[i].p,&g_meshGeometryUpload[i*3],3*sizeof(float));

@@ -9,11 +9,16 @@
    share this budget. Building slots remain separate. Engine explosion particles,
    shock pulses and scorch marks run independently of admission.
    The launch-time switch retains the original path for native comparisons. */
-static bool vehicle_budget_enabled() {
+inline bool vehicle_budget_enabled() {
     static const bool on=[](){const char* p=getenv("OPENCNC3D_VEHICLE_DESTRUCTION_VIEW");return !p||strcmp(p,"0");}();return on;
 }
+#ifdef OPENCNC3D_EYES_PARTS
+extern std::uint64_t g_vehicleDestructionSlots[2],g_vehicleDestructionNext;
+extern unsigned g_vehicleDestructionAdmitted,g_vehicleDestructionEffectsOnly,g_vehicleDestructionReleased,g_vehicleDestructionHigh;
+#else
 static std::uint64_t g_vehicleDestructionSlots[2]={0,0},g_vehicleDestructionNext=0;
 static unsigned g_vehicleDestructionAdmitted=0,g_vehicleDestructionEffectsOnly=0,g_vehicleDestructionReleased=0,g_vehicleDestructionHigh=0;
+#endif
 static unsigned vehicle_budget_active() {
     return (g_vehicleDestructionSlots[0]!=0)+(g_vehicleDestructionSlots[1]!=0);
 }

@@ -5,6 +5,8 @@ Never changes repo sources, live settings, cursor position, or the Dock runtime.
 """
 import argparse, hashlib, json, os, pathlib, shlex, shutil, subprocess, sys, tempfile
 from PIL import Image
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2]))
+import eyes_source
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -50,18 +52,23 @@ for name in subprocess.check_output(["git", "ls-files", "--cached", "--others", 
 if not (src / "brain/vanilla").exists():
     (src / "brain/vanilla").symlink_to(repo / "brain/vanilla", target_is_directory=True)
 shutil.copy2(repo / "game/opencnc3d_build.h", src / "game/opencnc3d_build.h")
+if (repo / "game/eyes_sources.txt").is_file():
+    shutil.copy2(repo / "game/eyes_sources.txt", src / "game/eyes_sources.txt")
 source_head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
-input_files = {n: digest(src / n) for n in ["game/cnc_eyes.cpp", "game/dosopt_gl.h", "game/dosopt.h", "game/fullscreen.h", "menu/enhanced_menu.cpp"]}
+input_files = {n: digest(src / n) for n in [*eyes_source.paths(src), "game/dosopt_gl.h", "game/dosopt.h", "game/fullscreen.h", "menu/enhanced_menu.cpp"]}
 assert all(digest(repo / n) == sha for n, sha in input_files.items()), "Source changed during export; run again."
 
-s = (src / "game/cnc_eyes.cpp").read_text()
 needle = "g_mouseScrC = (float)mx; g_mouseScrR = (float)my;"
-assert s.count(needle) == 3
-s = s.replace(needle, "mx = 600; my = 500; " + needle)
+assert eyes_source.text(src).count(needle) == 3
+for part in eyes_source.paths(src):
+    s = (src / part).read_text()
+    (src / part).write_text(s.replace(needle, "mx = 600; my = 500; " + needle))
+options_source = eyes_source.holding(src, "\nint game_visuals_open(")
+s = options_source.read_text()
 start = s.index("int game_visuals_open(")
 needle = "    dopt_bind_visuals(&g_optState, opt_apply_visuals);"
 s = s[:start] + s[start:].replace(needle, '    if (getenv("CURSOR_TEST_CONTROLS") && *getenv("CURSOR_TEST_CONTROLS")) g_optState.page = DOPT_PAGE_CONTROLS;\n' + needle, 1)
-(src / "game/cnc_eyes.cpp").write_text(s)
+options_source.write_text(s)
 shutil.copy2(pathlib.Path(__file__).with_name("cursor-lifecycle-harness.cpp"), src / "game/cursor_probe.cpp")
 # Compare the same caret blink phase in both controls; the real game keeps its clock.
 menu_source = src / "menu/enhanced_menu.cpp"

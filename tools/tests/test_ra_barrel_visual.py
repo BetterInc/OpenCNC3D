@@ -1,5 +1,9 @@
 """Verify RA barrel presentation size and native base independently of a GL window."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import re
 import subprocess
 import sys
@@ -65,7 +69,7 @@ int main() {
         with tempfile.TemporaryDirectory() as directory:
             folder=Path(directory)
             (folder/'test.cpp').write_text(code)
-            subprocess.run(['clang++','-std=c++14','-I',str(ROOT/'game'),
+            subprocess.run(['clang++','-std=c++14','-I',str(eyes_source.tree(ROOT,folder)/'game'),
                             str(folder/'test.cpp'),'-o',str(folder/'test')],check=True)
             subprocess.run([str(folder/'test')],check=True)
 
@@ -75,7 +79,7 @@ int main() {
         # it moves the native base; silently retaining an obsolete base would hover.
         sys.path.insert(0,str(ROOT/'tools/art/remaster'))
         import bake_ebld
-        header=(ROOT/'game/ra_barrel_visual.h').read_text()
+        header=eyes_source.header(ROOT, 'game/ra_barrel_visual.h')
         base=float(re.search(r'RA_BARREL_VISUAL_BASE_Y = ([\d.-]+)f',header).group(1))
         for typ in ('BARL','BRL3'):
             model=bake_ebld.check(ROOT/'game/ebld_ra_props'/f'{typ}.ebld',quiet=True)

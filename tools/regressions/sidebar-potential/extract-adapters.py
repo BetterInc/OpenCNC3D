@@ -1,6 +1,10 @@
 from pathlib import Path
 import sys
-repo=Path(sys.argv[1]);out=Path(sys.argv[2]);s=(repo/'game/cnc_sidebar.h').read_text()
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
+import sys
+repo=Path(sys.argv[1]);out=Path(sys.argv[2]);s=eyes_source.header(repo, 'game/cnc_sidebar.h')
 def block(needle):
  start=s.index(needle);brace=s.index('{',start);depth=1;i=brace+1
  while depth:

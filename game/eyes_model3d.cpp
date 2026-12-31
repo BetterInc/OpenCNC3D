@@ -1,0 +1,2445 @@
+/* eyes_model3d.cpp -- loading the 3D models.
+   One part of the game view; eyes_internal.h declares what the parts share. */
+#include "eyes_internal.h"
+
+/* ---------- pbr_mod.h ---------- */
+
+int g_pbrEnvBound = 0;
+
+void pbr_light_uniforms(GLuint prog, int bakeOn)
+{
+    /* The model replaces the unified relight's arithmetic, so it needs the bake target
+       that relight divides by and the unified light it is written against. */
+    const int on = (g_fx.pbr_on && bakeOn && fx_unified_lighting()) ? 1 : 0;
+    fx_set1i(prog, "uPbrOn", on);
+    fx_set1i(prog, "uPbrEnv", PBR_ENV_UNIT);
+    const float dial[4] = { g_fx.pbr_rough_scale, g_fx.pbr_metal_scale,
+                            g_fx.pbr_ibl_strength, g_fx.pbr_sky_tint };
+    fx_set4fv(prog, "uPbrDial", 1, dial);
+    fx_set1f(prog, "uPbrSun", g_fx.pbr_sun_strength);
+    /* The sky's irradiance on an upward surface, evaluated as the shader does it with
+       n = (0, 1, 0), which leaves four of the nine terms (m3_env_scale does the same). */
+    /* INDOORS THERE IS NO SKY: a Red Alert mission set inside a building keeps its walls'
+       own colour in the shade and mirrors the room's white fill, not a canyon's blue. */
+    float lumaUp = 0.0f;
+    if (on && g_sky3dHave && g_sky3dTex && !ra3d_interior_swapping()) {
+        float up[3];
+        for (int c = 0; c < 3; c++)
+            up[c] = g_sky3dSH[0][c] * 0.282095f + g_sky3dSH[1][c] * 0.488603f
+                  - g_sky3dSH[6][c] * 0.315392f - g_sky3dSH[8][c] * 0.546274f;
+        lumaUp = 0.2126f * up[0] + 0.7152f * up[1] + 0.0722f * up[2];
+    }
+    const int env = lumaUp > 1e-4f ? 1 : 0;
+    fx_set1i(prog, "uPbrEnvOn", env);
+    g_pbrEnvBound = env;
+    if (!env)
+        return;
+    float sh[36];
+    for (int i = 0; i < 9; i++) {
+        sh[i * 4 + 0] = g_sky3dSH[i][0];
+        sh[i * 4 + 1] = g_sky3dSH[i][1];
+        sh[i * 4 + 2] = g_sky3dSH[i][2];
+        sh[i * 4 + 3] = 0.0f;
+    }
+    fx_set4fv(prog, "uPbrSH", 9, sh);
+    fx_set1f(prog, "uPbrEnvMaxLod", sky3d_max_lod());
+    fx_set1f(prog, "uPbrEnvNorm", 3.14159265f / lumaUp);
+}
+
+/* ---------- model3d_mod.h ---------- */
+
+unsigned long long g_m3PoseRevision = 0;
+bool g_m3Loaded = false;
+
+/* IS THIS ART SWITCHED ON. Enhanced, the switch, a model installed, and a shader stage
+   to draw it with. The last of those four is not paranoia: fx_gl.h resolves the GLSL
+   entry points at run time and reports a driver that does not have them, and on such a
+   machine the right answer is the cartridge's model rather than an untextured
+   silhouette. --nomodel3d clears the switch, which is the A/B every judgement about
+   this art has to be made against. */
+bool m3_available(void)
+{
+    /* UNDER THE EXPERIMENTAL SWITCH, with the generated terrain. The authored models and
+       that art are one look rather than two features that happen to be on at once, and
+       the A/B the look is judged by has to move both together: a high detail hull on the
+       cartridge's own ground compares nothing to anything. m3_on stays its own row so a
+       single piece can still be taken out while the rest of the experiment is up. */
+    return g_fx.enabled && g_fx.experimental_textures && g_fx.m3_on && fx_gl_ready
+           && !g_m3.empty();
+}
+
+bool m3inf_available(void)
+{
+    if (!g_fx.enabled || !fx_gl_ready || g_m3.empty())
+        return false;
+    const bool enh = m3inf_set_now();
+    if (!enh && !(g_fx.experimental_textures && g_fx.m3inf_on))
+        return false;
+    for (size_t i = 0; i < g_m3.size(); i++)
+        if (g_m3[i].enh == enh && !g_m3[i].bone.empty())
+            return true;
+    return false;
+}
+
+int g_m3Drawn = 0;
+int g_m3Tris  = 0;
+int g_m3Turn  = 0;
+int g_m3InfDrawn = 0;
+int g_m3InfViewCulled = 0, g_m3InfSockOnly = 0;
+int g_m3InfFall  = 0;
+int g_m3CasterDepth = 0;
+int g_m3InfOwnPass = 0;
+int g_m3Mirrored = 0;
+
+int m3_find(const char* type)
+{
+    if (!type || !m3_available())
+        return -1;
+    for (size_t i = 0; i < g_m3.size(); i++)
+        if (g_m3[i].type == type && !g_m3[i].enh)
+            return (int)i;
+    return -1;
+}
+
+int m3inf_find(const char* type)
+{
+    if (!type || !m3inf_available())
+        return -1;
+    const bool enh = m3inf_set_now();
+    for (size_t i = 0; i < g_m3.size(); i++)
+        if (g_m3[i].type == type && !g_m3[i].bone.empty() && g_m3[i].enh == enh)
+            return (int)i;
+    return -1;
+}
+
+/* ---- load -------------------------------------------------------------------------
+   One directory, scanned by NAME rather than by listing it: this program has to
+   compile for a freestanding mingw where dirent.h is not worth spending the effort
+   on, which is the same reason the mission scan probes instead of reading a folder.
+   The names come from the type table, so a model is installed by dropping
+   models3d/<TYPE>.c3m beside the missions and nothing has to be registered. */
+bool m3_read_one(const char* path, M3Model& m)
+{
+    FILE* f = fopen(path, "rb");
+    if (!f)
+        return false;
+    m3_pose_model_changed(m);
+    char magic[8];
+    if (fread(magic, 1, 8, f) != 8 || memcmp(magic, M3_MAGIC, 8) != 0) {
+        fprintf(stderr, "model3d: %s is not a c3m model\n", path);
+        fclose(f);
+        return false;
+    }
+    unsigned h[8];
+    char type[8];
+    if (fread(h, 4, 8, f) != 8 || fread(type, 1, 8, f) != 8) { fclose(f); return false; }
+    if (h[0] < 1u || h[0] > M3_VERSION) {
+        fprintf(stderr, "model3d: %s is format %u and this build reads 1 to %u -- re-run "
+                        "the exporter that made it\n", path, h[0], M3_VERSION);
+        fclose(f);
+        return false;
+    }
+    const unsigned version = h[0];
+    const unsigned nbone = (version >= 2u) ? h[7] : 0u;
+    if (nbone > M3_MAX_BONES) {
+        fprintf(stderr, "model3d: %s has %u bones and the palette holds %d\n",
+                path, nbone, M3_MAX_BONES);
+        fclose(f);
+        return false;
+    }
+    char tn[9];
+    memcpy(tn, type, 8);
+    tn[8] = 0;
+    m.type = tn;
+    if (fread(m.bb, 4, 6, f) != 6) { fclose(f); return false; }
+
+    const unsigned nvert = h[1], nidx = h[2], npart = h[3];
+    const unsigned nsub = h[4], nmat = h[5], ntex = h[6];
+    if (!nvert || !nidx || !npart || !nsub || !nmat) { fclose(f); return false; }
+    m.vert.resize((size_t)nvert * 8);
+    if (fread(&m.vert[0], 4, m.vert.size(), f) != m.vert.size()) { fclose(f); return false; }
+    m.idx.resize(nidx);
+    if (fread(&m.idx[0], 4, nidx, f) != nidx) { fclose(f); return false; }
+    for (unsigned i = 0; i < npart; i++) {
+        unsigned role; float p[3]; char nm[16];
+        if (fread(&role, 4, 1, f) != 1 || fread(p, 4, 3, f) != 3
+            || fread(nm, 1, 16, f) != 16) { fclose(f); return false; }
+        M3Part pt;
+        pt.role = (int)role; pt.px = p[0]; pt.py = p[1]; pt.pz = p[2];
+        memcpy(pt.name, nm, 16); pt.name[16] = 0;
+        m.part.push_back(pt);
+    }
+    for (unsigned i = 0; i < nsub; i++) {
+        unsigned s[4];
+        if (fread(s, 4, 4, f) != 4) { fclose(f); return false; }
+        M3Sub sb; sb.part = (int)s[0]; sb.mat = (int)s[1]; sb.idx0 = s[2]; sb.nidx = s[3];
+        m.sub.push_back(sb);
+    }
+    for (unsigned i = 0; i < nmat; i++) {
+        int t[3]; unsigned fl;
+        if (fread(t, 4, 3, f) != 3 || fread(&fl, 4, 1, f) != 1) { fclose(f); return false; }
+        M3Mat mt; mt.base = t[0]; mt.norm = t[1]; mt.orm = t[2]; mt.flags = fl;
+        m.mat.push_back(mt);
+    }
+    m.texFile = path;
+    m.texAt = ftell(f);
+    m.texFromFile = ntex;
+    for (unsigned i = 0; i < ntex; i++) {
+        unsigned t[3];
+        if (fread(t, 4, 3, f) != 3) { fclose(f); return false; }
+        M3Tex tx; tx.w = (int)t[0]; tx.h = (int)t[1]; tx.gl = 0;
+        tx.px.resize(t[2]);
+        if (t[2] && fread(&tx.px[0], 1, t[2], f) != t[2]) { fclose(f); return false; }
+        m.tex.push_back(tx);
+    }
+    /* Cache each material's explicit masked fabric luminance once, while CPU pixels
+       are present. Only the guarded RA Allied draw opts into this reference. */
+    for (size_t i=0;i<m.mat.size();i++) {
+        M3Mat& mt=m.mat[i];
+        if (!(mt.flags&M3_MAT_CLOTH) || mt.base<0 || mt.orm<0 ||
+            mt.base>=(int)m.tex.size() || mt.orm>=(int)m.tex.size()) continue;
+        const M3Tex& base=m.tex[mt.base]; const M3Tex& orm=m.tex[mt.orm];
+        if (base.w<=0 || base.h<=0 || base.w!=orm.w || base.h!=orm.h) continue;
+        const size_t pixels=(size_t)base.w*(size_t)base.h;
+        if (base.px.size()/4!=pixels || orm.px.size()/4!=pixels ||
+            base.px.size()%4 || orm.px.size()%4) continue;
+        mt.clothRef=m3_cloth_reference_rgba(base.px.data(),orm.px.data(),pixels);
+    }
+    if (version >= 2u) {
+        unsigned tail[4];
+        if (fread(tail, 4, 4, f) != 4) { fclose(f); return false; }
+        const unsigned nclip = tail[0];
+        if (nbone) {
+            m.skin.resize((size_t)nvert * 8);
+            if (fread(&m.skin[0], 1, m.skin.size(), f) != m.skin.size()) { fclose(f); return false; }
+            for (unsigned b = 0; b < nbone; b++) {
+                M3Bone bn;
+                char nm[32];
+                if (fread(nm, 1, 32, f) != 32 || fread(bn.ib, 4, 12, f) != 12) {
+                    fclose(f); return false;
+                }
+                memcpy(bn.name, nm, 32); bn.name[32] = 0;
+                m.bone.push_back(bn);
+            }
+            for (unsigned c = 0; c < nclip; c++) {
+                char nm[17];
+                unsigned nf, fl;
+                float hd[2];
+                if (fread(nm, 1, 16, f) != 16 || fread(&nf, 4, 1, f) != 1
+                    || fread(hd, 4, 2, f) != 2 || fread(&fl, 4, 1, f) != 1) {
+                    fclose(f); return false;
+                }
+                nm[16] = 0;
+                if (nf == 0 || nf > 100000u) { fclose(f); return false; }
+                M3Clip cl;
+                cl.name = nm; cl.nframe = (int)nf; cl.fps = hd[0]; cl.stride = hd[1];
+                cl.flags = fl;
+                cl.pose.resize((size_t)nf * nbone * 8);
+                if (fread(&cl.pose[0], 4, cl.pose.size(), f) != cl.pose.size()) {
+                    fclose(f); return false;
+                }
+                if (!(cl.fps > 0.0f)) cl.fps = 30.0f;
+                m.clip.push_back(cl);
+            }
+        }
+    }
+    if (version >= 3u) {
+        unsigned nlod = 0;
+        if (fread(&nlod, 4, 1, f) != 1 || nlod > 8u) { fclose(f); return false; }
+        for (unsigned l = 0; l < nlod; l++) {
+            float hf; unsigned hd[3];
+            if (fread(&hf, 4, 1, f) != 1 || fread(hd, 4, 3, f) != 3) { fclose(f); return false; }
+            M3Lod lv;
+            lv.screen = hf; lv.nvert = hd[0];
+            if (!hd[1] || !hd[2] || hd[0] > nvert) { fclose(f); return false; }
+            for (unsigned i = 0; i < hd[2]; i++) {
+                unsigned sb4[4];
+                if (fread(sb4, 4, 4, f) != 4) { fclose(f); return false; }
+                M3Sub sb; sb.part = (int)sb4[0]; sb.mat = (int)sb4[1];
+                sb.idx0 = sb4[2]; sb.nidx = sb4[3];
+                lv.sub.push_back(sb);
+            }
+            lv.idx.resize(hd[1]);
+            if (fread(&lv.idx[0], 4, hd[1], f) != hd[1]) { fclose(f); return false; }
+            m.lod.push_back(lv);
+        }
+    }
+    fclose(f);
+    /* A LEVEL IS CHECKED LIKE THE MESH: every index inside its own vertex prefix (which is
+       what lets the pose stop there), every submesh inside its index list. */
+    for (size_t l = 0; l < m.lod.size(); l++) {
+        const M3Lod& lv = m.lod[l];
+        for (size_t i = 0; i < lv.idx.size(); i++)
+            if (lv.idx[i] >= lv.nvert) {
+                fprintf(stderr, "model3d: %s level %d index %u is past its %u vertices\n",
+                        path, (int)l + 1, lv.idx[i], lv.nvert);
+                return false;
+            }
+        for (size_t i = 0; i < lv.sub.size(); i++) {
+            const M3Sub& sb = lv.sub[i];
+            if (sb.part < 0 || sb.part >= (int)m.part.size()
+                || sb.mat < 0 || sb.mat >= (int)m.mat.size()
+                || (size_t)sb.idx0 + sb.nidx > lv.idx.size()) {
+                fprintf(stderr, "model3d: %s level %d submesh %d is out of range\n",
+                        path, (int)l + 1, (int)i);
+                return false;
+            }
+        }
+    }
+    /* EVERY INDEX IS CHECKED ONCE, HERE. A bad one is a driver crash rather than a
+       wrong picture, and this file is authored art that arrives from outside the
+       build, so it is exactly the input that should not be trusted by shape alone. */
+    for (size_t i = 0; i < m.idx.size(); i++)
+        if (m.idx[i] >= nvert) {
+            fprintf(stderr, "model3d: %s index %u is past %u vertices\n",
+                    path, m.idx[i], nvert);
+            return false;
+        }
+    for (size_t i = 0; i < m.skin.size(); i += 8) {
+        int wsum = 0;
+        for (int k = 0; k < 4; k++) {
+            if (m.skin[i + 4 + k] && m.skin[i + k] >= m.bone.size()) {
+                fprintf(stderr, "model3d: %s vertex %u names bone %u of %u\n", path,
+                        (unsigned)(i / 8), (unsigned)m.skin[i + k], (unsigned)m.bone.size());
+                return false;
+            }
+            wsum += m.skin[i + 4 + k];
+        }
+        if (wsum == 0) {
+            fprintf(stderr, "model3d: %s vertex %u is bound to no bone\n", path,
+                    (unsigned)(i / 8));
+            return false;
+        }
+    }
+    for (size_t i = 0; i < m.sub.size(); i++) {
+        const M3Sub& s = m.sub[i];
+        if (s.part < 0 || s.part >= (int)m.part.size()
+            || s.mat < 0 || s.mat >= (int)m.mat.size()
+            || (size_t)s.idx0 + s.nidx > m.idx.size()) {
+            fprintf(stderr, "model3d: %s submesh %d is out of range\n", path, (int)i);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* THE EXPERIMENTAL SET'S TEXTURES STAY IN THEIR FILES (boot_art.h). That set is drawn only
+   under experimental art, which nothing switches on; what it is still needed for is its
+   bones, clips and meshes, which step every soldier while the remastered soldiers are off.
+   So after the load has read and reported a model (its M3| lines count these pixels),
+   the pixels are let go, and m3_upload reads them back from the file, byte for byte the
+   records m3_read_one read, before the first draw that would bind them. Every reader of
+   the pixels runs inside m3_read_one (the fabric reference) or in m3_upload_tex, which
+   drops them once they are on the card in any case. */
+size_t m3_park_textures(M3Model& m)
+{
+    size_t bytes = 0;
+    for (unsigned i = 0; i < m.texFromFile && i < m.tex.size(); i++) {
+        bytes += m.tex[i].px.size();
+        std::vector<unsigned char>().swap(m.tex[i].px);
+    }
+    m.texParked = m.texAt >= 0 && !m.texFile.empty();
+    return bytes;
+}
+
+/* Read a parked model's texture pixels again. The records are checked against the sizes
+   the load saw; a file that no longer matches leaves the textures empty, which the draw
+   binds as none, and says so. */
+bool m3_unpark_textures(M3Model& m)
+{
+    m.texParked = false;
+    FILE* f = fopen(m.texFile.c_str(), "rb");
+    bool ok = f && fseek(f, m.texAt, SEEK_SET) == 0;
+    size_t bytes = 0;
+    for (unsigned i = 0; ok && i < m.texFromFile && i < m.tex.size(); i++) {
+        M3Tex& tx = m.tex[i];
+        unsigned t[3];
+        ok = fread(t, 4, 3, f) == 3 && (int)t[0] == tx.w && (int)t[1] == tx.h;
+        if (!ok) break;
+        if (tx.gl || !tx.px.empty()) { ok = fseek(f, (long)t[2], SEEK_CUR) == 0; continue; }
+        tx.px.resize(t[2]);
+        ok = !t[2] || fread(&tx.px[0], 1, t[2], f) == t[2];
+        bytes += t[2];
+    }
+    if (f) fclose(f);
+    if (!ok)
+        for (unsigned i = 0; i < m.texFromFile && i < m.tex.size(); i++)
+            if (!m.tex[i].gl) std::vector<unsigned char>().swap(m.tex[i].px);
+    printf("BOOTART|m3|%s|textures read again|%s|%.1f MB\n", m.type.c_str(),
+           ok ? "ok" : "FAILED, its file no longer matches the load", (double)bytes / (1024.0 * 1024.0));
+    fflush(stdout);
+    return ok;
+}
+
+void m3_load(const char* dir)
+{
+    if (g_m3Loaded)
+        return;
+    g_m3Loaded = true;
+    /* FACT is a completed-building preview. The object-level selector keeps its
+       cartridge construction, selling and damaged states until those are authored. */
+    static const char* const TYPES[] = {
+        "HTNK", "MTNK", "LTNK", "STNK", "FTNK", "APC", "ARTY", "BGGY", "BIKE",
+        "JEEP", "HARV", "MCV", "MLRS", "MSAM", "TRAN", "HELI", "ORCA", "BOAT", "FACT",
+        /* INFANTRY, which only a SKINNED model can answer: a soldier is his animation,
+           and a rigid one would glide about in a single pose. The draw that takes these
+           is m3inf_draw in the renderer, not the vehicle path. */
+        "E1", "E2", "E3", "E4", "E5", "E6", "RMBO",
+        /* E1TR, the brain's test infantry: the minigunner in every rule and every piece
+           of art EXCEPT this model, so it can stand beside the minigunner and be told
+           apart. The renderer reads it as E1 everywhere else (type_art_alias). */
+        "E1TR"
+    };
+    int found = 0, parked = 0;
+    size_t parkedBytes = 0;
+    const bool park = !boot_art_retired_at_start();
+    for (size_t i = 0; i < sizeof TYPES / sizeof TYPES[0]; i++) {
+        char path[512];
+        snprintf(path, sizeof path, "%smodels3d/%s.c3m",
+                 dir && *dir ? dir : "", TYPES[i]);
+        M3Model m;
+        if (!m3_read_one(path, m))
+            continue;
+        if (m.type != TYPES[i]) {
+            fprintf(stderr, "model3d: %s says it is %s -- skipped\n",
+                    path, m.type.c_str());
+            continue;
+        }
+        size_t bytes = 0;
+        for (size_t t = 0; t < m.tex.size(); t++) bytes += m.tex[t].px.size();
+        printf("M3|%s|tris %d|verts %d|parts %d|subs %d|tex %d|%.1f MB|bones %d|clips %d\n",
+               m.type.c_str(), (int)(m.idx.size() / 3), (int)(m.vert.size() / 8),
+               (int)m.part.size(), (int)m.sub.size(), (int)m.tex.size(),
+               (double)bytes / (1024.0 * 1024.0), (int)m.bone.size(), (int)m.clip.size());
+        for (size_t c = 0; c < m.clip.size(); c++)
+            printf("M3|%s|clip %s|%d frames|%.0f fps|stride %.0f|%s\n", m.type.c_str(),
+                   m.clip[c].name.c_str(), m.clip[c].nframe, (double)m.clip[c].fps,
+                   (double)m.clip[c].stride,
+                   (m.clip[c].flags & M3_CLIP_LOOP) ? "loop" : "once");
+        for (size_t l = 0; l < m.lod.size(); l++)
+            printf("M3|%s|lod %d|tris %d|verts %u|below screen size %.3f\n",
+                   m.type.c_str(), (int)l + 1, (int)(m.lod[l].idx.size() / 3),
+                   m.lod[l].nvert, (double)m.lod[l].screen);
+        if (park) { parkedBytes += m3_park_textures(m); parked++; }
+        g_m3.push_back(m);
+        found++;
+    }
+    if (parked) {
+        printf("BOOTART|m3|textures left in their files|models=%d|%.1f MB|read again at a first draw\n",
+               parked, (double)parkedBytes / (1024.0 * 1024.0));
+        fflush(stdout);
+    }
+    /* THE REMASTERED SOLDIERS, einf/<TYPE>.c3m (tools/art/remaster/infantry): Enhanced's
+       own infantry. Reported as M3E| so a gate reading the experimental set's M3| lines
+       reads that set alone. The soldiers, then the civilians and the three named
+       characters; a type whose file is absent is simply left to its sprite.
+       RED ALERT'S SET (g_raModule): its own types. Eighteen of them draw a Tiberian Dawn
+       sprite frame for frame (E1 to E4, E6, the ten civilians, Delphi, Chan, and Einstein,
+       who is Moebius's sprite) and wear that model; the Medic, Spy, Thief, Tanya, General
+       Stavros and the Attack Dog have models of their own. A type is matched by the
+       engine's own name, so Einstein reads Moebius's file under his. */
+    static const char* const EINF[][2] = {
+        { "E1", "E1" }, { "E2", "E2" }, { "E3", "E3" }, { "E4", "E4" }, { "E5", "E5" }, { "E6", "E6" },
+        { "RMBO", "RMBO" },
+        { "C1", "C1" }, { "C2", "C2" }, { "C3", "C3" }, { "C4", "C4" }, { "C5", "C5" }, { "C6", "C6" },
+        { "C7", "C7" }, { "C8", "C8" }, { "C9", "C9" }, { "C10", "C10" },
+        { "MOEBIUS", "MOEBIUS" }, { "CHAN", "CHAN" }, { "DELPHI", "DELPHI" } };
+    static const char* const EINF_RA[][2] = {
+        { "E1", "E1" }, { "E2", "E2" }, { "E3", "E3" }, { "E4", "E4" }, { "E6", "E6" },
+        { "E7", "E7" }, { "SPY", "SPY" }, { "THF", "THF" }, { "MEDI", "MEDI" }, { "GNRL", "GNRL" },
+        { "DOG", "DOG" },
+        { "C1", "C1" }, { "C2", "C2" }, { "C3", "C3" }, { "C4", "C4" }, { "C5", "C5" }, { "C6", "C6" },
+        { "C7", "C7" }, { "C8", "C8" }, { "C9", "C9" }, { "C10", "C10" },
+        { "EINSTEIN", "MOEBIUS" }, { "CHAN", "CHAN" }, { "DELPHI", "DELPHI" } };
+    const char* const (*set)[2] = g_raModule ? EINF_RA : EINF;
+    const size_t setN = g_raModule ? sizeof EINF_RA / sizeof EINF_RA[0] : sizeof EINF / sizeof EINF[0];
+    int einf = 0;
+    for (size_t i = 0; i < setN; i++) {
+        char path[512];
+        M3Model m;
+        /* Red Alert's own models are staged in its module folder (ra3d/einf/, from
+           game/einf_ra); the ones it shares are the C&C set beside the game */
+        bool got = false;
+        if (g_raModule) {
+            snprintf(path, sizeof path, "%sra3d/einf/%s.c3m", dir && *dir ? dir : "", set[i][1]);
+            got = m3_read_one(path, m);
+        }
+        if (!got) {
+            snprintf(path, sizeof path, "%seinf/%s.c3m", dir && *dir ? dir : "", set[i][1]);
+            got = m3_read_one(path, m);
+        }
+        if (!got)
+            continue;
+        if (m.type != set[i][1] || m.bone.empty()) {
+            fprintf(stderr, "model3d: %s is not a skinned %s -- skipped\n", path, set[i][1]);
+            continue;
+        }
+        m.type = set[i][0];                     /* the engine's name for whoever wears it */
+        m.enh = true;
+        printf("M3E|%s|tris %d|verts %d|tex %d|bones %d|clips %d\n", m.type.c_str(),
+               (int)(m.idx.size() / 3), (int)(m.vert.size() / 8), (int)m.tex.size(),
+               (int)m.bone.size(), (int)m.clip.size());
+        for (size_t c = 0; c < m.clip.size(); c++)
+            printf("M3E|%s|clip %s|%d frames|%.0f fps|stride %.0f|%s\n", m.type.c_str(),
+                   m.clip[c].name.c_str(), m.clip[c].nframe, (double)m.clip[c].fps,
+                   (double)m.clip[c].stride, (m.clip[c].flags & M3_CLIP_LOOP) ? "loop" : "once");
+        g_m3.push_back(m);
+        einf++;
+    }
+    if (found || einf) {
+        printf("M3|loaded|%d model%s|remastered soldiers %d\n", found, found == 1 ? "" : "s", einf);
+        fflush(stdout);
+    }
+    /* UPLOADED HERE AND NOT ON FIRST DRAW, which is the reason this is called with a
+       live GL context. Deferring it puts a 1.3 second stall on the frame a Mammoth
+       first comes into view -- measured, and it is 12.8 MB of atlas plus its mipmap
+       chain -- and the middle of a battle is a worse place for that than the second
+       the loading screen is already taking. A parked experimental model (above) puts
+       only its geometry buffers on the card here, as its upload always did; its
+       textures wait for m3_upload. */
+    for (size_t i = 0; i < g_m3.size(); i++) {
+        if (g_m3[i].texParked) m3_upload_buffers(g_m3[i]);
+        else m3_upload(g_m3[i]);
+    }
+}
+
+const char* M3_VS =
+    "#version 120\n"
+    "uniform mat4  uModel;\n"      /* object -> world, the same transform on the stack */
+    "uniform vec2  uUVOffset;\n"
+    "varying vec3  vWorld;\n"
+    "varying vec3  vNormal;\n"
+    "varying vec2  vUV;\n"
+    "void main() {\n"
+    /* The world position and normal are computed from uModel rather than read back off
+       the modelview, because the modelview also carries the camera and the light is in
+       world space. Both describe the same placement; the host builds it once and sends
+       it twice. Scale is uniform, so the normal needs no inverse transpose. */
+    "    vec4 wp = uModel * gl_Vertex;\n"
+    "    vWorld  = wp.xyz;\n"
+    "    vNormal = mat3(uModel) * gl_Normal;\n"
+    "    vUV     = gl_MultiTexCoord0.xy + uUVOffset;\n"
+    "    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;\n"
+    "}\n";
+
+const char* M3_FS =
+    "#version 120\n"
+    /* GLSL 1.20 HAS NO FRAGMENT-STAGE CUBE FETCH AT AN EXPLICIT LEVEL, which the
+       roughness chain needs: the whole point is to choose the blur by roughness rather
+       than by screen-space derivative. The extension that adds it is ancient and
+       universal on anything that can run this chain at all, and the #else keeps a
+       driver without it drawing rather than failing to compile -- the bias form lands
+       on roughly the right level for a surface that is not edge-on, which is a
+       degradation and not a break. */
+    "#extension GL_ARB_shader_texture_lod : enable\n"
+    "#ifdef GL_ARB_shader_texture_lod\n"
+    "#define M3_ENVLOD(s, d, l) textureCubeLod(s, d, l)\n"
+    "#else\n"
+    "#define M3_ENVLOD(s, d, l) textureCube(s, d, l)\n"
+    "#endif\n"
+    "varying vec3 vWorld;\n"
+    "varying vec3 vNormal;\n"
+    "varying vec2 vUV;\n"
+    "uniform sampler2D uBase;\n"
+    "uniform sampler2D uNorm;\n"
+    "uniform sampler2D uORM;\n"
+    "uniform vec3  uSunDir, uSecondSunDir, uSecondSunCol; uniform float uSecondSunOn;\n"      /* the direction light TRAVELS, world space */
+    "uniform vec3  uSunCol;\n"
+    "uniform vec3  uSkyCol;\n"
+    "uniform vec3  uGndCol;\n"
+    /* GROUND BOUNCE (bounce_mod.h): the change to the lower half of the ambient that the
+       ground under this model makes, set per draw; uBounceOn 0 leaves the ambient as it
+       was, character for character. */
+    "uniform vec3  uBounceDelta;\n"
+    "uniform float uBounceOn;\n"
+    /* THE SKY, when one is installed. uEnvOn 0 keeps the two-colour hemisphere above,
+       character for character, which is what a build with no sky pack draws and is why
+       this change is additive rather than a replacement. */
+    "uniform samplerCube uEnv;\n"
+    "uniform int   uEnvOn;\n"
+    "uniform float uEnvMaxLod;\n"
+    "uniform float uEnvAmb;\n"
+    /* vec4 AND NOT vec3, because fx_gl.h resolves glUniform4fv and not glUniform3fv,
+       and a whole new entry point to save nine floats of uniform space would be a bad
+       trade. The baker writes the padding. */
+    "uniform vec4  uSH[9];\n"
+    "uniform vec3  uCamPos;\n"
+    "uniform vec3  uPlayer;\n"
+    "uniform float uPlayerOn;\n"
+    "uniform vec3  uCloth;\n"
+    "uniform float uFluidOn, uFluidGrowth, uAntGloss;\n"
+    "uniform float uClothOn;\n"      /* the cloth amount, 0 on a material without the mask */
+    "uniform float uClothRef;\n"
+    "uniform float uClothKey;\n"    /* 1 keeps the fabric's neutral paint (main below) */
+    "uniform float uEmblemOn, uSide;\n"
+    "uniform vec3  uLogo;\n"
+    "uniform float uPlayerGain;\n"  /* the team plates' brightness; 1 on every vehicle */
+    "uniform float uShroud;\n"      /* 0 lit, 1 fully in the shroud */
+    "uniform int uLightSplit;\n"
+    "uniform float uFlash;\n"       /* the damage blush: 1 paints the whole hull white */
+    "uniform float uNormalStr, uAoStr, uRoughMin, uSpecAmb, uGamma;\n"
+    "uniform vec3  uTint;\n"        /* the shatter/wreck tint, 1,1,1 when unused */
+    "uniform float uAlpha;\n"
+    FX_OBJECT_GRADE_GLSL
+    "\n"
+    /* THE TANGENT FRAME IS DERIVED, NOT DELIVERED. Screen-space derivatives of the
+       world position and of the UV give a basis that matches the triangle's own
+       parameterisation exactly, including where an island is mirrored -- which the two
+       sides of a tank are. Carrying tangents in the vertex instead would cost a third
+       texture coordinate set and a bake-time decision about handedness that this gets
+       right for free. */
+    "mat3 m3_frame(vec3 N, vec3 p, vec2 uv) {\n"
+    "    vec3 dp1 = dFdx(p),  dp2 = dFdy(p);\n"
+    "    vec2 du1 = dFdx(uv), du2 = dFdy(uv);\n"
+    "    vec3 dp2p = cross(dp2, N), dp1p = cross(N, dp1);\n"
+    "    vec3 T = dp2p * du1.x + dp1p * du2.x;\n"
+    "    vec3 B = dp2p * du1.y + dp1p * du2.y;\n"
+    "    float inv = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-12);\n"
+    "    return mat3(T * inv, B * inv, N);\n"
+    "}\n"
+    "\n"
+    "float m3_ggx(float NoH, float a) {\n"
+    "    float a2 = a * a;\n"
+    "    float d = NoH * NoH * (a2 - 1.0) + 1.0;\n"
+    "    return a2 / max(3.14159265 * d * d, 1e-7);\n"
+    "}\n"
+    /* Smith, height correlated, in the form that cancels the 4*NoL*NoV of the
+       microfacet denominator -- so the specular term below multiplies D, V and F and
+       nothing else. */
+    "float m3_vis(float NoV, float NoL, float a) {\n"
+    "    float a2 = a * a;\n"
+    "    float gv = NoL * sqrt(NoV * NoV * (1.0 - a2) + a2);\n"
+    "    float gl = NoV * sqrt(NoL * NoL * (1.0 - a2) + a2);\n"
+    "    return 0.5 / max(gv + gl, 1e-6);\n"
+    "}\n"
+    "vec3 m3_fresnel(vec3 f0, float u) {\n"
+    "    float f = pow(1.0 - u, 5.0);\n"
+    "    return f0 + (vec3(1.0) - f0) * f;\n"
+    "}\n"
+    /* THE IRRADIANCE, reconstructed from nine coefficients. The cosine convolution is
+       already inside them (the baker folds it in), so this is the irradiance arriving
+       at a surface facing n and nothing further has to be done to it. */
+    "vec3 m3_sh(vec3 n) {\n"
+    "    return uSH[0].rgb * 0.282095\n"
+    "         + uSH[1].rgb * (0.488603 * n.y)\n"
+    "         + uSH[2].rgb * (0.488603 * n.z)\n"
+    "         + uSH[3].rgb * (0.488603 * n.x)\n"
+    "         + uSH[4].rgb * (1.092548 * n.x * n.y)\n"
+    "         + uSH[5].rgb * (1.092548 * n.y * n.z)\n"
+    "         + uSH[6].rgb * (0.315392 * (3.0 * n.z * n.z - 1.0))\n"
+    "         + uSH[7].rgb * (1.092548 * n.x * n.z)\n"
+    "         + uSH[8].rgb * (0.546274 * (n.x * n.x - n.y * n.y));\n"
+    "}\n"
+    /* THE OTHER HALF OF THE SPLIT SUM: how much of the prefiltered environment a
+       surface of this roughness actually reflects, at this angle. Normally a lookup
+       table; this is Karis's analytic fit of the same two numbers, which is four
+       instructions and saves shipping and binding a texture for a function that is
+       smooth in both its arguments. */
+    "vec2 m3_env_brdf(float rough, float NoV) {\n"
+    "    vec4 c0 = vec4(-1.0, -0.0275, -0.572,  0.022);\n"
+    "    vec4 c1 = vec4( 1.0,  0.0425,  1.040, -0.040);\n"
+    "    vec4 r  = rough * c0 + c1;\n"
+    "    float a = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;\n"
+    "    return vec2(-1.04, 1.04) * a + r.zw;\n"
+    "}\n"
+    "vec3 m3_srgb_to_linear(vec3 c) {\n"
+    "    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)),\n"
+    "               step(vec3(0.04045), c));\n"
+    "}\n"
+    "\n"
+    "void main() {\n"
+    "    vec4 base = texture2D(uBase, vUV);\n"
+    "    vec3 alb  = m3_srgb_to_linear(base.rgb);\n"
+    /* THE PLAYER COLOUR. A multiply and not a replace, so the paint keeps every scratch
+       and every streak the artist put in it and only its hue moves. The mask is the
+       base map's alpha; where it is zero -- dirt, rubber, bare metal, the rocket tips --
+       nothing happens at all. */
+    "    alb = mix(alb, alb * uPlayer * uPlayerGain, base.a * uPlayerOn);\n"
+    "    vec4 ormA = texture2D(uORM, vUV);\n"
+    /* THE CLOTH COLOUR, on the fabric the surface map's alpha marks. A replace, unlike
+       the player colour, because the fabric is one faction's camouflage already and a
+       multiply over tan cannot make black; the paint's brightness is kept, so the
+       pattern stays (see M3_CLOTH_REF). The two masks do not overlap. */
+    "    float clum = dot(alb, vec3(0.2126, 0.7152, 0.0722));\n"
+    /* THE NEUTRAL PAINT UNDER THE MASK KEPT, when uClothKey is 1: a texel whose painted
+       saturation is low (a white or grey vest, a seam) is not the uniform's colour and
+       keeps its paint, as a 1995 remap left every palette entry off its ramp alone. The
+       saturation is the texture's own, max - min over max, before any colour is applied.
+       Below 0.30 a texel keeps its paint, above 0.45 it takes the cloth, between them it
+       blends. Measured on the remastered soldiers' cloth masks: the Engineer's off-white
+       vest lies mostly at 0.10 to 0.35 and every soldier's uniform paint at 0.45 and above
+       (98 to 99.7% of the masked texels of the Minigunner, Grenadier, Rocket Soldier,
+       Flamethrower, Chem Warrior and Commando take the cloth as before). */
+    "    float cmx = max(max(base.r, base.g), base.b);\n"
+    "    float csat = (cmx - min(min(base.r, base.g), base.b)) / max(cmx, 0.0001);\n"
+    "    float camt = ormA.a * uClothOn\n"
+    "               * mix(1.0, smoothstep(0.30, 0.45, csat), uClothKey);\n"
+    "    alb = mix(alb, uCloth * (clum / uClothRef), camt);\n"
+    "    float logo = mix(ormA.a, texture2D(uNorm, vUV).a, uSide) * uEmblemOn;\n"
+    "    alb = mix(alb, uLogo, logo);\n"
+    "    alb = mix(alb, vec3(1.0), uFlash);\n"
+    "\n"
+    "    vec3 orm = ormA.rgb;\n"
+    "    float ao    = mix(1.0, orm.r, uAoStr);\n"
+    "    float rough = clamp(orm.g, uRoughMin, 1.0);\n"
+    "    float metal = orm.b;\n"
+    "\n"
+    "    vec3 N = normalize(vNormal);\n"
+    "    if (!gl_FrontFacing) N = -N;\n"
+    "    vec3 V = normalize(uCamPos - vWorld);\n"
+    "    vec3 tn = texture2D(uNorm, vUV).rgb * 2.0 - 1.0;\n"
+    "    tn.xy *= uNormalStr;\n"
+    "    N = normalize(m3_frame(N, vWorld, vUV) * normalize(tn));\n"
+    "\n"
+    "    vec3 L = -uSunDir;\n"
+    "    vec3 H = normalize(L + V);\n"
+    "    float NoL = max(dot(N, L), 0.0);\n"
+    "    float NoV = max(dot(N, V), 1e-4);\n"
+    "    float NoH = max(dot(N, H), 0.0);\n"
+    "    float VoH = max(dot(V, H), 0.0);\n"
+    "\n"
+    "    vec3 f0 = mix(vec3(0.04), alb, metal);\n"
+    "    vec3 diff = alb * (1.0 - metal);\n"
+    "    float a = rough * rough;\n"
+    "    vec3 spec = m3_fresnel(f0, VoH) * (m3_ggx(NoH, a) * m3_vis(NoV, NoL, a));\n"
+    /* EVERY LIGHT HERE IS AN IRRADIANCE and every diffuse response divides by pi.
+       Worth being exact about, because getting it wrong is invisible on one surface
+       and wrong on every other: drop the 1/pi from the fill but keep it on the sun
+       and a hull reads correctly in the light and glows in the shade. */
+    "    const float INV_PI = 0.31830989;\n"
+    "    vec3 lit = (diff * INV_PI + spec) * uSunCol * NoL;\n"
+    /* Keep only primary direct light in the shadow share; secondary light stays unshadowed. */
+    "    float shellShine = texture2D(uNorm, vUV).a * uAntGloss;\n"
+    "    float glossPower = exp2(mix(3.0, 9.0, clamp(1.04 - orm.g, 0.12, 0.86)));\n"
+    "    float glossLobe = pow(NoH, glossPower) * (glossPower + 8.0) / 25.13274;\n"
+    "    lit += shellShine * vec3(1.0, 0.96, 0.88) * glossLobe * 0.12 * uSunCol * NoL;\n"
+    "    vec3 directLight = lit;\n"
+    "    if (uAntGloss > 0.5) {\n"
+    "        float rim = 0.04 + 0.96 * pow(1.0 - clamp(NoV, 0.0, 1.0), 5.0);\n"
+    "        lit += shellShine * vec3(0.55, 0.64, 0.76) * rim * 0.45;\n"
+    "    }\n"
+    "    if(uSecondSunOn>0.5) {\n"
+    "        vec3 Ls=-uSecondSunDir,Hs=normalize(Ls+V);\n"
+    "        float nl=max(dot(N,Ls),0.0),nh=max(dot(N,Hs),0.0),vh=max(dot(V,Hs),0.0);\n"
+    "        vec3 ss=m3_fresnel(f0,vh)*(m3_ggx(nh,a)*m3_vis(NoV,nl,a));\n"
+    "        lit+=(diff*INV_PI+ss)*uSecondSunCol*nl;\n"
+    "    }\n"
+    "\n"
+    /* THE HEMISPHERE. Sky above, ground bounce below, the blend on the normal's own y.
+       It is not an environment probe and does not pretend to be one; it exists because
+       a lone sun leaves every surface turned away from it at zero, and the occlusion
+       map is what stops it filling the creases it should not reach. */
+    "    vec3 amb = mix(uGndCol, uSkyCol, N.y * 0.5 + 0.5);\n"
+    "    if (uEnvOn == 1) amb = max(m3_sh(N) * uEnvAmb, vec3(0.0));\n"
+    "    if (uBounceOn > 0.5) amb = max(amb + uBounceDelta * (0.5 - 0.5 * N.y), vec3(0.0));\n"
+    "    lit += diff * INV_PI * amb * ao;\n"
+    /* AND THE AMBIENT'S SPECULAR, without which metal is black: metal has no diffuse
+       term, so the only light it would otherwise carry is the sliver at the mirror
+       angle. The split-sum stand-in against a flat environment, with the horizon
+       occlusion the usual approximation carries. */
+    "    if (uEnvOn == 1) {\n"
+    /* THE REFLECTION. The prefiltered chain holds RADIANCE, not irradiance, so there is
+       no 1/pi here and its absence is deliberate: putting one in would darken every
+       metal surface by a factor of three and look like the sky had failed to load. */
+    "        vec3 R = reflect(-V, N);\n"
+    "        vec3 pre = m3_srgb_to_linear(M3_ENVLOD(uEnv, R, rough * uEnvMaxLod).rgb)\n"
+    "                 * uEnvAmb;\n"
+    "        vec2 ab = m3_env_brdf(rough, NoV);\n"
+    "        lit += pre * (f0 * ab.x + ab.y) * uSpecAmb * ao * mix(ao, 1.0, metal);\n"
+    "    } else {\n"
+    "        vec3 fa = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - NoV, 5.0);\n"
+    "        lit += fa * amb * INV_PI * uSpecAmb * ao * mix(ao, 1.0, metal);\n"
+    "    }\n"
+    "\n"
+    "    if (uLightSplit == 1) { gl_FragColor = vec4(clamp(directLight/max(lit,vec3(0.00001)),0.0,1.0),0.25); return; }\n"
+    /* Translate the Ant's approved Lab palette into the brighter game exposure.
+       Scale the complete response so highlights keep their contrast and hue. */
+    "    if (uAntGloss > 0.5) lit *= 0.16;\n"
+    "    if (uFluidOn > 0.5) lit *= 0.17;\n"
+    "    lit *= uTint;\n"
+    /* THE SHROUD IS TAKEN AFTER THE ENCODE, NOT BEFORE IT. Everything else under the
+       shroud darkens in display values: the blanket blends black over the frame, the
+       ground and draw_mesh subtract the byte from a display shade, the sprite soldiers
+       draw at glColor (1 - e). Multiplied in here, ahead of the gamma, the same byte
+       came out as (1 - e)^(1/2.2): at the 0.784 ceiling a soldier stood at half his
+       light on ground and blanket at a fifth of theirs, so soldiers at the reveal edge
+       read as standing on top of the shroud. */
+    "    vec3 outc = objectGrade(pow(max(lit, vec3(0.0)), vec3(1.0 / uGamma))) * (1.0 - uShroud);\n"
+    "    float alpha = uAlpha;\n"
+    "    if (uFluidOn > 0.5) {\n"
+    "        float distanceField = (texture2D(uNorm, vUV).a * 65280.0 + ormA.a * 255.0) / 65535.0;\n"
+    "        alpha *= 0.65 * smoothstep(-0.035, 0.11, 0.85 * uFluidGrowth - distanceField);\n"
+    "        if (alpha <= 0.0) discard;\n"
+    "    }\n"
+    "    gl_FragColor = vec4(outc, alpha);\n"
+    "}\n";
+
+/* ---- the normals pass -------------------------------------------------------------
+   THE SAME SURFACE NORMAL THE LIT PASS USES, handed to the post chain so its occlusion
+   and its wet-surface response see the hull the art actually describes instead of the
+   flat plane the depth buffer reconstructs. Until now nothing but the terrain and the
+   canopies wrote into that buffer, because nothing else in the scene HAD a normal: a
+   cartridge model stores none at all.
+
+   The alpha is the class, and it is 0.35 rather than the foliage 0.5 on purpose. A
+   hull wants the normal used and then wants to be treated as rolled steel, which is
+   neither what a field wants nor what a canopy does. */
+const char* M3_NRM_FS =
+    "#version 120\n"
+    "varying vec3 vWorld;\n"
+    "varying vec3 vNormal;\n"
+    "varying vec2 vUV;\n"
+    "uniform sampler2D uNorm;\n"
+    "uniform float uNormalStr, uClass;\n"
+    "mat3 m3_frame(vec3 N, vec3 p, vec2 uv) {\n"
+    "    vec3 dp1 = dFdx(p),  dp2 = dFdy(p);\n"
+    "    vec2 du1 = dFdx(uv), du2 = dFdy(uv);\n"
+    "    vec3 dp2p = cross(dp2, N), dp1p = cross(N, dp1);\n"
+    "    vec3 T = dp2p * du1.x + dp1p * du2.x;\n"
+    "    vec3 B = dp2p * du1.y + dp1p * du2.y;\n"
+    "    float inv = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-12);\n"
+    "    return mat3(T * inv, B * inv, N);\n"
+    "}\n"
+    "void main() {\n"
+    "    vec3 N = normalize(vNormal);\n"
+    "    if (!gl_FrontFacing) N = -N;\n"
+    "    vec3 tn = texture2D(uNorm, vUV).rgb * 2.0 - 1.0;\n"
+    "    tn.xy *= uNormalStr;\n"
+    "    N = normalize(m3_frame(N, vWorld, vUV) * normalize(tn));\n"
+    "    gl_FragColor = vec4(N * 0.5 + 0.5, uClass);\n"
+    "}\n";
+
+GLuint g_m3NrmProg = 0;
+int    g_m3NrmTried = 0;
+int    g_m3LightSplit = 0;
+int    g_m3NormalPass = 0;
+GLuint g_m3Prog = 0;
+int    g_m3ProgTried = 0;
+M3Loc g_m3Loc, g_m3NrmLoc;
+
+void m3_loc_fill(GLuint p, M3Loc& L)
+{
+#define M3_LOC(n) L.n = fx_glGetUniformLocation(p, #n)
+    M3_LOC(uBase); M3_LOC(uNorm); M3_LOC(uORM); M3_LOC(uSunDir); M3_LOC(uSecondSunDir); M3_LOC(uSecondSunOn); M3_LOC(uSecondSunCol); M3_LOC(uSunCol);
+    M3_LOC(uSkyCol); M3_LOC(uGndCol); M3_LOC(uEnvOn); M3_LOC(uEnv); M3_LOC(uEnvMaxLod);
+    M3_LOC(uEnvAmb); M3_LOC(uSH); M3_LOC(uCamPos); M3_LOC(uPlayer); M3_LOC(uCloth);
+    M3_LOC(uClothRef); M3_LOC(uSide); M3_LOC(uLogo); M3_LOC(uPlayerGain); M3_LOC(uTint);
+    M3_LOC(uLightSplit); M3_LOC(uShroud); M3_LOC(uFlash); M3_LOC(uAlpha); M3_LOC(uNormalStr); M3_LOC(uAoStr);
+    M3_LOC(uRoughMin); M3_LOC(uSpecAmb); M3_LOC(uGamma); M3_LOC(uClass); M3_LOC(uModel);
+    M3_LOC(uUVOffset); M3_LOC(uPlayerOn); M3_LOC(uClothOn); M3_LOC(uClothKey); M3_LOC(uEmblemOn);
+    M3_LOC(uFluidOn); M3_LOC(uFluidGrowth); M3_LOC(uAntGloss);
+    M3_LOC(uObjectGrade0); M3_LOC(uObjectGrade1); M3_LOC(uObjectGradeRGB);
+    M3_LOC(uBounceDelta); M3_LOC(uBounceOn);
+#undef M3_LOC
+    L.uBone = -1;        /* asked only of the programs that have one (m3_skin_programs) */
+}
+
+GLuint m3_prog(void)
+{
+    if (!g_m3Prog && !g_m3ProgTried) {
+        /* A Classic-to-Enhanced switch can ask before FX initializes GL.
+           Not ready is not a failed shader compilation; permit the first real draw. */
+        if (!fx_gl_ready)
+            return 0;
+        g_m3ProgTried = 1;
+        GLuint vs = fx_compile(GL_VERTEX_SHADER, M3_VS, "model3d");
+        if (!vs) return 0;
+        GLuint fs = fx_compile(GL_FRAGMENT_SHADER, M3_FS, "model3d");
+        if (!fs) { fx_glDeleteShader(vs); return 0; }
+        GLuint p = fx_glCreateProgram();
+        fx_glAttachShader(p, vs);
+        fx_glAttachShader(p, fs);
+        fx_glLinkProgram(p);
+        GLint ok = 0;
+        fx_glGetProgramiv(p, GL_LINK_STATUS, &ok);
+        if (!ok) {
+            char log[4096]; GLsizei n = 0;
+            if (fx_glGetProgramInfoLog) fx_glGetProgramInfoLog(p, (GLsizei)sizeof log, &n, log);
+            log[n < (GLsizei)sizeof log ? n : (GLsizei)sizeof log - 1] = 0;
+            fprintf(stderr, "M3|program|FAILED TO LINK\n%s\n", log);
+            fx_glDeleteProgram(p);
+            p = 0;
+        }
+        fx_glDeleteShader(vs);
+        fx_glDeleteShader(fs);
+        if (p) m3_loc_fill(p, g_m3Loc);
+        g_m3Prog = p;
+    }
+    return g_m3Prog;
+}
+
+GLuint m3_nrm_prog(void)
+{
+    if (!g_m3NrmProg && !g_m3NrmTried) {
+        /* A Classic-to-Enhanced switch can ask before FX initializes GL.
+           Not ready is not a failed shader compilation; permit the first real draw. */
+        if (!fx_gl_ready)
+            return 0;
+        g_m3NrmTried = 1;
+        GLuint vs = fx_compile(GL_VERTEX_SHADER, M3_VS, "model3d-normals");
+        if (!vs) return 0;
+        GLuint fs = fx_compile(GL_FRAGMENT_SHADER, M3_NRM_FS, "model3d-normals");
+        if (!fs) { fx_glDeleteShader(vs); return 0; }
+        GLuint p = fx_glCreateProgram();
+        fx_glAttachShader(p, vs);
+        fx_glAttachShader(p, fs);
+        fx_glLinkProgram(p);
+        GLint ok = 0;
+        fx_glGetProgramiv(p, GL_LINK_STATUS, &ok);
+        if (!ok) {
+            char log[4096]; GLsizei n = 0;
+            if (fx_glGetProgramInfoLog) fx_glGetProgramInfoLog(p, (GLsizei)sizeof log, &n, log);
+            log[n < (GLsizei)sizeof log ? n : (GLsizei)sizeof log - 1] = 0;
+            fprintf(stderr, "M3|normals program|FAILED TO LINK\n%s\n", log);
+            fx_glDeleteProgram(p);
+            p = 0;
+        }
+        fx_glDeleteShader(vs);
+        fx_glDeleteShader(fs);
+        if (p) m3_loc_fill(p, g_m3NrmLoc);
+        g_m3NrmProg = p;
+    }
+    return g_m3NrmProg;
+}
+
+const char* M3_SKIN_VS =
+    "#version 120\n"
+    "invariant gl_Position;\n"
+    "uniform mat4  uModel;\n"
+    "uniform vec2  uUVOffset;\n"
+    "uniform vec4  uBone[" M3_STR(M3_GPU_ROWS) "];\n"
+    "varying vec3  vWorld;\n"
+    "varying vec3  vNormal;\n"
+    "varying vec2  vUV;\n"
+    "void main() {\n"
+    "    vec4 bw = gl_MultiTexCoord2;\n"
+    "    int i0 = int(gl_MultiTexCoord1.x) * 3, i1 = int(gl_MultiTexCoord1.y) * 3;\n"
+    "    int i2 = int(gl_MultiTexCoord1.z) * 3, i3 = int(gl_MultiTexCoord1.w) * 3;\n"
+    /* The vertex's own matrix, its bones' rows mixed by its weights, which moves it as
+       the weighted sum of what each bone alone would do. */
+    "    vec4 r0 = uBone[i0] * bw.x + uBone[i1] * bw.y + uBone[i2] * bw.z + uBone[i3] * bw.w;\n"
+    "    vec4 r1 = uBone[i0 + 1] * bw.x + uBone[i1 + 1] * bw.y + uBone[i2 + 1] * bw.z + uBone[i3 + 1] * bw.w;\n"
+    "    vec4 r2 = uBone[i0 + 2] * bw.x + uBone[i1 + 2] * bw.y + uBone[i2 + 2] * bw.z + uBone[i3 + 2] * bw.w;\n"
+    "    vec4 h  = vec4(gl_Vertex.xyz, 1.0);\n"
+    "    vec4 sp = vec4(dot(r0, h), dot(r1, h), dot(r2, h), 1.0);\n"
+    "    vec3 n  = vec3(dot(r0.xyz, gl_Normal), dot(r1.xyz, gl_Normal), dot(r2.xyz, gl_Normal));\n"
+    "    float nl = dot(n, n);\n"
+    "    n = nl > 1e-20 ? n * inversesqrt(nl) : vec3(0.0);\n"
+    /* From here M3_VS, on the skinned vertex. */
+    "    vec4 wp = uModel * sp;\n"
+    "    vWorld  = wp.xyz;\n"
+    "    vNormal = mat3(uModel) * n;\n"
+    "    vUV     = gl_MultiTexCoord0.xy + uUVOffset;\n"
+    "    gl_Position = gl_ModelViewProjectionMatrix * sp;\n"
+    "}\n";
+
+const char* M3_SKIN_DEPTH_FS =
+    "#version 120\n"
+    "void main() { gl_FragColor = vec4(1.0); }\n";
+GLuint g_m3SkinProg[3];
+M3Loc  g_m3SkinLoc[3];
+int    g_m3SkinState = 0;
+int g_m3SkinAuto = 0, g_m3SkinApple = 0, g_m3SkinAppleGl = 0, g_m3SkinNvidia = 0;
+
+int m3_skin_gpu_mode(void)
+{
+    static int mode = -1;
+    if (mode < 0) {
+        const char* e = getenv("OPENCNC3D_SKIN_GPU");
+        if (e && *e) {
+            mode = !strcmp(e, "0") ? 0 : !strcmp(e, "verify") ? 2 : 1;
+        } else {
+            /* Asked with the context current: every caller poses a soldier for a draw,
+               or reports the frame. Without one the CPU skins, and it is asked again. */
+            const char* fake = getenv("OPENCNC3D_SKIN_GPU_VENDOR");
+            const char* vendor = (fake && *fake) ? fake : (const char*)glGetString(GL_VENDOR);
+            if (!vendor)
+                return 0;
+            g_m3SkinAuto = 1;
+#if defined(__APPLE__)
+            g_m3SkinApple = 1;
+#endif
+            g_m3SkinAppleGl = strstr(vendor, "Apple") ? 1 : 0;
+            g_m3SkinNvidia = strstr(vendor, "NVIDIA") ? 1 : 0;
+            mode = g_m3SkinApple ? g_m3SkinAppleGl : g_m3SkinNvidia;
+        }
+    }
+    return mode;
+}
+
+/* All three or none: a pose is skinned on the card or on the CPU for every pass that draws
+   it, never for some of them. */
+bool m3_skin_programs(void)
+{
+    if (g_m3SkinState)
+        return g_m3SkinState > 0;
+    g_m3SkinState = -1;
+    if (!fx_gl_ready)
+        return false;
+    static const char* const label[3] = { "model3d-skin", "model3d-skin-normals", "model3d-skin-depth" };
+    const char* const fs[3] = { M3_FS, M3_NRM_FS, M3_SKIN_DEPTH_FS };
+    for (int k = 0; k < 3; k++) {
+        GLuint p = 0;
+        const GLuint vs = fx_compile(GL_VERTEX_SHADER, M3_SKIN_VS, label[k]);
+        const GLuint f = vs ? fx_compile(GL_FRAGMENT_SHADER, fs[k], label[k]) : 0;
+        if (vs && f) {
+            p = fx_glCreateProgram();
+            fx_glAttachShader(p, vs);
+            fx_glAttachShader(p, f);
+            fx_glLinkProgram(p);
+            GLint ok = 0;
+            fx_glGetProgramiv(p, GL_LINK_STATUS, &ok);
+            if (!ok) {
+                char log[4096]; GLsizei n = 0;
+                if (fx_glGetProgramInfoLog) fx_glGetProgramInfoLog(p, (GLsizei)sizeof log, &n, log);
+                log[n < (GLsizei)sizeof log ? n : (GLsizei)sizeof log - 1] = 0;
+                fprintf(stderr, "M3|%s|FAILED TO LINK\n%s\n", label[k], log);
+                fx_glDeleteProgram(p);
+                p = 0;
+            }
+        }
+        if (vs) fx_glDeleteShader(vs);
+        if (f) fx_glDeleteShader(f);
+        if (p) {
+            m3_loc_fill(p, g_m3SkinLoc[k]);
+            g_m3SkinLoc[k].uBone = fx_glGetUniformLocation(p, "uBone");
+        }
+        if (!p || g_m3SkinLoc[k].uBone < 0) {
+            if (p) fx_glDeleteProgram(p);
+            for (int j = 0; j < k; j++) { fx_glDeleteProgram(g_m3SkinProg[j]); g_m3SkinProg[j] = 0; }
+            fprintf(stderr, "M3|skin on the card|unavailable: every pose is skinned on the CPU\n");
+            return false;
+        }
+        g_m3SkinProg[k] = p;
+    }
+    g_m3SkinState = 1;
+    printf("M3|skin on the card|%d bones at most\n", M3_GPU_BONES);
+    fflush(stdout);
+    return true;
+}
+
+/* ---- upload ------------------------------------------------------------------------
+   Mipmapped and anisotropic-free: GL_LINEAR_MIPMAP_LINEAR on an atlas that a vehicle
+   forty pixels tall samples at about a sixteenth of its resolution is the difference
+   between a hull and a field of sparkle. The chain is built by hand with a box
+   reduction rather than through gluBuild2DMipmaps, which is in GLU and not in GL and
+   is therefore one more library to carry to Windows for something this small. */
+void m3_upload_tex(M3Tex& t)
+{
+    if (t.gl || t.px.empty())
+        return;
+    glGenTextures(1, &t.gl);
+    glBindTexture(GL_TEXTURE_2D, t.gl);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    std::vector<unsigned char> cur = t.px;
+    int w = t.w, h = t.h, level = 0;
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, &cur[0]);
+    while (w > 1 || h > 1) {
+        const int nw = w > 1 ? w / 2 : 1;
+        const int nh = h > 1 ? h / 2 : 1;
+        std::vector<unsigned char> next((size_t)nw * nh * 4);
+        for (int y = 0; y < nh; y++)
+            for (int x = 0; x < nw; x++) {
+                const int sx = x * 2, sy = y * 2;
+                const int sx1 = (w > 1 ? sx + 1 : sx), sy1 = (h > 1 ? sy + 1 : sy);
+                for (int c = 0; c < 4; c++) {
+                    const int a = cur[((size_t)sy  * w + sx ) * 4 + c];
+                    const int b = cur[((size_t)sy  * w + sx1) * 4 + c];
+                    const int d = cur[((size_t)sy1 * w + sx ) * 4 + c];
+                    const int e = cur[((size_t)sy1 * w + sx1) * 4 + c];
+                    next[((size_t)y * nw + x) * 4 + c] = (unsigned char)((a + b + d + e + 2) / 4);
+                }
+            }
+        cur.swap(next);
+        w = nw; h = nh; level++;
+        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA8, w, h, 0, GL_RGBA,
+                     GL_UNSIGNED_BYTE, &cur[0]);
+    }
+    /* THE PIXELS ARE DROPPED once they are on the card. The atlas set is 12 MB of RGBA
+       per model and keeping a second copy in system memory buys nothing: nothing here
+       ever re-uploads, and a lost context takes the whole window with it. */
+    std::vector<unsigned char>().swap(t.px);
+}
+
+/* A RIGID MODEL'S GEOMETRY INTO GPU MEMORY, once. Drawn from system memory, every draw
+   of a Construction Yard or a Mammoth, in each of the four passes that draw it (the sun
+   map, the water's reflection, the main view and the normals), had the driver copy the
+   whole model to the card again: 15 to 17 thousand vertices and 30 thousand indices,
+   the same client-array cost the trees were measured paying before they moved into
+   buffers. The same floats and the same indices reach the same pipeline from here, so
+   the picture cannot change; only where the driver reads them from does.
+
+   The entry points come through grass_buf_load, never by name: the Windows build links
+   against a GL 1.1 library (opengl32) that has none of them. The size of each store is read
+   back, because a driver short of memory may make a store of size zero without raising
+   an error, and a model drawn from that would silently vanish; on any failure the
+   buffers are dropped and the model keeps its system-memory draw. The buffers live as
+   long as the process, like the atlases: the models load once and never change. */
+void m3_upload_buffers(M3Model& m)
+{
+    if (m.buffersTried)
+        return;
+    m.buffersTried = true;
+    if (!m.bone.empty() || m.vert.empty() || m.idx.empty() || !grass_buf_load())
+        return;
+    std::vector<unsigned int> all(m.idx);
+    std::vector<unsigned> base;
+    for (size_t l = 0; l < m.lod.size(); l++) {
+        base.push_back((unsigned)all.size());
+        all.insert(all.end(), m.lod[l].idx.begin(), m.lod[l].idx.end());
+    }
+    const unsigned long vbytes = (unsigned long)(m.vert.size() * sizeof(float));
+    const unsigned long ibytes = (unsigned long)(all.size() * sizeof(unsigned int));
+    GLuint b[2] = { 0, 0 };
+    gr_glGenBuffers(2, b);
+    GLint gotV = 0, gotI = 0;
+    gr_glBindBuffer(GL_ARRAY_BUFFER, b[0]);
+    gr_glBufferData(GL_ARRAY_BUFFER, (FxGLsizeiptr)vbytes, &m.vert[0], GL_STATIC_DRAW);
+    gr_glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &gotV);
+    gr_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b[1]);
+    gr_glBufferData(GL_ELEMENT_ARRAY_BUFFER, (FxGLsizeiptr)ibytes, &all[0], GL_STATIC_DRAW);
+    gr_glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &gotI);
+    /* Unbound on every path: a bound array buffer turns every later client-array
+       pointer in the program into a byte offset. */
+    gr_glBindBuffer(GL_ARRAY_BUFFER, 0);
+    gr_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    if (gotV < 0 || (unsigned long)gotV != vbytes || gotI < 0 || (unsigned long)gotI != ibytes) {
+        fprintf(stderr, "M3|%s|the driver made %ld of %lu vertex and %ld of %lu index bytes; "
+                        "drawn from system memory\n", m.type.c_str(), (long)gotV, vbytes,
+                (long)gotI, ibytes);
+        gr_glDeleteBuffers(2, b);
+        return;
+    }
+    m.vbo = b[0];
+    m.ibo = b[1];
+    m.lodBase.swap(base);
+    printf("M3|%s|gpu|%lu vertex bytes|%lu index bytes\n", m.type.c_str(), vbytes, ibytes);
+}
+
+void m3_upload(M3Model& m)
+{
+    if (m.uploaded)
+        return;
+    m.uploaded = true;
+    if (m.texParked)
+        m3_unpark_textures(m);      /* its pixels were left in its file (m3_park_textures) */
+    for (size_t i = 0; i < m.tex.size(); i++)
+        m3_upload_tex(m.tex[i]);
+    m3_upload_buffers(m);
+}
+
+/* SCRIPT: m3upload TYPE puts the experimental model TYPE's textures on the card now, the
+   way its first draw would, and with OPENCNC3D_MEMDEBUG_TEXHASH=1 hashes every one of them
+   as it stands on the card. A test that a parked model's textures come back exactly as the
+   start would have uploaded them (boot_art.h). */
+void m3_upload_verb(const char* type)
+{
+    for (size_t i = 0; i < g_m3.size(); i++) {
+        M3Model& m = g_m3[i];
+        if (m.enh || m.type != (type ? type : "")) continue;
+        const int was = m.uploaded ? 1 : 0, parked = m.texParked ? 1 : 0;
+        m3_upload(m);
+        int gl = 0;
+        for (size_t t = 0; t < m.tex.size(); t++) {
+            if (!m.tex[t].gl) continue;
+            gl++;
+            char nm[64];
+            snprintf(nm, sizeof nm, "m3_%s_%u", m.type.c_str(), (unsigned)t);
+            texhash_gl(nm, m.tex[t].gl);
+        }
+        printf("M3UPLOAD|%s|index=%u|was_uploaded=%d|was_parked=%d|textures=%u|on_card=%d\n",
+               m.type.c_str(), (unsigned)i, was, parked, (unsigned)m.tex.size(), gl);
+        fflush(stdout);
+        return;
+    }
+    printf("M3UPLOAD|%s|no experimental model of that type\n", type ? type : "");
+    fflush(stdout);
+}
+
+/* ---- pose ---------------------------------------------------------------------------
+   A SKINNED MODEL'S VERTICES FOR ONE MOMENT OF ONE CLIP, into the frame's pose cache,
+   or into m.posed when the cache is full.
+
+   `frame` is a position in the clip in its own frames, fractional, and any value: a
+   looping clip wraps it and a once clip holds its ends. Two stored frames are blended
+   per bone -- the rotation by a normalised lerp, which the converter made safe by
+   keeping each bone's quaternions in one hemisphere across the clip, and the
+   translation and scale linearly -- and each bone's pose is multiplied by its inverse
+   bind to give the matrix that moves a bind-pose vertex. Every vertex then takes the
+   weighted sum of up to four of those.
+
+   ON THE CPU, AND ON THE CARD FOR A WHOLE BODY. A soldier is 1 to 13 thousand vertices by
+   the model and the level drawn (E1 of the experimental set: 13,356 at full detail, 8,349
+   and 5,705 at the two coarser levels), and a CPU pose is skinned once a frame however
+   many passes draw him (the frame's pose cache, m3_pose_find); it is a vertex array that
+   anything, a fixed-function pipeline included, can draw. A whole body drawn in the world
+   is instead handed to the vertex stage as a bone palette (m3_skin_gpu, below), with
+   programs of its own for the passes the CPU pose draws through the fixed pipeline; a torn
+   body, the database's preview, and a model or driver the card skin cannot take keep
+   this CPU skin.
+
+   DETERMINISM: the caller supplies the frame, from engine state; nothing here reads a
+   clock, and the arithmetic is the same on every run. */
+/* One clip's bone poses at `frame`, as 8 floats a bone (quaternion xyzw, translation,
+   scale), into out[nb * 8]. Loops wrap and once clips hold their ends. */
+void m3_sample(const M3Model& m, int ci, float frame, float* out)
+{
+    const size_t nb = m.bone.size();
+    const M3Clip& c = m.clip[ci];
+    const int n = c.nframe;
+    int i0, i1;
+    float t;
+    if (c.flags & M3_CLIP_LOOP) {
+        float f = fmodf(frame, (float)n);
+        if (f < 0.0f) f += (float)n;
+        i0 = (int)f;
+        if (i0 >= n) i0 = n - 1;
+        t = f - (float)i0;
+        i1 = (i0 + 1 < n) ? i0 + 1 : 0;
+    } else {
+        float f = frame < 0.0f ? 0.0f : (frame > (float)(n - 1) ? (float)(n - 1) : frame);
+        i0 = (int)f;
+        t = f - (float)i0;
+        i1 = (i0 + 1 < n) ? i0 + 1 : i0;
+    }
+    for (size_t b = 0; b < nb; b++) {
+        const float* p0 = &c.pose[((size_t)i0 * nb + b) * 8];
+        const float* p1 = &c.pose[((size_t)i1 * nb + b) * 8];
+        float* o = out + b * 8;
+        const float sgn = (p0[0] * p1[0] + p0[1] * p1[1] + p0[2] * p1[2] + p0[3] * p1[3]) < 0.0f
+                          ? -1.0f : 1.0f;
+        for (int k = 0; k < 4; k++) o[k] = p0[k] + (sgn * p1[k] - p0[k]) * t;
+        for (int k = 4; k < 8; k++) o[k] = p0[k] + (p1[k] - p0[k]) * t;
+    }
+}
+
+M3PoseModelStamp m3_pose_model_stamp(const M3Model& m)
+{
+    M3PoseModelStamp s;
+    s.revision = m.poseRevision;
+    s.vert = m.vert.empty() ? 0 : &m.vert[0]; s.vertN = m.vert.size();
+    s.skin = m.skin.empty() ? 0 : &m.skin[0]; s.skinN = m.skin.size();
+    s.bone = m.bone.empty() ? 0 : &m.bone[0]; s.boneN = m.bone.size();
+    return s;
+}
+
+float* g_m3PoseBlk[M3_POSE_BLOCKS];
+int    g_m3PoseCur = 0;
+size_t g_m3PoseUsed = 0;
+int g_m3PoseSkins = 0, g_m3PoseHits = 0, g_m3PoseFull = 0, g_m3PoseBad = 0;
+int g_m3PoseUploads = 0, g_m3PoseGpuDraws = 0;
+int g_m3SkinPalettes = 0, g_m3SkinGpuDraws = 0;
+long g_m3SkinChecked = 0, g_m3SkinCheckBad = 0;
+float g_m3SkinCheckWorst = 0.0f;
+unsigned g_m3AuxArrayFull0 = 0, g_m3AuxArrayRange0 = 0;
+
+/* ---------- m3_rest.h ---------- */
+
+std::array<M3RestObserved, M3_REST_OBSERVATIONS> g_m3RestSeen[2];
+std::array<int, M3_REST_SEEN_SLOTS> g_m3RestSeenTab;
+size_t g_m3RestSeenCount = 0;
+unsigned g_m3RestSeenBank = 0;
+size_t g_m3RestBytes = 0, g_m3RestGpuBytes = 0;
+unsigned long long g_m3RestFrame = 0;
+unsigned g_m3RestHits = 0, g_m3RestUploads = 0, g_m3RestGpuDraws = 0;
+unsigned g_m3RestAdmit = 0, g_m3RestEvict = 0;
+
+bool m3_rest_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char* e = getenv("OPENCNC3D_REST_POSES");
+        on = !(e && *e && strcmp(e, "0") == 0);
+    }
+    return on != 0;
+}
+
+M3RestMap::iterator m3_rest_lookup(const M3Model* m, const M3PoseModelStamp& stamp,
+                                        size_t nv, const float* key, size_t nkey, unsigned hash)
+{
+    const std::pair<M3RestMap::iterator, M3RestMap::iterator> range = g_m3RestMap.equal_range(hash);
+    for (M3RestMap::iterator f = range.first; f != range.second; ++f) {
+        const M3RestPose& p = *f->second;
+        if (p.m == m && p.stamp == stamp && p.nv == nv && p.key.size() == nkey
+            && memcmp(&p.key[0], key, nkey * sizeof(float)) == 0)
+            return f;
+    }
+    return g_m3RestMap.end();
+}
+
+M3RestPose* m3_rest_find(const M3Model* m, const M3PoseModelStamp& stamp,
+                               size_t nv, const float* key, size_t nkey, unsigned hash)
+{
+    if (!m3_rest_on() || !nv || !nkey || nkey > M3_REST_KEY_FLOATS) return 0;
+    const M3RestMap::iterator f = m3_rest_lookup(m, stamp, nv, key, nkey, hash);
+    if (f == g_m3RestMap.end()) return 0;
+    M3RestList::iterator p = f->second;
+    p->lastFrame = g_m3RestFrame;
+    g_m3Rest.splice(g_m3Rest.end(), g_m3Rest, p);
+    g_m3RestHits++;
+    return &*p;
+}
+
+void m3_rest_drop(M3RestList::iterator p)
+{
+    const std::pair<M3RestMap::iterator, M3RestMap::iterator> range = g_m3RestMap.equal_range(p->hash);
+    for (M3RestMap::iterator f = range.first; f != range.second; ++f)
+        if (f->second == p) { g_m3RestMap.erase(f); break; }
+    if (p->vbo) {
+        gr_glDeleteBuffers(1, &p->vbo);
+        g_m3RestGpuBytes -= p->out.size() * sizeof(float);
+    }
+    g_m3RestBytes -= p->bytes;
+    g_m3Rest.erase(p);
+    g_m3RestEvict++;
+}
+
+void m3_rest_free(void)
+{
+    while (!g_m3Rest.empty()) m3_rest_drop(g_m3Rest.begin());
+    M3RestMap().swap(g_m3RestMap);
+    g_m3RestSeenCount = 0; g_m3RestSeenBank = 0;
+    g_m3RestSeenTab.fill(-1);
+    g_m3RestBytes = g_m3RestGpuBytes = 0; g_m3RestFrame = 0;
+    g_m3RestHits = g_m3RestUploads = g_m3RestGpuDraws = 0;
+    g_m3RestAdmit = g_m3RestEvict = 0;
+}
+
+bool m3_rest_seen_before(const M3PoseEnt& e)
+{
+    if (!g_m3RestSeenCount) return false;
+    const size_t mask = M3_REST_SEEN_SLOTS - 1;
+    for (size_t slot = e.hash & mask; g_m3RestSeenTab[slot] >= 0; slot = (slot + 1) & mask) {
+        const M3RestObserved& p = g_m3RestSeen[g_m3RestSeenBank][g_m3RestSeenTab[slot]];
+        if (p.hash == e.hash && p.m == e.m && p.stamp == e.stamp && p.nv == e.nv
+            && p.nkey == e.nkey && memcmp(p.key, e.key, e.nkey * sizeof(float)) == 0)
+            return true;
+    }
+    return false;
+}
+
+void m3_rest_admit(const M3PoseEnt& e)
+{
+    if (m3_rest_lookup(e.m, e.stamp, e.nv, e.key, e.nkey, e.hash) != g_m3RestMap.end()) return;
+    const size_t want = ((size_t)e.nv * 6 + e.nkey) * sizeof(float);
+    while (!g_m3Rest.empty() && (g_m3Rest.size() >= M3_REST_RECORDS
+                               || g_m3RestBytes + want > M3_REST_BYTES)) {
+        /* At capacity keep last frame's actively reused records. Replacing them
+           with another active pose every few frames would add copies and uploads
+           without increasing coverage. Excess poses retain the frame fallback. */
+        if (g_m3Rest.begin()->lastFrame + 1 >= g_m3RestFrame) return;
+        m3_rest_drop(g_m3Rest.begin());
+    }
+    M3RestList::iterator p = g_m3Rest.end();
+    try {
+        g_m3Rest.emplace_back();
+        p = --g_m3Rest.end();
+        p->m = e.m; p->stamp = e.stamp; p->nv = e.nv; p->hash = e.hash;
+        p->key.resize(e.nkey);
+        p->out.resize((size_t)e.nv * 6);
+        memcpy(&p->key[0], e.key, (size_t)e.nkey * sizeof(float));
+        memcpy(&p->out[0], e.out, (size_t)e.nv * 6 * sizeof(float));
+        p->bytes = (p->key.capacity() + p->out.capacity()) * sizeof(float);
+        /* Account actual capacities, rather than assuming a vector allocates its size. */
+        if (p->bytes > M3_REST_BYTES) { g_m3Rest.erase(p); return; }
+        while (g_m3RestBytes + p->bytes > M3_REST_BYTES) {
+            if (g_m3Rest.begin()->lastFrame + 1 >= g_m3RestFrame) {
+                g_m3Rest.erase(p); return;
+            }
+            m3_rest_drop(g_m3Rest.begin());
+        }
+        p->lastFrame = g_m3RestFrame;
+        g_m3RestMap.emplace(p->hash, p);
+    } catch (const std::bad_alloc&) {
+        if (p != g_m3Rest.end()) g_m3Rest.erase(p);
+        return;                 /* the unchanged frame cache remains available */
+    }
+    g_m3RestBytes += p->bytes;
+    g_m3RestAdmit++;
+}
+
+void m3_rest_frame(void)
+{
+    ++g_m3RestFrame;
+    g_m3RestHits = g_m3RestUploads = g_m3RestGpuDraws = 0;
+    g_m3RestAdmit = g_m3RestEvict = 0;
+    std::array<M3PoseEnt, M3_REST_RECORDS> add;
+    size_t nadd = 0, nseen = 0;
+    const unsigned nextBank = g_m3RestSeenBank ^ 1;
+    if (m3_rest_on()) {
+        for (size_t i = 0; i < g_m3PoseEnt.size() && nseen < M3_REST_OBSERVATIONS; i++) {
+            const M3PoseEnt& e = g_m3PoseEnt[i];
+            if (e.rest || !e.nv || !e.nkey || e.nkey > M3_REST_KEY_FLOATS
+                || e.nv > M3_REST_BYTES / (6 * sizeof(float))
+                || ((size_t)e.nv * 6 + e.nkey) * sizeof(float) > M3_REST_BYTES
+                || !m3_rest_model_live(e.m, e.stamp)) continue;
+            M3RestObserved& s = g_m3RestSeen[nextBank][nseen++];
+            s.m = e.m; s.stamp = e.stamp; s.nv = e.nv; s.nkey = e.nkey; s.hash = e.hash;
+            memcpy(s.key, e.key, e.nkey * sizeof(float));
+            if (m3_rest_seen_before(e) && nadd < add.size()) add[nadd++] = e;
+        }
+    }
+    /* All admission sources are non-persistent frame-arena entries. Their floats
+       remain untouched until this function returns; releasing frame references
+       first makes evicting any persistent CPU/VBO owner safe. */
+    g_m3PoseEnt.clear();
+    for (M3RestList::iterator p = g_m3Rest.begin(); p != g_m3Rest.end();) {
+        M3RestList::iterator old = p++;
+        if (!m3_rest_model_live(old->m, old->stamp) || g_m3RestFrame - old->lastFrame > 600)
+            m3_rest_drop(old);
+    }
+    for (size_t i = 0; i < nadd; i++) m3_rest_admit(add[i]);
+    g_m3RestSeenBank = nextBank; g_m3RestSeenCount = nseen;
+    g_m3RestSeenTab.fill(-1);
+    const size_t mask = M3_REST_SEEN_SLOTS - 1;
+    for (size_t i = 0; i < nseen; i++) {
+        size_t slot = g_m3RestSeen[nextBank][i].hash & mask;
+        while (g_m3RestSeenTab[slot] >= 0) slot = (slot + 1) & mask;
+        g_m3RestSeenTab[slot] = (int)i;
+    }
+}
+
+GLuint m3_rest_gpu(M3RestPose& p)
+{
+    if (!p.gpuTried) {
+        p.gpuTried = true;
+        gr_glGenBuffers(1, &p.vbo);
+        if (p.vbo) {
+            const size_t bytes = p.out.size() * sizeof(float);
+            gr_glBindBuffer(GL_ARRAY_BUFFER, p.vbo);
+            gr_glBufferData(GL_ARRAY_BUFFER, (FxGLsizeiptr)bytes, &p.out[0], GL_STATIC_DRAW);
+            GLint got = 0;
+            /* One allocation check for a retained store, never on a cached draw. */
+            gr_glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &got);
+            gr_glBindBuffer(GL_ARRAY_BUFFER, 0);
+            if (got < 0 || (size_t)got != bytes) {
+                gr_glDeleteBuffers(1, &p.vbo); p.vbo = 0;
+            } else {
+                g_m3RestGpuBytes += bytes;
+                g_m3RestUploads++;
+            }
+        }
+    }
+    if (p.vbo) g_m3RestGpuDraws++;
+    return p.vbo;
+}
+
+/* ---------- model3d_mod.h ---------- */
+
+int m3_pose_check(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char* e = getenv("OPENCNC3D_POSECHECK");
+        on = (e && *e && strcmp(e, "0") != 0) ? 1 : 0;
+    }
+    return on;
+}
+
+/* Called at the top of every drawn frame: release the previous frame's references. */
+void m3_pose_frame(void)
+{
+    for (size_t i = 0; i < g_m3.size(); i++)
+        g_m3[i].drawPosed = 0;
+    /* Retain only completed, bit-identical poses observed in consecutive frames.
+       This clears the old entries before any persistent record can be evicted. */
+    m3_rest_frame();
+    g_m3PoseCur = 0;
+    g_m3PoseUsed = 0;
+    g_m3PoseEnt.clear();
+    std::fill(g_m3PoseTab.begin(), g_m3PoseTab.end(), -1);
+    g_m3PoseSkins = g_m3PoseHits = g_m3PoseFull = g_m3PoseBad = 0;
+    g_m3PoseUploads = g_m3PoseGpuDraws = 0;
+    for (size_t i = 0; i < g_m3.size(); i++)
+        g_m3[i].drawGpuSkin = 0;
+    g_m3SkinPalettes = g_m3SkinGpuDraws = 0;
+    g_m3SkinChecked = g_m3SkinCheckBad = 0;
+    g_m3SkinCheckWorst = 0.0f;
+    g_m3AuxArrayFull0 = g_glsUniformArrayFull;
+    g_m3AuxArrayRange0 = g_glsUniformArrayRange;
+}
+
+/* At the end of a mission: the blocks go back, and the next frame starts empty. */
+void m3_pose_free(void)
+{
+    for (size_t i = 0; i < g_m3.size(); i++)
+        g_m3[i].drawPosed = 0;
+    g_m3PoseEnt.clear();             /* release references before their owners */
+    m3_rest_free();
+    m3_pose_frame();
+    for (int b = 0; b < M3_POSE_BLOCKS; b++) {
+        free(g_m3PoseBlk[b]);
+        g_m3PoseBlk[b] = 0;
+    }
+    std::vector<M3PoseEnt>().swap(g_m3PoseEnt);
+    std::vector<int>().swap(g_m3PoseTab);
+    if (!g_m3PoseVbo.empty() && grass_buf_load())
+        gr_glDeleteBuffers((GLsizei)g_m3PoseVbo.size(), &g_m3PoseVbo[0]);
+    std::vector<GLuint>().swap(g_m3PoseVbo);
+}
+
+float* m3_pose_alloc(size_t n)
+{
+    if (n > M3_POSE_BLOCK_FLOATS)
+        return 0;
+    while (g_m3PoseCur < M3_POSE_BLOCKS) {
+        if (!g_m3PoseBlk[g_m3PoseCur]) {
+            g_m3PoseBlk[g_m3PoseCur] = (float*)malloc(M3_POSE_BLOCK_FLOATS * sizeof(float));
+            g_m3PoseUsed = 0;
+            if (!g_m3PoseBlk[g_m3PoseCur]) {
+                g_m3PoseCur = M3_POSE_BLOCKS;        /* no more this frame */
+                return 0;
+            }
+        }
+        if (g_m3PoseUsed + n <= M3_POSE_BLOCK_FLOATS) {
+            float* p = g_m3PoseBlk[g_m3PoseCur] + g_m3PoseUsed;
+            g_m3PoseUsed += n;
+            return p;
+        }
+        g_m3PoseCur++;
+        g_m3PoseUsed = 0;
+    }
+    return 0;
+}
+
+/* THE LOOKUP. 1: this pose was skinned earlier this frame, and *out is its vertices.
+   0: it was not, and *out is a fresh entry for the skin to write. -1: the cache is full,
+   *out is 0, and the skin writes m.posed. m.drawPosed is set to *out either way. */
+int m3_pose_find(M3Model& m, size_t nv, const float* key, size_t nkey, float** out)
+{
+    const M3PoseModelStamp stamp = m3_pose_model_stamp(m);
+    unsigned h = 2166136261u;                    /* FNV-1a over the key's bits */
+    for (size_t i = 0; i < nkey; i++) {
+        unsigned w;
+        memcpy(&w, key + i, sizeof w);
+        h = (h ^ w) * 16777619u;
+    }
+    h = (h ^ (unsigned)nv) * 16777619u;
+    if (g_m3PoseTab.empty())
+        g_m3PoseTab.assign(1024, -1);
+    const size_t mask = g_m3PoseTab.size() - 1;
+    for (size_t i = h & mask; g_m3PoseTab[i] >= 0; i = (i + 1) & mask) {
+        const M3PoseEnt& e = g_m3PoseEnt[g_m3PoseTab[i]];
+        if (e.hash == h && e.m == &m && e.stamp == stamp && e.nv == nv && e.nkey == nkey
+            && memcmp(e.key, key, nkey * sizeof(float)) == 0) {
+            *out = e.out;
+            m.drawPosed = e.out;
+            m.drawPosedEnt = g_m3PoseTab[i];
+            g_m3PoseHits++;
+            return 1;
+        }
+    }
+    M3RestPose* rest = m3_rest_find(&m, stamp, nv, key, nkey, h);
+    float* k = m3_pose_alloc(nkey + (rest ? 0 : nv * 6));
+    if (!k) {
+        if (rest) {
+            /* A full frame arena can still read a retained pose as a client array. */
+            *out = &rest->out[0]; m.drawPosed = *out; m.drawPosedEnt = -1;
+            g_m3PoseHits++;
+            return 1;
+        }
+        *out = 0;
+        m.drawPosed = 0;
+        g_m3PoseFull++;
+        return -1;
+    }
+    memcpy(k, key, nkey * sizeof(float));
+    M3PoseEnt e;
+    e.m = &m; e.stamp = stamp; e.nv = (unsigned)nv; e.nkey = (unsigned)nkey; e.hash = h;
+    e.key = k; e.out = rest ? &rest->out[0] : k + nkey; e.gpu = 0; e.rest = rest;
+    g_m3PoseEnt.push_back(e);
+    if (g_m3PoseEnt.size() * 2 > g_m3PoseTab.size()) {
+        g_m3PoseTab.assign(g_m3PoseTab.size() * 2, -1);
+        for (size_t j = 0; j < g_m3PoseEnt.size(); j++)
+            m3_pose_tab_put((int)j);
+    } else {
+        m3_pose_tab_put((int)g_m3PoseEnt.size() - 1);
+    }
+    *out = e.out;
+    m.drawPosed = e.out;
+    m.drawPosedEnt = (int)g_m3PoseEnt.size() - 1;
+    if (rest) { g_m3PoseHits++; return 1; }
+    g_m3PoseSkins++;
+    return 0;
+}
+
+/* ---- the pose on the card -----------------------------------------------------------
+   A POSED SOLDIER WAS DRAWN FROM SYSTEM MEMORY IN EVERY PASS THAT DRAWS HIM (his sun map,
+   the water's reflection, the main view, the normals), and a driver copies a client array
+   to the card on every draw call that names it. He is 5 to 13 thousand vertices by the
+   level drawn and a torn body is always the full mesh, so every pass sent all of him again,
+   and a battlefield's fallen, kept for minutes, were sent four times a frame for as long
+   as they lay there. Apple's driver takes that cheaply; a Windows driver pays for it in
+   full on every draw.
+
+   So each entry of the frame's pose cache goes to the card once, into its own vertex
+   buffer, by the first draw that reads it, and every later draw of that pose in the frame
+   (the other passes, and any other soldier standing in the same pose) reads it from
+   there. The texture coordinates and the index lists never change with a pose and go to
+   the card once per model (m3_skin_buffers). The same floats reach the same pipeline.
+   Measured against the system-memory draw on macOS: a scattering of single pixels on
+   soldiers' edges moves by a few levels (24 pixels, at most 7 levels, in a 1920 x 1080
+   frame of twenty bodies), and only when every attribute comes from a buffer, so it is
+   the driver fetching vertices by another route; with any one attribute left in system
+   memory the frame is identical to the last bit.
+
+   A pose the cache had no room for (m.posed) is drawn from system memory as before, and so
+   is every pose on a driver without buffer objects. OPENCNC3D_POSE_GPU=0 puts them all
+   back in system memory. No size is read back after an upload, unlike the load-time
+   buffers: on a driver that runs GL on its own thread a query waits for that thread, and
+   this runs for every pose in every frame. */
+int m3_pose_gpu_on(void)
+{
+    static int on = -1;
+    if (on < 0) {
+        const char* e = getenv("OPENCNC3D_POSE_GPU");
+        on = (e && *e && strcmp(e, "0") == 0) ? 0 : 1;
+    }
+    return on;
+}
+
+bool m3_skin_buffers(M3Model& m)
+{
+    if (m.skinUv && m.skinUvN == m.vert.size() && m.skinIdxN == m.idx.size())
+        return true;
+    if (m.skinTried && !m.skinUv)
+        return false;                            /* the driver would not make them */
+    m.skinTried = true;
+    if (m.vert.empty() || m.idx.empty() || !grass_buf_load())
+        return false;
+    const size_t nv = m.vert.size() / 8;
+    std::vector<float> uv(nv * 2);
+    for (size_t v = 0; v < nv; v++) {
+        uv[v * 2]     = m.vert[v * 8 + 6];
+        uv[v * 2 + 1] = m.vert[v * 8 + 7];
+    }
+    std::vector<unsigned int> all(m.idx);
+    std::vector<unsigned> base;
+    for (size_t l = 0; l < m.lod.size(); l++) {
+        base.push_back((unsigned)all.size());
+        all.insert(all.end(), m.lod[l].idx.begin(), m.lod[l].idx.end());
+    }
+    const unsigned long ubytes = (unsigned long)(uv.size() * sizeof(float));
+    const unsigned long ibytes = (unsigned long)(all.size() * sizeof(unsigned int));
+    GLuint b[2] = { m.skinUv, m.skinIbo };
+    if (!b[0])
+        gr_glGenBuffers(2, b);
+    GLint gotU = 0, gotI = 0;
+    gr_glBindBuffer(GL_ARRAY_BUFFER, b[0]);
+    gr_glBufferData(GL_ARRAY_BUFFER, (FxGLsizeiptr)ubytes, &uv[0], GL_STATIC_DRAW);
+    gr_glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &gotU);
+    gr_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, b[1]);
+    gr_glBufferData(GL_ELEMENT_ARRAY_BUFFER, (FxGLsizeiptr)ibytes, &all[0], GL_STATIC_DRAW);
+    gr_glGetBufferParameteriv(GL_ELEMENT_ARRAY_BUFFER, GL_BUFFER_SIZE, &gotI);
+    gr_glBindBuffer(GL_ARRAY_BUFFER, 0);
+    gr_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    if (gotU < 0 || (unsigned long)gotU != ubytes || gotI < 0 || (unsigned long)gotI != ibytes) {
+        fprintf(stderr, "M3|%s|the driver made %ld of %lu texture-coordinate and %ld of %lu "
+                        "index bytes; poses drawn from system memory\n", m.type.c_str(),
+                (long)gotU, ubytes, (long)gotI, ibytes);
+        gr_glDeleteBuffers(2, b);
+        m.skinUv = m.skinIbo = 0;
+        return false;
+    }
+    m.skinUv = b[0];
+    m.skinIbo = b[1];
+    m.skinUvN = m.vert.size();
+    m.skinIdxN = m.idx.size();
+    m.skinLodBase.swap(base);
+    return true;
+}
+
+/* One vertex of the card skin's buffer (M3_GSKIN_STRIDE bytes): the bind pose's 8 floats
+   as vert holds them, the four bone indices as shorts (0 where the weight is 0), and the
+   four weights as the floats the CPU skin multiplies by. */
+void m3_gskin_pack(const M3Model& m, size_t v, unsigned char* out)
+{
+    memcpy(out, &m.vert[v * 8], 8 * sizeof(float));
+    short bi[4];
+    float bw[4];
+    const unsigned char* sk = &m.skin[v * 8];
+    for (int k = 0; k < 4; k++) {
+        bi[k] = sk[4 + k] ? (short)sk[k] : (short)0;
+        bw[k] = sk[4 + k] ? (float)sk[4 + k] * (1.0f / 255.0f) : 0.0f;
+    }
+    memcpy(out + 8 * sizeof(float), bi, sizeof bi);
+    memcpy(out + 8 * sizeof(float) + sizeof bi, bw, sizeof bw);
+}
+
+/* The card skin's buffer, built once per model and again when its bind or weights change
+   (a torn body's appended ends bump the revision). Its size is read back as the load-time
+   buffers' are, and a store the driver would not make leaves the model on the CPU skin. */
+bool m3_skin_gpu_buffers(M3Model& m)
+{
+    if (m.gskinVbo && m.gskinN == m.vert.size() && m.gskinRev == m.poseRevision)
+        return true;
+    if (m.gskinTried && !m.gskinVbo)
+        return false;
+    m.gskinTried = true;
+    const size_t nv = m.vert.size() / 8;
+    if (!nv || m.skin.size() != nv * 8 || !grass_buf_load())
+        return false;
+    std::vector<unsigned char> buf(nv * M3_GSKIN_STRIDE);
+    for (size_t v = 0; v < nv; v++)
+        m3_gskin_pack(m, v, &buf[v * M3_GSKIN_STRIDE]);
+    const unsigned long bytes = (unsigned long)buf.size();
+    GLuint b = m.gskinVbo;
+    if (!b)
+        gr_glGenBuffers(1, &b);
+    GLint got = 0;
+    gr_glBindBuffer(GL_ARRAY_BUFFER, b);
+    gr_glBufferData(GL_ARRAY_BUFFER, (FxGLsizeiptr)bytes, &buf[0], GL_STATIC_DRAW);
+    gr_glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &got);
+    gr_glBindBuffer(GL_ARRAY_BUFFER, 0);
+    if (!b || got < 0 || (unsigned long)got != bytes) {
+        fprintf(stderr, "M3|%s|the driver made %ld of %lu skin bytes; posed on the CPU\n",
+                m.type.c_str(), (long)got, bytes);
+        if (b) gr_glDeleteBuffers(1, &b);
+        m.gskinVbo = 0;
+        return false;
+    }
+    m.gskinVbo = b;
+    m.gskinN = m.vert.size();
+    m.gskinRev = m.poseRevision;
+    return true;
+}
+
+/* May this model's next pose be skinned on the card? */
+bool m3_skin_gpu_ok(M3Model& m)
+{
+    if (!m3_skin_gpu_mode())
+        return false;
+    const size_t nb = m.bone.size(), nv = m.vert.size() / 8;
+    if (!nb || nb > M3_GPU_BONES || m.skin.size() != nv * 8 || m.idx.empty())
+        return false;
+    return m3_skin_programs() && m3_skin_gpu_buffers(m) && m3_skin_buffers(m);
+}
+
+/* The buffer holding the pose the next draw of m reads, sent to the card if this is the
+   frame's first draw of it; 0 to draw it from system memory. */
+GLuint m3_pose_gpu(M3Model& m)
+{
+    if (!m.drawPosed || !m3_pose_gpu_on())
+        return 0;
+    const int ei = m.drawPosedEnt;
+    if (ei < 0 || ei >= (int)g_m3PoseEnt.size())
+        return 0;
+    M3PoseEnt& e = g_m3PoseEnt[ei];
+    if (e.out != m.drawPosed || e.m != &m || e.gpu < 0 || !m3_skin_buffers(m))
+        return 0;
+    if (e.rest) {
+        const GLuint held = m3_rest_gpu(*e.rest);
+        if (held) return held;
+        /* An unavailable persistent store retains the original streaming fallback. */
+    }
+    if (e.gpu == 0) {
+        if (g_m3PoseVbo.size() <= (size_t)ei) {
+            const size_t had = g_m3PoseVbo.size();
+            size_t want = had ? had * 2 : 64;
+            while (want <= (size_t)ei) want *= 2;
+            g_m3PoseVbo.resize(want, 0);
+            gr_glGenBuffers((GLsizei)(want - had), &g_m3PoseVbo[had]);
+        }
+        if (!g_m3PoseVbo[ei]) {
+            e.gpu = -1;
+            return 0;
+        }
+        gr_glBindBuffer(GL_ARRAY_BUFFER, g_m3PoseVbo[ei]);
+        gr_glBufferData(GL_ARRAY_BUFFER, (FxGLsizeiptr)((size_t)e.nv * 6 * sizeof(float)),
+                        e.out, GL_STREAM_DRAW);
+        gr_glBindBuffer(GL_ARRAY_BUFFER, 0);
+        e.gpu = 1;
+        g_m3PoseUploads++;
+    }
+    return g_m3PoseVbo[ei];
+}
+
+/* Each bone's pose (8 floats a bone) times its inverse bind: M[b], the row-major 3x4 that
+   moves a bind-pose vertex, for every bone of m. The CPU skin and the card's palette are
+   both these matrices. */
+void m3_bone_matrices(const M3Model& m, const float* pose, float (*M)[12])
+{
+    const size_t nb = m.bone.size();
+    for (size_t b = 0; b < nb; b++) {
+        const float* p = pose + b * 8;
+        float q[4] = { p[0], p[1], p[2], p[3] };
+        float ql = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+        ql = ql > 1e-12f ? 1.0f / sqrtf(ql) : 0.0f;
+        for (int k = 0; k < 4; k++) q[k] *= ql;
+        const float tx = p[4], ty = p[5], tz = p[6], sc = p[7];
+        const float x = q[0], y = q[1], z = q[2], w = q[3];
+        /* H = [R*s | t], row-major 3x4 */
+        const float H[12] = {
+            (1 - 2 * (y * y + z * z)) * sc, (2 * (x * y - z * w)) * sc, (2 * (x * z + y * w)) * sc, tx,
+            (2 * (x * y + z * w)) * sc, (1 - 2 * (x * x + z * z)) * sc, (2 * (y * z - x * w)) * sc, ty,
+            (2 * (x * z - y * w)) * sc, (2 * (y * z + x * w)) * sc, (1 - 2 * (x * x + y * y)) * sc, tz };
+        const float* I = m.bone[b].ib;
+        float* o = M[b];
+        for (int r = 0; r < 3; r++) {
+            for (int col = 0; col < 3; col++)
+                o[r * 4 + col] = H[r * 4] * I[col] + H[r * 4 + 1] * I[4 + col]
+                               + H[r * 4 + 2] * I[8 + col];
+            o[r * 4 + 3] = H[r * 4] * I[3] + H[r * 4 + 1] * I[7] + H[r * 4 + 2] * I[11]
+                         + H[r * 4 + 3];
+        }
+    }
+}
+
+/* The first nv bind-pose vertices moved by the bone matrices M: position and normal into
+   dst, a vertex every ds floats. */
+void m3_skin_verts(const M3Model& m, const float (*M)[12], size_t nv, float* dst, size_t ds)
+{
+    const float* src = &m.vert[0];
+    const unsigned char* sk = &m.skin[0];
+    for (size_t v = 0; v < nv; v++, src += 8, dst += ds, sk += 8) {
+        float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0;
+        for (int k = 0; k < 4; k++) {
+            if (!sk[4 + k]) continue;
+            const float w = (float)sk[4 + k] * (1.0f / 255.0f);
+            const float* o = M[sk[k]];
+            px += w * (o[0] * src[0] + o[1] * src[1] + o[2]  * src[2] + o[3]);
+            py += w * (o[4] * src[0] + o[5] * src[1] + o[6]  * src[2] + o[7]);
+            pz += w * (o[8] * src[0] + o[9] * src[1] + o[10] * src[2] + o[11]);
+            nx += w * (o[0] * src[3] + o[1] * src[4] + o[2]  * src[5]);
+            ny += w * (o[4] * src[3] + o[5] * src[4] + o[6]  * src[5]);
+            nz += w * (o[8] * src[3] + o[9] * src[4] + o[10] * src[5]);
+        }
+        float nl = nx * nx + ny * ny + nz * nz;
+        nl = nl > 1e-20f ? 1.0f / sqrtf(nl) : 0.0f;
+        dst[0] = px; dst[1] = py; dst[2] = pz;
+        dst[3] = nx * nl; dst[4] = ny * nl; dst[5] = nz * nl;
+    }
+}
+
+/* Skin the bind pose by per-bone poses (8 floats a bone): into the frame's pose cache, or
+   read back from it when this pose was skinned earlier in the frame, or into m.posed when
+   the cache is full. m.drawPosed says which the draw reads. */
+void m3_skin(M3Model& m, const float* pose)
+{
+    const size_t nb = m.bone.size();
+    m.drawGpuSkin = 0;
+    /* A coarser level uses a prefix of the vertices, and only that prefix is posed. */
+    const size_t nv = (m.drawLod >= 0 && m.drawLod < (int)m.lod.size())
+                    ? (size_t)m.lod[m.drawLod].nvert : m.vert.size() / 8;
+    if (m.posed.size() != m.vert.size())
+        m.posed = m.vert;                        /* the UVs come across once, here */
+    m.pose.assign(pose, pose + nb * 8);
+    float M[M3_MAX_BONES][12];
+    float* cached = 0;
+    const int got = m3_pose_find(m, nv, pose, nb * 8, &cached);
+    if (got > 0 && !m3_pose_check())
+        return;
+    m3_bone_matrices(m, pose, M);
+
+    /* Where this skin goes: a fresh cache entry, m.posed when the cache is full, or for
+       a hit being checked a scratch array compared with the entry below. */
+    static std::vector<float> check;
+    if (got > 0)
+        check.resize(nv * 6);
+    float* dst = got > 0 ? &check[0] : (cached ? cached : &m.posed[0]);
+    const size_t ds = cached ? 6 : 8;
+    m3_skin_verts(m, M, nv, dst, ds);
+    if (got > 0 && memcmp(&check[0], cached, nv * 6 * sizeof(float)) != 0)
+        g_m3PoseBad++;
+}
+
+/* OPENCNC3D_SKIN_GPU=verify: the vertex stage's arithmetic done here, in double, from the
+   very bytes the buffer holds (m3_gskin_pack) and the palette, against the CPU skin of
+   the same pose. A packing, palette or weight mistake moves vertices by whole model units;
+   the different order of float roundings moves them by far less than the thousandth
+   allowed (measured on SCG08EA's base: at worst 0.000065). */
+void m3_skin_gpu_check(const M3Model& m, const float (*M)[12])
+{
+    const size_t nv = (m.drawLod >= 0 && m.drawLod < (int)m.lod.size())
+                    ? (size_t)m.lod[m.drawLod].nvert : m.vert.size() / 8;
+    static std::vector<float> cpu;
+    cpu.resize(nv * 6);
+    m3_skin_verts(m, M, nv, &cpu[0], 6);
+    unsigned char pk[M3_GSKIN_STRIDE];
+    for (size_t v = 0; v < nv; v++) {
+        m3_gskin_pack(m, v, pk);
+        float x[8]; short bi[4]; float bw[4];
+        memcpy(x, pk, sizeof x);
+        memcpy(bi, pk + sizeof x, sizeof bi);
+        memcpy(bw, pk + sizeof x + sizeof bi, sizeof bw);
+        double r[12] = { 0 };
+        for (int k = 0; k < 4; k++) {
+            const int b = bi[k];
+            if (b < 0 || b >= (int)m.bone.size() || (int)m.palette.size() < (b + 1) * 12) { r[0] = 1e30; break; }
+            for (int j = 0; j < 12; j++) r[j] += (double)bw[k] * (double)m.palette[(size_t)b * 12 + j];
+        }
+        double p[3], n[3], nl = 0.0, err = 0.0;
+        for (int i = 0; i < 3; i++) {
+            p[i] = r[i * 4] * x[0] + r[i * 4 + 1] * x[1] + r[i * 4 + 2] * x[2] + r[i * 4 + 3];
+            n[i] = r[i * 4] * x[3] + r[i * 4 + 1] * x[4] + r[i * 4 + 2] * x[5];
+            nl += n[i] * n[i];
+        }
+        nl = nl > 1e-20 ? 1.0 / sqrt(nl) : 0.0;
+        for (int i = 0; i < 3; i++) {
+            const double dp = fabs(p[i] - (double)cpu[v * 6 + i]);
+            const double dn = fabs(n[i] * nl - (double)cpu[v * 6 + 3 + i]);
+            if (dp > err) err = dp;
+            if (dn > err) err = dn;
+        }
+        if (!(err <= 1e-3)) g_m3SkinCheckBad++;
+        if (!(err <= (double)g_m3SkinCheckWorst)) g_m3SkinCheckWorst = (float)err;
+    }
+    g_m3SkinChecked += (long)nv;
+}
+
+/* A WHOLE BODY'S POSE FOR THE CARD: the palette, and m.pose for the sockets that read it
+   (unityvfx_mod.h), but no vertex is moved here. False when this model's pose must be
+   skinned on the CPU (m3_skin_gpu_ok); the caller then calls m3_skin. */
+bool m3_skin_gpu(M3Model& m, const float* pose)
+{
+    m.drawGpuSkin = 0;
+    if (!m3_skin_gpu_ok(m))
+        return false;
+    const size_t nb = m.bone.size();
+    m.pose.assign(pose, pose + nb * 8);
+    float M[M3_MAX_BONES][12];
+    m3_bone_matrices(m, pose, M);
+    m.palette.assign(&M[0][0], &M[0][0] + nb * 12);
+    m.drawPosed = 0;
+    m.drawPosedEnt = -1;
+    m.drawGpuSkin = 1;
+    g_m3SkinPalettes++;
+    if (m3_skin_gpu_mode() == 2)
+        m3_skin_gpu_check(m, M);
+    return true;
+}
+
+/* gpuOk: the caller draws this pose straight after and reads nothing of it but m.pose, so
+   it may be skinned on the card (m3_skin_gpu); otherwise, and when the model cannot be, it
+   is skinned on the CPU. poseOnly: nothing is drawn from this pose, only m.pose is read
+   (a soldier off the picture whose muzzle sockets are still wanted), so it is stored
+   exactly as either skin would store it and neither skin runs. */
+void m3_pose_blend(M3Model& m, int n, const int* ci, const float* frame,
+                          const float* weight, bool gpuOk, bool poseOnly)
+{
+    const size_t nb = m.bone.size();
+    const size_t nv = m.vert.size() / 8;
+    /* Until a skin says otherwise the draw reads m.posed, so a call that returns below
+       without skinning never leaves the draw pointed at another object's cached pose. */
+    m.drawPosed = 0;
+    m.drawGpuSkin = 0;
+    if (!nb || m.skin.size() != nv * 8 || n <= 0)
+        return;
+    static float acc[M3_MAX_BONES * 8], one[M3_MAX_BONES * 8];
+    float wsum = 0.0f;
+    bool first = true;
+    for (int l = 0; l < n && l < M3_MAX_LAYERS; l++) {
+        if (ci[l] < 0 || ci[l] >= (int)m.clip.size() || !(weight[l] > 1e-4f))
+            continue;
+        m3_sample(m, ci[l], frame[l], one);
+        const float w = weight[l];
+        for (size_t b = 0; b < nb; b++) {
+            float* a = acc + b * 8;
+            const float* o = one + b * 8;
+            if (first) {
+                for (int k = 0; k < 8; k++) a[k] = o[k] * w;
+            } else {
+                const float sgn = (a[0] * o[0] + a[1] * o[1] + a[2] * o[2] + a[3] * o[3]) < 0.0f
+                                  ? -1.0f : 1.0f;
+                for (int k = 0; k < 4; k++) a[k] += sgn * o[k] * w;
+                for (int k = 4; k < 8; k++) a[k] += o[k] * w;
+            }
+        }
+        wsum += w;
+        first = false;
+    }
+    if (first)
+        return;
+    const float inv = 1.0f / wsum;
+    for (size_t b = 0; b < nb; b++)
+        for (int k = 4; k < 8; k++) acc[b * 8 + k] *= inv;   /* rotations renormalise in skin */
+    if (poseOnly) {
+        m.pose.assign(acc, acc + nb * 8);
+        return;
+    }
+    if (!(gpuOk && m3_skin_gpu(m, acc)))
+        m3_skin(m, acc);
+}
+
+/* Build the object -> world matrix in GL's column-major order.
+   The order is the pack path's own, restated as matrices rather than as arithmetic on
+   three floats: scale to cells, then the facing about Y, then the lean about world X
+   and world Z, then the translation onto the ground. Changing this order changes where
+   a leaning tank's tracks sit, so it is the one thing here that is not free. */
+void m3_matrix(const M3Draw& d, float* m)
+{
+    const float S = MODEL_SCALE * (d.scale > 0.0f ? d.scale : 1.0f);
+    const float ry = d.yaw * (float)M_PI / 180.0f;
+    const float cy = cosf(ry), sy = sinf(ry);
+    const float cxr = cosf(d.wobX), sxr = sinf(d.wobX);
+    const float czr = cosf(d.wobZ), szr = sinf(d.wobZ);
+
+    /* R = Rz(wobZ) * Rx(wobX) * Ry(yaw), all column vectors below. */
+    float ry3[9] = { cy, 0.0f, -sy,   0.0f, 1.0f, 0.0f,   sy, 0.0f, cy };
+    float rx3[9] = { 1.0f, 0.0f, 0.0f,  0.0f, cxr, sxr,   0.0f, -sxr, cxr };
+    float rz3[9] = { czr, szr, 0.0f,  -szr, czr, 0.0f,   0.0f, 0.0f, 1.0f };
+    float t1[9], r[9];
+    for (int c = 0; c < 3; c++)
+        for (int rr = 0; rr < 3; rr++) {
+            float s = 0.0f;
+            for (int k = 0; k < 3; k++) s += rx3[k * 3 + rr] * ry3[c * 3 + k];
+            t1[c * 3 + rr] = s;
+        }
+    for (int c = 0; c < 3; c++)
+        for (int rr = 0; rr < 3; rr++) {
+            float s = 0.0f;
+            for (int k = 0; k < 3; k++) s += rz3[k * 3 + rr] * t1[c * 3 + k];
+            r[c * 3 + rr] = s;
+        }
+    for (int c = 0; c < 3; c++)
+        for (int rr = 0; rr < 3; rr++)
+            m[c * 4 + rr] = r[c * 3 + rr] * S;
+    m[3] = m[7] = m[11] = 0.0f;
+    m[12] = d.cx;
+    m[13] = d.ground + d.ylift;
+    m[14] = d.cz;
+    m[15] = 1.0f;
+    if (d.rollFall != 0.0f) {
+        const float c = cosf(d.rollFall), s = sinf(d.rollFall);
+        const float waist = 0.23f / MODEL_SCALE;
+        for (int axis = 0; axis < 3; ++axis) {
+            const float up = m[4 + axis], back = m[8 + axis];
+            m[4 + axis] = c * up + s * back;
+            m[8 + axis] = c * back - s * up;
+            m[12 + axis] += waist * (up - m[4 + axis]);
+        }
+    }
+}
+
+/* Multiply a column-major 4x4 by a rotation of `deg` about +Y through the pivot p,
+   which is in MODEL units and therefore lives inside the scale the matrix already
+   carries. The turret is the only user; a second part role would come through here. */
+void m3_pivot_yaw(float* m, const float* p, float deg)
+{
+    const float rr = deg * (float)M_PI / 180.0f;
+    const float c = cosf(rr), s = sinf(rr);
+    /* local: translate(+p) * Ry(c,s) * translate(-p), in the model's own units */
+    float l[16] = { c, 0.0f, -s, 0.0f,
+                    0.0f, 1.0f, 0.0f, 0.0f,
+                    s, 0.0f, c, 0.0f,
+                    0.0f, 0.0f, 0.0f, 1.0f };
+    l[12] = p[0] - (c * p[0] + s * p[2]);
+    l[13] = 0.0f;
+    l[14] = p[2] - (-s * p[0] + c * p[2]);
+    float out[16];
+    for (int col = 0; col < 4; col++)
+        for (int row = 0; row < 4; row++) {
+            float sum = 0.0f;
+            for (int k = 0; k < 4; k++) sum += m[k * 4 + row] * l[col * 4 + k];
+            out[col * 4 + row] = sum;
+        }
+    memcpy(m, out, sizeof out);
+}
+
+/* THE THREE LIGHTS, AS IRRADIANCE, and the panel's two dials are multipliers of these
+   so that 1.0 means the shipped picture rather than a number nobody can place.
+
+   THE ABSOLUTE SCALE COMES FROM ONE MEASUREMENT, written down because it will otherwise
+   read as arbitrary: a mid grey at 18 per cent reflectance, turned square at this sun,
+   should come back at about half brightness on screen, and that fixes the sun at 3.6 in
+   these units. EXPOSURE then carries that figure up to what this scene actually wants.
+   The tactical view runs dark -- a temperate map's grass sits near a tenth of full
+   brightness -- and a hull whose albedo is six per cent, which is what real olive drab
+   measures, disappears into it at the physical number. The multiplier is named here
+   rather than folded into the sun's colour so that it can be argued with and so that
+   the sun keeps meaning irradiance.
+
+   The sun is warm and the sky is cool, which is the only thing in here that is a
+   choice about how it should look rather than a consequence of the arithmetic. */
+/* THE SKY'S OWN BRIGHTNESS, NORMALISED TO THE FILL IT REPLACES.
+   The hemisphere it stands in for was tuned by eye against this scene; a photograph of
+   a canyon is not, and its absolute level is a property of the camera that took it. So
+   the sky's irradiance is scaled so that a surface facing straight up receives what the
+   hemisphere gave it, and everything that makes an environment worth having -- its
+   colour, its direction, what a metal sees in it -- survives that scaling untouched.
+   Swapping the sky image then changes the LOOK and not the exposure, which is the
+   behaviour anyone changing one will expect.
+   It also keeps the two dials meaning what they meant: this returns zero when
+   m3_ambient is zero, which is what lets a gate put every light to zero and require a
+   black silhouette. */
+float m3_env_scale(void)
+{
+    if (!g_sky3dHave)
+        return 0.0f;
+    /* The irradiance the sky gives a surface facing up, evaluated the same way the
+       shader does: n = (0, 1, 0) kills every term but four. */
+    float up[3];
+    for (int c = 0; c < 3; c++)
+        up[c] = g_sky3dSH[0][c] * 0.282095f
+              + g_sky3dSH[1][c] * 0.488603f
+              - g_sky3dSH[6][c] * 0.315392f
+              - g_sky3dSH[8][c] * 0.546274f;
+    const float luma = 0.2126f * up[0] + 0.7152f * up[1] + 0.0722f * up[2];
+    if (luma <= 1e-4f)
+        return 0.0f;
+    /* What the hemisphere's sky half is worth at a dial of 1, by the same luma. */
+    const float TARGET = 0.2126f * 0.85f + 0.7152f * 1.00f + 0.0722f * 1.28f;
+    return TARGET / luma;
+}
+
+void m3_ambient(float* sky, float* gnd, float* sun, float fillK,
+                       float sunK)
+{
+    const float EXPOSURE = 6.9f;
+    const float SUN_E = 3.6f * EXPOSURE;
+    /* THE FILL AS A FRACTION OF THE SUN, which is the number that decides whether a
+       hull has shape. It was chosen by looking: at a fifth the camouflage pattern
+       washes out and the whole tank reads as one pale slab, and at a fifteenth the
+       shaded side goes to mud. A ninth keeps the pattern and keeps the far side
+       readable, which is what an overcast afternoon does. */
+    const float FILL = 0.089f * SUN_E;
+    const float amb = g_fx.m3_ambient * fillK * FILL;
+    sky[0] = 0.85f * amb; sky[1] = 1.00f * amb; sky[2] = 1.28f * amb;
+    gnd[0] = 0.58f * amb; gnd[1] = 0.49f * amb; gnd[2] = 0.38f * amb;
+    const float s = g_fx.m3_sun * sunK * SUN_E;
+    sun[0] = 1.00f * s; sun[1] = 0.97f * s; sun[2] = 0.90f * s;
+}
+
+void m3_draw(int mi, const M3Draw& d)
+{
+    if (mi < 0 || mi >= (int)g_m3.size())
+        return;
+    M3Model& m = g_m3[mi];
+    m3_upload(m);
+
+    float mat[16];
+    m3_matrix(d, mat);
+
+    const bool depthOnly = m3_depth_only();
+    const bool nrmPass   = (g_m3NormalPass != 0) && !g_m3LightSplit && !depthOnly;
+    /* A pose skinned on the card (m3_skin_gpu) draws through the skin programs in every
+       pass, the sun's depth included, where the CPU pose takes the fixed pipeline. */
+    const bool gskin = m.vbo == 0 && m.drawGpuSkin && g_m3SkinState > 0 && m.gskinVbo && m.skinIbo
+                       && m.palette.size() == m.bone.size() * 12;
+    const int skinK = depthOnly ? M3_SKIN_DEPTH : (nrmPass ? M3_SKIN_NRM : M3_SKIN_LIT);
+    const GLuint prog = depthOnly ? 0 : gskin ? g_m3SkinProg[skinK] : (nrmPass ? m3_nrm_prog() : m3_prog());
+    const GLuint dprog = (gskin && depthOnly) ? g_m3SkinProg[M3_SKIN_DEPTH] : 0;
+    if (!depthOnly && !prog)
+        return;                 /* no shader stage: the caller drew the pack model */
+    /* The locations of whichever program draws; read only when there is one. */
+    const M3Loc& L = gskin ? g_m3SkinLoc[skinK] : (nrmPass ? g_m3NrmLoc : g_m3Loc);
+    /* COUNTED ONLY ON THE PASS THE PLAYER SEES. The caster is called twice a frame from
+       two places -- the sun's depth box and the water's mirrored reflection -- and the
+       reflection is a lit draw, so counting every lit draw reported eight Mammoths on a
+       map that holds four. The water pass runs on a desert map with no water in it,
+       which is the existing renderer's behaviour for every object and not something
+       this art set introduced, but it does mean an authored model is submitted twice
+       whenever the water shader is on. */
+    /* The level the caller chose for this object, or the full mesh. */
+    const M3Lod* lv = (m.drawLod >= 0 && m.drawLod < (int)m.lod.size()) ? &m.lod[m.drawLod] : 0;
+    const std::vector<M3Sub>& subs = lv ? lv->sub : m.sub;
+    const unsigned int* ib = lv ? &lv->idx[0] : &m.idx[0];
+    /* A rigid model draws from GPU memory when it is there (m3_upload_buffers), and
+       then an index list is a byte offset into the one index buffer. */
+    const bool gpu = m.vbo != 0;
+    /* A posed model whose pose is on the card (m3_pose_gpu), its indices in the model's
+       own index buffer the same way. */
+    const GLuint poseBuf = (gpu || gskin) ? 0 : m3_pose_gpu(m);
+    const bool bufIdx = gpu || poseBuf != 0 || gskin;
+    const size_t ibase = (bufIdx && lv) ? (size_t)(gpu ? m.lodBase : m.skinLodBase)[m.drawLod] : 0;
+    if (!depthOnly && !g_m3Mirrored && !nrmPass) {
+        g_m3Drawn++;
+        /* the triangles the draw list names, which for a soldier's appended torn
+           ends and split seams (infdeath_mod.h) is not the whole index array */
+        size_t nt = 0;
+        for (size_t s = 0; s < subs.size(); s++) nt += subs[s].nidx;
+        g_m3Tris += (int)(nt / 3);
+        if (d.turyaw != 0) g_m3Turn++;
+    }
+
+    GLboolean sTex2D = glIsEnabled(GL_TEXTURE_2D);
+    GLboolean sCull  = glIsEnabled(GL_CULL_FACE);
+    /* This draw never changes current colour. Only an enabled colour array can
+       make DrawElements leave it unspecified; retain the original capture/restore
+       in that case. Disabled arrays preserve the caller's exact colour directly. */
+    const bool restoreColour=glIsEnabled(GL_COLOR_ARRAY)==GL_TRUE;
+    GLfloat sColour[4];
+    if(restoreColour)glGetFloatv(GL_CURRENT_COLOR,sColour);
+    const GlsClipRestore clipBefore;
+
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();          /* the camera's modelview, restored on the way out */
+
+    /* BACKFACES ARE CULLED HERE AND NOWHERE ELSE IN THIS RENDERER. The cartridge's
+       display lists carry their own two-sided faces and the pack path draws every
+       triangle, so culling is off globally; an authored closed hull is the one thing
+       in the scene that is genuinely solid, and culling it halves its triangle count
+       for nothing. Restored on the way out so the next draw sees what it expects. */
+    if (g_m3Mirrored) {
+        glDisable(GL_CULL_FACE);
+    } else {
+        glEnable(GL_CULL_FACE);
+        glCullFace(GL_BACK);
+        glFrontFace(GL_CCW);
+    }
+
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_NORMAL_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    const GLsizei stride = (GLsizei)(8 * sizeof(float));
+    if (gpu) {
+        gr_glBindBuffer(GL_ARRAY_BUFFER, m.vbo);
+        gr_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.ibo);
+        glVertexPointer(3, GL_FLOAT, stride, (const void*)0);
+        glNormalPointer(GL_FLOAT, stride, (const void*)(3 * sizeof(float)));
+        glTexCoordPointer(2, GL_FLOAT, stride, (const void*)(6 * sizeof(float)));
+    } else if (gskin) {
+        /* The bind pose, and the bones and weights on texture coordinate sets 1 and 2,
+           all from the model's skin buffer; the indices from its index buffer. */
+        const GLsizei gs = (GLsizei)M3_GSKIN_STRIDE;
+        gr_glBindBuffer(GL_ARRAY_BUFFER, m.gskinVbo);
+        glVertexPointer(3, GL_FLOAT, gs, (const void*)0);
+        glNormalPointer(GL_FLOAT, gs, (const void*)(3 * sizeof(float)));
+        glTexCoordPointer(2, GL_FLOAT, gs, (const void*)(6 * sizeof(float)));
+        glClientActiveTexture(GL_TEXTURE1);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glTexCoordPointer(4, GL_SHORT, gs, (const void*)(8 * sizeof(float)));
+        glClientActiveTexture(GL_TEXTURE2);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        glTexCoordPointer(4, GL_FLOAT, gs, (const void*)(8 * sizeof(float) + 4 * sizeof(short)));
+        glClientActiveTexture(GL_TEXTURE0);
+        gr_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.skinIbo);
+        g_m3SkinGpuDraws++;
+    } else if (poseBuf) {
+        /* Each pointer takes the buffer bound when it is set: position and normal from
+           the pose's, the texture coordinates from the model's own. */
+        const GLsizei ps = (GLsizei)(6 * sizeof(float));
+        gr_glBindBuffer(GL_ARRAY_BUFFER, poseBuf);
+        glVertexPointer(3, GL_FLOAT, ps, (const void*)0);
+        glNormalPointer(GL_FLOAT, ps, (const void*)(3 * sizeof(float)));
+        gr_glBindBuffer(GL_ARRAY_BUFFER, m.skinUv);
+        glTexCoordPointer(2, GL_FLOAT, 0, (const void*)0);
+        gr_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m.skinIbo);
+        g_m3PoseGpuDraws++;
+    } else if (m.drawPosed) {
+        /* This object's pose out of the frame's cache (m3_skin): position and normal, 6
+           floats a vertex. The texture coordinates are the bind pose's own, which no
+           pose changes, so they are read from vert. */
+        const GLsizei ps = (GLsizei)(6 * sizeof(float));
+        glVertexPointer(3, GL_FLOAT, ps, m.drawPosed);
+        glNormalPointer(GL_FLOAT, ps, m.drawPosed + 3);
+        glTexCoordPointer(2, GL_FLOAT, stride, &m.vert[0] + 6);
+    } else {
+        /* A pose the cache could not hold was written into m.posed for this object just
+           before this draw; before any pose that is the bind pose, never garbage. */
+        const float* vb = (!m.bone.empty() && m.posed.size() == m.vert.size())
+                          ? &m.posed[0] : &m.vert[0];
+        glVertexPointer(3, GL_FLOAT, stride, vb);
+        glNormalPointer(GL_FLOAT, stride, vb + 3);
+        glTexCoordPointer(2, GL_FLOAT, stride, vb + 6);
+    }
+
+    if (prog && nrmPass) {
+        /* The normals pass wants three uniforms and none of the light. */
+        fx_glUseProgram(prog);
+        m3_u1i(L.uNorm, 1);
+        m3_u1f(L.uNormalStr, g_fx.m3_normal);
+        m3_u1f(L.uClass, d.soldier ? M3_SOLDIER_CLASS
+            : (d.vehicle && fx_vehicle_active(&g_fx) ? 0.34f : M3_NORMAL_CLASS));
+    } else if (prog) {
+        float sky[3], gnd[3], sun[3];
+        /* A soldier's light is the models' light times his own shares (m3inf_sun in
+           fx_state.h): one scale on the sun, one on every part of the fill. */
+        const float fillK = d.soldier ? g_fx.m3inf_fill : 1.0f;
+        const float sunK  = d.soldier ? g_fx.m3inf_sun  : 1.0f;
+        m3_ambient(sky, gnd, sun, fillK*fx_sky_energy(), sunK*fx_sun_energy());
+        fx_sun_dir();
+        fx_glUseProgram(prog);
+        m3_u1i(L.uLightSplit, g_m3LightSplit);
+        m3_u1i(L.uBase, 0);
+        m3_u1i(L.uNorm, 1);
+        m3_u1i(L.uORM,  2);
+        m3_u3f(L.uSunDir, g_fxSunDir[0], g_fxSunDir[1], g_fxSunDir[2]);
+        m3_u3f(L.uSecondSunDir,g_fxSecondSunDir[0],g_fxSecondSunDir[1],g_fxSecondSunDir[2]);
+        m3_u1f(L.uSecondSunOn,fx_second_sun_on()?1.0f:0.0f);
+        float secondCol[3]={0,0,0};
+        if(fx_second_sun_on()) {float unusedSky[3],unusedGround[3];m3_ambient(unusedSky,unusedGround,secondCol,0.0f,sunK*fx_second_sun_energy()*(d.soldier?fx_second_sun_power(&g_fx,2):d.vehicle?fx_second_sun_power(&g_fx,1):d.structure?fx_second_sun_power(&g_fx,0):1.0f));}
+        m3_u3f(L.uSecondSunCol,secondCol[0],secondCol[1],secondCol[2]);
+        m3_u3f(L.uSunCol, sun[0], sun[1], sun[2]);
+        m3_u3f(L.uSkyCol, sky[0], sky[1], sky[2]);
+        m3_u3f(L.uGndCol, gnd[0], gnd[1], gnd[2]);
+        /* THE SKY, AND IT RIDES THE SAME DIAL AS THE FILL IT REPLACES. uEnvAmb is
+           m3_ambient's own scalar times the normalisation above, so the panel's fill
+           control still governs the whole ambient term and still turns it off. A gate
+           that zeroes the lights to demand a black hull keeps working, which it would
+           not if the sky were added outside those dials. */
+        const int envOn = (g_sky3dHave && g_fx.m3_env) ? 1 : 0;
+        m3_u1i(L.uEnvOn, envOn);
+        if (envOn) {
+            m3_u1i(L.uEnv, 3);
+            m3_u1f(L.uEnvMaxLod, sky3d_max_lod());
+            m3_u1f(L.uEnvAmb, g_fx.m3_ambient * fillK * fx_sky_energy() * m3_env_scale());
+            float sh[36];
+            for (int i = 0; i < 9; i++) {
+                sh[i * 4 + 0] = g_sky3dSH[i][0];
+                sh[i * 4 + 1] = g_sky3dSH[i][1];
+                sh[i * 4 + 2] = g_sky3dSH[i][2];
+                sh[i * 4 + 3] = 0.0f;
+            }
+            m3_u4fv(L.uSH, 9, sh);
+            /* Bound once for the whole model: the cube never changes between submeshes
+               and unit 3 is free, the draw using 0, 1 and 2. GL_TEXTURE_2D is
+               deliberately NOT enabled here -- a samplerCube reads the cube binding and
+               enabling the 2D target on the same unit is what makes a driver hand back
+               white. */
+            glActiveTexture(GL_TEXTURE3);
+            glBindTexture(GL_TEXTURE_CUBE_MAP, g_sky3dTex);
+            glActiveTexture(GL_TEXTURE0);
+        }
+        m3_u3f(L.uCamPos, g_fxCamPos[0], g_fxCamPos[1], g_fxCamPos[2]);
+        m3_u3f(L.uPlayer, d.pr, d.pg, d.pb);
+        m3_u3f(L.uCloth,  d.cr, d.cg, d.cb);
+        m3_u1f(L.uClothRef, M3_CLOTH_REF);
+        m3_u1f(L.uSide, d.side);
+        m3_u3f(L.uLogo, M3_LOGO_R, M3_LOGO_G, M3_LOGO_B);
+        m3_u1f(L.uPlayerGain, d.soldier ? g_fx.m3inf_paint : 1.0f);
+        m3_u3f(L.uTint,   d.tintR, d.tintG, d.tintB);
+        m3_u1f(L.uShroud, d.shroud);
+        m3_u1f(L.uFlash,  d.flash ? 1.0f : 0.0f);
+        m3_u1f(L.uAlpha,  d.alpha);
+        m3_u1f(L.uNormalStr, g_fx.m3_normal);
+        m3_u1f(L.uAoStr,     g_fx.m3_ao);
+        m3_u1f(L.uRoughMin,  g_fx.m3_roughmin);
+        m3_u1f(L.uSpecAmb,   g_fx.m3_specamb);
+        m3_u1f(L.uGamma,     2.2f);
+        const FxObjectGrade grade=fx_infantry_grade(&g_fx);
+        const float grade0[4]={grade.bright,grade.contrast,grade.exposure,grade.gamma};
+        const float grade1[4]={grade.sat,grade.warmth,grade.tint,
+            d.soldier && g_fx.enabled && fx_object_grade_active(grade) ? 1.0f : 0.0f};
+        if (L.uObjectGrade0>=0) fx_glUniform4fv(L.uObjectGrade0,1,grade0);
+        if (L.uObjectGrade1>=0) fx_glUniform4fv(L.uObjectGrade1,1,grade1);
+        m3_u3f(L.uObjectGradeRGB,grade.red,grade.green,grade.blue);
+        /* GROUND BOUNCE. What this ambient gives a face turned straight up, read the way
+           the shader reads it: the hemisphere's sky colour, or the sky's nine
+           coefficients at +y (every term but four vanishes there). */
+        {
+            float skyUp[3] = { sky[0], sky[1], sky[2] };
+            if (envOn) {
+                const float amb = g_fx.m3_ambient * fillK * fx_sky_energy() * m3_env_scale();
+                for (int c = 0; c < 3; c++) {
+                    skyUp[c] = (g_sky3dSH[0][c] * 0.282095f + g_sky3dSH[1][c] * 0.488603f
+                              - g_sky3dSH[6][c] * 0.315392f - g_sky3dSH[8][c] * 0.546274f) * amb;
+                    if (skyUp[c] < 0.0f) skyUp[c] = 0.0f;
+                }
+            }
+            float delta[3];
+            const bool bounce = !d.offworld && bounce_model_delta(d.cx, d.cz, skyUp, delta);
+            m3_u1f(L.uBounceOn, bounce ? 1.0f : 0.0f);
+            if (bounce) m3_u3f(L.uBounceDelta, delta[0], delta[1], delta[2]);
+        }
+    }
+    if (gskin) {
+        /* The sun's depth binds its program here; the other two bound theirs above. */
+        if (dprog) fx_glUseProgram(dprog);
+        m3_u4fv(L.uBone, (int)m.bone.size() * 3, &m.palette[0]);
+    }
+
+    for (size_t s = 0; s < subs.size(); s++) {
+        const M3Sub& sb = subs[s];
+        const M3Part& pt = m.part[sb.part];
+        const M3Mat& mt = m.mat[sb.mat];
+
+        float pm[16];
+        memcpy(pm, mat, sizeof pm);
+        if (pt.role == M3_ROLE_TURRET && d.turyaw != 0) {
+            const float piv[3] = { pt.px, pt.py, pt.pz };
+            /* The pack path turns a turret by -turyaw * 2pi/256 in the same sense as
+               the facing, so the same number is used here and the two art sets aim at
+               the same place. */
+            m3_pivot_yaw(pm, piv, -(float)d.turyaw * (360.0f / 256.0f));
+        }
+        /* The stack is reloaded per submesh rather than pushed and popped around the
+           turret ones: a part matrix is built either way, and one code path that is
+           always taken cannot drift from a second that is taken sometimes. */
+        glPopMatrix();
+        glPushMatrix();
+        glMultMatrixf(pm);
+        if (prog) {
+            m3_umat(L.uModel, pm);
+            const bool tread = (mt.flags & M3_MAT_TREAD) != 0;
+            /* MINUS, which is the belt's own authored contract: the material was built
+               to sample (u, v - phase) and the unwrap's v runs along the run of the
+               track, so the sign is the artist's statement about which way the cleats
+               travel and not a guess made here. The phase itself is unsigned distance
+               travelled, so a vehicle in reverse still runs its track forward -- that
+               is the pack path's behaviour too and it is registered rather than fixed. */
+            m3_u2f(L.uUVOffset, 0.0f, tread ? -d.treadV : 0.0f);
+            m3_u1f(L.uPlayerOn, (mt.flags & M3_MAT_NO_PLAYER) ? 0.0f : 1.0f);
+            m3_u1f(L.uClothOn,  (mt.flags & M3_MAT_CLOTH) ? d.camt : 0.0f);
+            m3_u1f(L.uClothKey, (mt.flags & M3_MAT_CLOTH) ? d.ckey : 0.0f);
+            m3_u1f(L.uClothRef,d.normalizeCloth && (mt.flags&M3_MAT_CLOTH) && mt.clothRef>1e-6f
+                ? mt.clothRef : M3_CLOTH_REF);
+            m3_u1f(L.uEmblemOn, (mt.flags & M3_MAT_EMBLEM) ? 1.0f : 0.0f);
+            m3_u1f(L.uFluidOn, (mt.flags & M3_MAT_FLUID) ? 1.0f : 0.0f);
+            m3_u1f(L.uFluidGrowth, d.fluidGrowth);
+            m3_u1f(L.uAntGloss, (mt.flags & M3_MAT_ANT_GLOSS) ? 1.0f : 0.0f);
+            glActiveTexture(GL_TEXTURE2);
+            glBindTexture(GL_TEXTURE_2D, mt.orm  >= 0 ? m.tex[mt.orm ].gl : 0);
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_2D, mt.norm >= 0 ? m.tex[mt.norm].gl : 0);
+            if (mt.flags & M3_MAT_FLUID) {
+                /* Independent high/low distance bytes must not enter mip generation. */
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glActiveTexture(GL_TEXTURE2);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            }
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, mt.base >= 0 ? m.tex[mt.base].gl : 0);
+            glEnable(GL_TEXTURE_2D);
+        } else {
+            glDisable(GL_TEXTURE_2D);
+        }
+        if (bufIdx)
+            glDrawElements(GL_TRIANGLES, (GLsizei)sb.nidx, GL_UNSIGNED_INT,
+                           (const void*)((ibase + sb.idx0) * sizeof(unsigned int)));
+        else
+            glDrawElements(GL_TRIANGLES, (GLsizei)sb.nidx, GL_UNSIGNED_INT, ib + sb.idx0);
+    }
+    /* Both targets back to 0 before anything else draws: every other client-array
+       draw in the program hands GL a pointer, which a bound buffer would read as an
+       offset into itself. */
+    if (bufIdx) {
+        gr_glBindBuffer(GL_ARRAY_BUFFER, 0);
+        gr_glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    }
+    m.drawPosed = 0;          /* one pose, one draw: the next object poses its own */
+    m.drawGpuSkin = 0;
+    if (gskin) {
+        glClientActiveTexture(GL_TEXTURE2);
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glClientActiveTexture(GL_TEXTURE1);
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glClientActiveTexture(GL_TEXTURE0);
+    }
+
+    if (prog) {
+        fx_glUseProgram(0);
+        glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
+        glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D);
+        glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D);
+        glActiveTexture(GL_TEXTURE0);
+    } else if (dprog) {
+        fx_glUseProgram(0);
+    }
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glPopMatrix();
+    /* Only MODELVIEW was touched, and the outer pop restored its original top.
+       Recover a previously known clip answer without two driver reads per soldier. */
+    clipBefore.restored();
+
+    if (sCull) glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
+    if (sTex2D) glEnable(GL_TEXTURE_2D); else glDisable(GL_TEXTURE_2D);
+    if(restoreColour)glColor4f(sColour[0],sColour[1],sColour[2],sColour[3]);
+}

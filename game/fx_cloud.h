@@ -89,61 +89,15 @@ static float fxc_quint(float t)
     return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
 }
 
-/* Value noise, lattice wrapped modulo P. THE MODULO IS THE TILING. */
-static float fxc_value(float fx, float fy, int P, unsigned seed)
-{
-    int   x0 = (int)floorf(fx), y0 = (int)floorf(fy);
-    float sx = fxc_quint(fx - (float)x0), sy = fxc_quint(fy - (float)y0);
-    int   xa = ((x0 % P) + P) % P, xb = (((x0 + 1) % P) + P) % P;
-    int   ya = ((y0 % P) + P) % P, yb = (((y0 + 1) % P) + P) % P;
-    float a = (float)(fxc_hash(xa, ya, seed) & 0xFFFFFFu) / (float)0xFFFFFFu;
-    float b = (float)(fxc_hash(xb, ya, seed) & 0xFFFFFFu) / (float)0xFFFFFFu;
-    float c = (float)(fxc_hash(xa, yb, seed) & 0xFFFFFFu) / (float)0xFFFFFFu;
-    float d = (float)(fxc_hash(xb, yb, seed) & 0xFFFFFFu) / (float)0xFFFFFFu;
-    float ab = a + (b - a) * sx;
-    float cd = c + (d - c) * sx;
-    return (ab + (cd - ab) * sy) * 2.0f - 1.0f;      /* about -1..1 */
-}
+float fxc_value(float fx, float fy, int P, unsigned seed);
 
-/* Gradient noise, same wrapping. Used only for the warp field, where value noise's
-   round blobs would push the shapes back towards circles. */
-static float fxc_grad(float fx, float fy, int P, unsigned seed)
-{
-    int   x0 = (int)floorf(fx), y0 = (int)floorf(fy);
-    float tx = fx - (float)x0, ty = fy - (float)y0;
-    float sx = fxc_quint(tx), sy = fxc_quint(ty);
-    float n[4];
-    const int ox[4] = { 0, 1, 0, 1 }, oy[4] = { 0, 0, 1, 1 };
-    for (int i = 0; i < 4; i++) {
-        int gx = (((x0 + ox[i]) % P) + P) % P;
-        int gy = (((y0 + oy[i]) % P) + P) % P;
-        float a = (float)(fxc_hash(gx, gy, seed) & 15u) * (6.283185307f / 16.0f);
-        n[i] = cosf(a) * (tx - (float)ox[i]) + sinf(a) * (ty - (float)oy[i]);
-    }
-    float a = n[0] + (n[1] - n[0]) * sx;
-    float b = n[2] + (n[3] - n[2]) * sx;
-    return (a + (b - a) * sy) * 1.4142f;
-}
+float fxc_grad(float fx, float fy, int P, unsigned seed);
 
 /* Per-octave phase, in lattice cells. See note 2 at the top. */
 static const float FXC_PHX[6] = { 0.000f, 0.317f, 0.611f, 0.194f, 0.842f, 0.473f };
 static const float FXC_PHY[6] = { 0.000f, 0.729f, 0.238f, 0.556f, 0.085f, 0.913f };
 
-static float fxc_fbm(int gradient, float u, float v, int base, int oct, unsigned seed)
-{
-    float sum = 0.0f, amp = 1.0f, norm = 0.0f;
-    int   P = base;
-    for (int o = 0; o < oct; o++) {
-        float fx = (u + FXC_PHX[o]) * (float)P;
-        float fy = (v + FXC_PHY[o]) * (float)P;
-        sum  += amp * (gradient ? fxc_grad(fx, fy, P, seed + (unsigned)o * 7919u)
-                                : fxc_value(fx, fy, P, seed + (unsigned)o * 7919u));
-        norm += amp;
-        amp  *= 0.5f;
-        P    *= 2;
-    }
-    return sum / norm;
-}
+float fxc_fbm(int gradient, float u, float v, int base, int oct, unsigned seed);
 
 /* The weather itself: four octaves of value noise, read through a two-octave warp.
    The warp is what turns lava-lamp blobs into something with a wind direction in it.
@@ -176,75 +130,10 @@ static int fxc_cmp(const void* a, const void* b)
     return x < y ? -1 : (x > y ? 1 : 0);
 }
 
-/* Replace every value by its rank, so the result is uniform on 0..1. See note 3. */
-static void fxc_equalise(float* f, int n)
-{
-    float* s = (float*)malloc((size_t)n * sizeof(float));
-    if (!s) return;
-    memcpy(s, f, (size_t)n * sizeof(float));
-    qsort(s, (size_t)n, sizeof(float), fxc_cmp);
-    for (int i = 0; i < n; i++) {
-        /* lower_bound: the number of samples strictly below this one */
-        int lo = 0, hi = n - 1;
-        while (lo < hi) { int m = (lo + hi) / 2; if (s[m] < f[i]) lo = m + 1; else hi = m; }
-        f[i] = (n > 1) ? (float)lo / (float)(n - 1) : 0.5f;
-    }
-    free(s);
-}
+void fxc_equalise(float* f, int n);
 
 /* ---- The bake -------------------------------------------------------------------- */
 
-/* Builds level 0 and every mip below it into ONE allocation, and hands back the offset
-   of each level. The caller uploads them with glTexImage2D, level by level.
-
-   THE MIPS ARE BUILT HERE RATHER THAN BY THE DRIVER on purpose: fx_gl.h resolves its
-   entry points one by one and treats a missing one as a reason to switch the whole
-   chain off, and glGenerateMipmap is not among them. Adding it would put every Tier 2
-   feature behind a pointer this one texture needs. A box filter is four lines.
-
-   Each level is re-equalised while it is still big enough for that to mean something,
-   because a box filter averages towards the middle: without it the coverage dial would
-   quietly stop biting as the player zooms out. */
-static unsigned char* fxc_bake(int* out_levels, int* out_offset)
-{
-    /* total texels over the whole chain, 512x512 down to 1x1 */
-    int levels = 0, total = 0;
-    for (int s = FXC_SIZE; s >= 1; s >>= 1) { out_offset[levels] = total; total += s * s; levels++; }
-    *out_levels = levels;
-
-    unsigned char* tex = (unsigned char*)malloc((size_t)total);
-    float*         buf = (float*)malloc((size_t)FXC_SIZE * FXC_SIZE * sizeof(float));
-    float*         dn  = (float*)malloc((size_t)(FXC_SIZE / 2) * (FXC_SIZE / 2) * sizeof(float));
-    if (!tex || !buf || !dn) { free(tex); free(buf); free(dn); return 0; }
-
-    for (int y = 0; y < FXC_SIZE; y++)
-        for (int x = 0; x < FXC_SIZE; x++)
-            buf[y * FXC_SIZE + x] = fxc_field(((float)x + 0.5f) / (float)FXC_SIZE,
-                                              ((float)y + 0.5f) / (float)FXC_SIZE);
-    fxc_equalise(buf, FXC_SIZE * FXC_SIZE);
-
-    int s = FXC_SIZE;
-    for (int L = 0; L < levels; L++) {
-        unsigned char* dst = tex + out_offset[L];
-        for (int i = 0; i < s * s; i++) {
-            float v = buf[i];
-            v = v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
-            dst[i] = (unsigned char)(v * 255.0f + 0.5f);
-        }
-        if (s == 1) break;
-        int h = s / 2;
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < h; x++)
-                dn[y * h + x] = 0.25f * (buf[(y * 2) * s + x * 2]     + buf[(y * 2) * s + x * 2 + 1]
-                                       + buf[(y * 2 + 1) * s + x * 2] + buf[(y * 2 + 1) * s + x * 2 + 1]);
-        if (h >= FXC_EQ_MIN) fxc_equalise(dn, h * h);
-        memcpy(buf, dn, (size_t)h * h * sizeof(float));
-        s = h;
-    }
-
-    free(buf);
-    free(dn);
-    return tex;
-}
+unsigned char* fxc_bake(int* out_levels, int* out_offset);
 
 #endif /* OPENCNC3D_FX_CLOUD_H */

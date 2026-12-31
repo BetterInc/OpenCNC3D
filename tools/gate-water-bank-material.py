@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Check interpolated bank normals and local atlas albedo in production GLSL."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+
 import argparse,hashlib,json,os,re,subprocess
 import numpy as np
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,required=True);p.add_argument('--runtime',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
-    raw=(a.source/'game/water_bed.h').read_text()
+    raw=eyes_source.header(a.source, 'game/water_bed.h')
     def shader(start,end):
         text=raw[raw.index(start)+len(start):raw.index(end,raw.index(start))]
         return ''.join(json.loads(q)for q in re.findall(r'"(?:[^"\\]|\\.)*"',text))

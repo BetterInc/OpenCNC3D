@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Run actual infantry controller/FX adapters without a window or installed writes."""
 import argparse,hashlib,json,pathlib,re,shutil,subprocess,tempfile,sys
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]))
+import eyes_source
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--repo',type=pathlib.Path,required=True);p.add_argument('--output',type=pathlib.Path)
 p.add_argument('--cc',default='clang');p.add_argument('--cxx',default='clang++')
 p.add_argument('--include-dir',action='append',type=pathlib.Path,default=[]);p.add_argument('--library-dir',action='append',type=pathlib.Path,default=[])
@@ -8,15 +10,11 @@ a=p.parse_args();repo=a.repo.resolve()
 includes=['-I'+str(path.resolve()) for path in a.include_dir];libraries=['-L'+str(path.resolve()) for path in a.library_dir]
 # Balanced extraction of actual production adapters avoids compiling a second model
 # renderer or copying the logic into a fake implementation.
-s=(repo/'game/cnc_eyes.cpp').read_text()
-def function(name):
- start=s.rfind('\n',0,s.index(name+'('))+1;brace=s.index('{',start);depth=1;i=brace+1
- while depth:
-  depth+=(s[i]=='{')-(s[i]=='}');i+=1
- return s[start:i]+'\n'
+s=eyes_source.text(repo)
+def function(name):return eyes_source.function(s,name)+'\n'
 start=s.index('static const struct { int elem; int fxr; } VIS_FXR[]');end=s.index('\n};',start)+3
 adapters=s[start:end]+'\n'+''.join(function(n) for n in ['vis_clampi','prof_from_rows','rows_from_prof'])
-model=(repo/'game/model3d_mod.h').read_text();m=re.search(r'static bool m3inf_set_now\(void\)\s*\{[^}]*\}',model);assert m;adapters+=m.group(0)+'\n'
+model=eyes_source.header(repo, 'game/model3d_mod.h')+s;m=re.search(r'static bool m3inf_set_now\(void\)\s*\{[^}]*\}',model);assert m;adapters+=m.group(0)+'\n'
 with tempfile.TemporaryDirectory(prefix='opencnc3d-infantry-') as d:
  work=pathlib.Path(d);(work/'production-adapters.inc').write_text(adapters)
  for f in ['fx_state.h','dosopt.h']:shutil.copy2(repo/'game'/f,work/f)
@@ -37,6 +35,6 @@ with tempfile.TemporaryDirectory(prefix='opencnc3d-infantry-') as d:
   checked([a.cxx,'-std=c++14','-O2','-I'+str(work),'-I'+str(repo/'game'),*includes,str(work/'test.cpp'),str(work/'dosopt.o'),str(work/'dosbar.o'),*libraries,'-lz',*linker,'-o',str(executable)],out)
   run=subprocess.run([str(executable),str(work)],stdout=out,stderr=subprocess.STDOUT)
  text=log.read_text();result=re.search(r'INFANTRY_RESULT\|checks=(\d+)\|failures=(\d+)',text);assert result,text[-3000:]
- verification={'passed':run.returncode==0,'checks':int(result[1]),'failures':int(result[2]),'window_opened':False,'installed_files_written':False,'actual_controller_and_adapters':True,'source_hashes':{f:hashlib.sha256((repo/f).read_bytes()).hexdigest() for f in ['game/cnc_eyes.cpp','game/fx_state.h','game/dosopt.h','game/dosopt.c','game/model3d_mod.h']}}
+ verification={'passed':run.returncode==0,'checks':int(result[1]),'failures':int(result[2]),'window_opened':False,'installed_files_written':False,'actual_controller_and_adapters':True,'source_hashes':{f:hashlib.sha256((repo/f).read_bytes()).hexdigest() for f in [*eyes_source.paths(repo),'game/fx_state.h','game/dosopt.h','game/dosopt.c','game/model3d_mod.h']}}
  if a.output:a.output.mkdir(parents=True,exist_ok=True);(a.output/'verification.json').write_text(json.dumps(verification,indent=2)+'\n');shutil.copy2(log,a.output/'test.log');(a.output/'production-adapters.inc').write_text(adapters)
  print(json.dumps(verification,indent=2));assert verification['passed']

@@ -5,6 +5,9 @@
  * Algorithm reference: McGuire/Mara, JCGT 3(4), Efficient GPU Screen-Space Ray
  * Tracing. This bounded implementation uses the existing compatibility renderer.
  */
+#ifdef OPENCNC3D_EYES_PARTS
+extern const char* CNC3D_SCREEN_REFLECTIONS_GLSL;
+#else
 static const char* CNC3D_SCREEN_REFLECTIONS_GLSL=R"(
 uniform sampler2D uSSRScene,uSSRDepth;
 uniform mat4 uSSRVP,uSSRInvVP;
@@ -65,4 +68,5 @@ vec4 ssr_radiance(vec3 P,vec3 N,vec3 V,float rough){
  hit.a*=1.-smoothstep(.70,.92,rough);return hit;
 }
 )";
+#endif
 #endif

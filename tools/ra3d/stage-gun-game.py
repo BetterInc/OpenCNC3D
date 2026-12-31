@@ -39,6 +39,10 @@ import tempfile
 import sys
 from importlib import import_module
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
@@ -50,7 +54,7 @@ ROSTER_MIX = 'GUNRA.MIX'
 
 def gun_types():
     """The types evhc_load_gun_ra reads, from its own source."""
-    src = EVHC_MOD.read_text(encoding='utf-8', errors='replace')
+    src = eyes_source.read(EVHC_MOD)
     body = re.search(r'static void evhc_load_gun_ra\(.*?\n}\n', src, re.S)
     if not body:
         raise RuntimeError(f'{EVHC_MOD.relative_to(ROOT)} has no evhc_load_gun_ra')

@@ -4,10 +4,14 @@ The full native renderer pixel/float-target regression covers actual replay,
 client fallback, compact failure, cache pressure, fog and mode transitions.
 """
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import argparse,hashlib,json,subprocess,os
 ap=argparse.ArgumentParser();ap.add_argument('--repo',type=Path,required=True);ap.add_argument('--out',type=Path,required=True);a=ap.parse_args();a.repo=a.repo.resolve();a.out=a.out.resolve()
 if Path('/private/tmp') not in a.out.parents:raise SystemExit('Use a private /private/tmp output folder.')
-a.out.mkdir(parents=True,exist_ok=True);header=a.repo/'game/mesh_batch.h';text=header.read_text();helpers=text[text.index('static bool g_meshFragmentCollect = false;'):text.index('static std::vector<MeshBatchVertex> g_meshFragmentVertices;')]
+a.out.mkdir(parents=True,exist_ok=True);header=a.repo/'game/mesh_batch.h';text=eyes_source.read(header);helpers=text[text.index('static bool g_meshFragmentCollect = false;'):text.index('static std::vector<MeshBatchVertex> g_meshFragmentVertices;')]
 head=r'''
 #include <cstdio>
 #include <cstdlib>

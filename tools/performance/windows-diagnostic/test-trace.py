@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Compile the actual trace header with fake SDL/GL and check its output contract."""
-import csv,json,math,re,subprocess,tempfile
+import csv,json,math,re,subprocess,tempfile,sys
 from pathlib import Path
 here=Path(__file__).resolve().parent
+sys.path.insert(0, str(here.parents[1]))
+import eyes_source  # noqa: E402
 with tempfile.TemporaryDirectory(prefix='opencnc3d-perftrace-test-') as temp:
     work=Path(temp); exe=work/'trace-test'
-    subprocess.run(['c++','-std=c++14','-O2',str(here/'perf-trace-test.cpp'),'-o',str(exe)],check=True)
+    test=here/'perf-trace-test.cpp'; repo=here.parents[2]
+    test=eyes_source.tree(repo,work/'source',test)/test.relative_to(repo)
+    subprocess.run(['c++','-std=c++14','-O2',str(test),'-o',str(exe)],check=True)
     decoded=0; outputs=0
     for mode in ('off','invalid','sessions','ring','cancel','gpu','sections'):
         dest=work/mode;dest.mkdir()

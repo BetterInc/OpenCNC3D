@@ -40,22 +40,14 @@
 #ifndef HUD_COMPOSE_H
 #define HUD_COMPOSE_H
 
-static int hud_compose_mode(void)
-{
-    static int mode = -1;
-    if (mode < 0) {
-        const char* v = getenv("OPENCNC3D_HUD_COMPOSE");
-        mode = (!v || !*v) ? 1 : !strcmp(v, "0") ? 0 : !strcmp(v, "verify") ? 2 : 1;
-    }
-    return mode;
-}
+int hud_compose_mode(void);
 static bool hud_compose_verify(void) { return hud_compose_mode() == 2; }
 
-static unsigned g_hudGen = 1;
+extern unsigned g_hudGen;
 static void hud_gen_bump(void) { g_hudGen++; }
 
-static unsigned long g_hudComposed = 0, g_hudSkipped = 0, g_hudCellPatches = 0,
-                     g_hudRadarPatches = 0, g_hudVerified = 0, g_hudMismatches = 0;
+extern unsigned long g_hudComposed, g_hudSkipped, g_hudCellPatches,
+                     g_hudRadarPatches, g_hudVerified, g_hudMismatches;
 
 /* A key under construction. Its buffer is kept between frames, so building one costs no
    allocation once it has reached its size. */
@@ -87,8 +79,8 @@ struct HudSurface {
     std::vector<unsigned char> key, pixels;
 };
 #define HUD_MAX_SURFACES 32
-static HudSurface* g_hudSurfaces[HUD_MAX_SURFACES];
-static int g_hudSurfaceN = 0;
+extern HudSurface* g_hudSurfaces[HUD_MAX_SURFACES];
+extern int g_hudSurfaceN;
 
 static void hud_surface_register(HudSurface& s, const char* name, GLuint* tex)
 {
@@ -119,18 +111,8 @@ static void hud_surface_store(HudSurface& s, const HudKey& key,
     if (hud_compose_verify() && px) s.pixels.assign(px, px + n);
 }
 
-/* Verify: compare what the skip path left with a compose from scratch. */
-static void hud_verify_compare(const char* surface, const unsigned char* kept,
-                               const unsigned char* fresh, size_t n)
-{
-    g_hudVerified++;
-    if (!memcmp(kept, fresh, n)) return;
-    size_t at = 0, diff = 0;
-    for (size_t k = 0; k < n; k++) if (kept[k] != fresh[k]) { if (!diff) at = k; diff++; }
-    g_hudMismatches++;
-    if (g_hudMismatches <= 40)
-        printf("HUDCOMPOSEVERIFY|surface=%s|bytes=%zu|first=%zu|of=%zu\n", surface, diff, at, n);
-}
+void hud_verify_compare(const char* surface, const unsigned char* kept,
+                               const unsigned char* fresh, size_t n);
 
 /* The 8-bit bars and the small DOS plates: the indexed pixels and the palette are the
    whole input of their RGBA conversion, so a part whose pixels and palette match the ones

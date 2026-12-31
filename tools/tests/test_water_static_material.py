@@ -1,5 +1,9 @@
 """Effects-off water keeps one periodic material and immutable land/alpha."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import subprocess,tempfile,unittest
 ROOT=Path(__file__).resolve().parents[2]
 class StaticWater(unittest.TestCase):
@@ -27,7 +31,7 @@ int main(){for(int n:{24,144}){
   }
  }
 }assert(water_static_tile({},288,144).empty());}
-'''.replace('HEADER',str(ROOT/'game/water_static_tile.h'))
+'''
   with tempfile.TemporaryDirectory()as t:
-   p=Path(t);(p/'check.cpp').write_text(code);subprocess.run(['clang++','-std=c++14',str(p/'check.cpp'),'-o',str(p/'check')],check=True);subprocess.run([str(p/'check')],check=True)
+   p=Path(t);(p/'check.cpp').write_text(code.replace('HEADER',str(eyes_source.tree(ROOT,p)/'game/water_static_tile.h')));subprocess.run(['clang++','-std=c++14',str(p/'check.cpp'),'-o',str(p/'check')],check=True);subprocess.run([str(p/'check')],check=True)
 if __name__=='__main__':unittest.main()

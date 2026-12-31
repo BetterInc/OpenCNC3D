@@ -1,10 +1,14 @@
 """Exercise production river/coast permission sampling on wet and dry banks."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import subprocess,tempfile,unittest
 ROOT=Path(__file__).resolve().parents[2]
 class SwashScope(unittest.TestCase):
  def test_production_permission_sampler(self):
-  raw=(ROOT/'game/water_mod.h').read_text();start=raw.index('static float water_swash_coast_at(float wx, float wz)\n{');end=raw.index('\n#include \"water_bed_material.h\"',start);fn=raw[start:end]
+  raw=eyes_source.header(ROOT, 'game/water_mod.h');start=raw.index('static float water_swash_coast_at(float wx, float wz)\n{');end=raw.index('\n#include \"water_bed_material.h\"',start);fn=raw[start:end]
   harness='''#include <algorithm>
 #include <vector>
 #include <cmath>
@@ -26,7 +30,7 @@ for(int x=-100;x<100;x++)for(int y=-100;y<100;y++){float q=water_swash_coast_at(
   with tempfile.TemporaryDirectory()as d:
    p=Path(d);(p/'test.cpp').write_text(harness);subprocess.run(['clang++','-std=c++14',str(p/'test.cpp'),'-o',str(p/'test')],check=True);subprocess.run([str(p/'test')],check=True)
  def test_native_connected_rivers_and_both_render_passes(self):
-  s=(ROOT/'game/water_mod.h').read_text();self.assertIn('const int slot=ts_slot_of_cell(c,templateCount);',s)
+  s=eyes_source.header(ROOT, 'game/water_mod.h');self.assertIn('const int slot=ts_slot_of_cell(c,templateCount);',s)
   self.assertIn('wet[i] && riverCell[(size_t)(y/res)*g_gridW+x/res]',s)
   self.assertEqual(s.count('coast.z*=clamp(vSwashCoast,0.0,1.0)'),2)
   self.assertEqual(s.count('water_swash_coast_at('),4)

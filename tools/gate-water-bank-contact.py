@@ -5,13 +5,17 @@ Tests beach run-up, raised-bank exclusion and the narrow water-contact rim on th
 actual GPU. Constant textures remove artistic noise, not shader branches.
 """
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+
 import argparse, hashlib, json, os, re, subprocess
 import numpy as np
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source',type=Path,required=True);p.add_argument('--runtime',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
-    a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True);raw=(a.source/'game/water_mod.h').read_text();blocks=[]
+    a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True);raw=eyes_source.header(a.source, 'game/water_mod.h');blocks=[]
     for name in ['WATER_COAST_FLOW_GLSL','WATER_CONTACT_COVERAGE_GLSL','WATER_SWASH_FOAM_GLSL']:
         start=raw.index('#define '+name);blocks.append(raw[start:raw.index('\n\n',start)]+'\n')
     for name in ['SHORE_VS','SHORE_VS_RA','SHORE_FS']:

@@ -1,5 +1,9 @@
 """Production cache may coarsen only unchanged native geometry and scope."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
+
 import subprocess,tempfile,unittest
 ROOT=Path(__file__).resolve().parents[2]
 class ShoreCoarsening(unittest.TestCase):
@@ -19,7 +23,7 @@ int main(){float constant[4]={1,1,1,1},affine[4]={0,.25f,.5f,.75f},curved[4]={1,
 // Relief, a sub-cell river mouth and an unrepresented interior height each need
 // all81 supports. Rebuilding the relevant generation must invalidate the flag.
 for(int mode=1;mode<=4;mode++){profile=mode;++g_generation;++g_water;water_shore_cache_prepare();water_shore_node(0,0,0,0);assert(!g_waterShoreLastCell->coarse);}profile=0;int before=contact_queries;++g_water;water_shore_cache_prepare();water_shore_node(0,0,0,0);assert(g_waterShoreLastCell->coarse);assert(contact_queries==before+81);}
-'''.replace('HEADER',str(ROOT/'game/water_shore_cache.h'))
+'''
   with tempfile.TemporaryDirectory()as t:
-   p=Path(t);(p/'test.cpp').write_text(code);subprocess.run(['clang++','-std=c++14',str(p/'test.cpp'),'-o',str(p/'test')],check=True);subprocess.run([str(p/'test')],check=True)
+   p=Path(t);(p/'test.cpp').write_text(code.replace('HEADER',str(eyes_source.tree(ROOT,p)/'game/water_shore_cache.h')));subprocess.run(['clang++','-std=c++14',str(p/'test.cpp'),'-o',str(p/'test')],check=True);subprocess.run([str(p/'test')],check=True)
 if __name__=='__main__':unittest.main()

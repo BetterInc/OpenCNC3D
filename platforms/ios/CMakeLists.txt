@@ -39,7 +39,7 @@ foreach(audio sosadpcm wsadpcm wsaud mixfile sndbank mixer sfxtable sfxname cnca
 endforeach()
 add_library(ios_game OBJECT ${CORE})
 target_compile_definitions(ios_game PRIVATE OPENCNC3D_NO_MAIN=1 OPENCNC3D_IOS=1 GL_SILENCE_DEPRECATION=1 __int64=long\ long
-  OPENCNC3D_GAME_SOURCE="${R}/game/cnc_eyes.cpp")
+  OPENCNC3D_GAME_SOURCE="${R}/game/eyes_all.cpp")
 target_compile_options(ios_game PRIVATE -fms-extensions -fdeclspec
   "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/brain/sdk_compat.h"
   "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/src/platform_compat.h")

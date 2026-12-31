@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Hidden GPU regression: diagonal/non-joined snow must not cut a road."""
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+
 import argparse,hashlib,json,os,re,subprocess
 import numpy as np
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,required=True);p.add_argument('--runtime',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
-h=a.source/'game/ra3d_road_join.h';text=h.read_text();fs=re.search(r'R"RJGLSL\((.*?)\)RJGLSL"',text,re.S).group(1);bad=fs.replace('if(hasMask)weight*=1.0-texture2D(groundMasks,mix(maskTile[k].xy,maskTile[k].zw,st)).r;','if(hasMask)weight*=1.0;');assert bad!=fs
+h=a.source/'game/ra3d_road_join.h';text=eyes_source.read(h);fs=re.search(r'R"RJGLSL\((.*?)\)RJGLSL"',text,re.S).group(1);bad=fs.replace('if(hasMask)weight*=1.0-texture2D(groundMasks,mix(maskTile[k].xy,maskTile[k].zw,st)).r;','if(hasMask)weight*=1.0;');assert bad!=fs
 bad_coverage=fs.replace('if(maskTile[4].z>maskTile[4].x)zone*=1.0-texture2D(groundMasks,mix(maskTile[4].xy,maskTile[4].zw,clamp(p,vec2(0),vec2(1)))).r;','zone*=1.0;');assert bad_coverage!=fs
 code=r'''
 #define GL_SILENCE_DEPRECATION 1

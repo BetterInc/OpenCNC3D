@@ -5,7 +5,7 @@
    ISA requirement, fast-math flag, matrix composition or precision change. */
 typedef float MeshFloat4 __attribute__((vector_size(16)));
 template<bool Extra,bool Wobble>
-static void mesh_transform_four(const float input[4][3],float output[4][3],
+void mesh_transform_four(const float input[4][3],float output[4][3],
         const float* extra,float scale,float cx,float cz,float ground,float lift,
         float rc,float rs,float wsx,float wcx,float wsz,float wcz) {
     MeshFloat4 vx={input[0][0],input[1][0],input[2][0],input[3][0]};

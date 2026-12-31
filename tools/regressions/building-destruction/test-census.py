@@ -2,11 +2,15 @@
 """Compile the actual resource census with inert GL/scene declarations."""
 import argparse,hashlib,subprocess
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True);a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
 repo=Path(__file__).resolve().parents[3]
 fixture=(repo/'tools/regressions/resource-preparation/preparation-test.cpp').read_text().split('#ifdef TEST_WINDOWS_HEADROOM')[0]
 fixture=fixture.replace('int texOwner=-1,','float param[1]={-1};int texOwner=-1,').replace('bool orphan=false,shown=true;','bool orphan=false,shown=true,effectsOnly=false;')
-source=(repo/'game/ebld_prepare.h').read_text();function=source.split('static std::map<int, uint64_t> ebld_prepare_required_census(void)',1)[1].split('static void ebld_prepare_required_loading_impl',1)[0]
+source=eyes_source.header(repo, 'game/ebld_prepare.h');function=source.split('static std::map<int, uint64_t> ebld_prepare_required_census(void)',1)[1].split('static void ebld_prepare_required_loading_impl',1)[0]
 extra='''
 #include <cassert>
 const int EBP_SCORCH_TEX=0;

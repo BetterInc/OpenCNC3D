@@ -67,7 +67,11 @@ FS_MAYBE_UNUSED static void fs_report_mode_changed(SDL_Window* window, int mode)
 }
 
 /* Set by --fullscreen, read by whoever creates the window. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern int fs_start_fullscreen FS_MAYBE_UNUSED;
+#else
 static int fs_start_fullscreen FS_MAYBE_UNUSED = 0;
+#endif
 
 /* Hand it every event. Returns 1 if it was the fullscreen key and it has been dealt
    with, so the caller can stop looking at it; 0 for everything else. */

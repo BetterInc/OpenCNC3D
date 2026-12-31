@@ -2,7 +2,7 @@
  * game source on iOS. Including the authoritative source grants narrow access to
  * its existing static UI functions without editing or duplicating them. */
 #ifndef OPENCNC3D_GAME_SOURCE
-#error "Define OPENCNC3D_GAME_SOURCE as the current-main game/cnc_eyes.cpp path"
+#error "Define OPENCNC3D_GAME_SOURCE as the current-main game/eyes_all.cpp path"
 #endif
 #include OPENCNC3D_GAME_SOURCE
 #include "ios_game_bridge.h"

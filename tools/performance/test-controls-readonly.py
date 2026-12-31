@@ -4,11 +4,13 @@ No SDL, graphics, game, user settings or shared runtime is started. Default is
 syntax-only; --run explicitly executes the small portable helper proof.
 """
 from pathlib import Path
-import argparse,hashlib,json,subprocess,tempfile
+import argparse,hashlib,json,subprocess,sys,tempfile
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
 ap=argparse.ArgumentParser();ap.add_argument('--repo',type=Path,required=True);ap.add_argument('--out',type=Path,required=True);ap.add_argument('--run',action='store_true');a=ap.parse_args();a.repo=a.repo.resolve();a.out=a.out.resolve()
 scratch_roots={Path(tempfile.gettempdir()).resolve(),Path('/tmp').resolve()}
 if not any(p in a.out.parents for p in scratch_roots):raise SystemExit('Use a private child folder under the system temporary directory.')
-a.out.mkdir(parents=True,exist_ok=True);p=a.repo/'game/cnc_eyes.cpp';text=p.read_text();start=text.index('static char g_optCfgPath[512]');end=text.index('/* THE DATABASE TAB. Included HERE',start);actual=text[start:end]
+a.out.mkdir(parents=True,exist_ok=True);text=eyes_source.text(a.repo);start=text.index('static char g_optCfgPath[512]');end=text.index('/* THE DATABASE TAB. Included HERE',start);actual=text[start:end]
 app=(a.repo/'app/opencnc3d.cpp').read_text();assert 'if (!automated) {\n        const char* controls' in app;assert 'if (fs_background_only()) game_controls_load_readonly(controls);' in app;assert 'else game_controls_remember(controls);' in app
 head=r'''
 #include <cstdio>

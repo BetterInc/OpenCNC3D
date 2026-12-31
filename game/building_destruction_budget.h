@@ -6,8 +6,13 @@
    visible settling/fade lifetime. Callers retire families that leave the view.
    Tickets survive recycled engine IDs and orphaned renderer entries. Vehicles,
    particles and scorch marks do not consume slots. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern std::uint64_t g_destructionSlots[2],g_destructionNext;
+extern unsigned g_destructionAdmitted,g_destructionEffectsOnly,g_destructionReleased,g_destructionHigh;
+#else
 static std::uint64_t g_destructionSlots[2]={0,0},g_destructionNext=0;
 static unsigned g_destructionAdmitted=0,g_destructionEffectsOnly=0,g_destructionReleased=0,g_destructionHigh=0;
+#endif
 static unsigned destruction_budget_active() {
     return (g_destructionSlots[0]!=0)+(g_destructionSlots[1]!=0);
 }

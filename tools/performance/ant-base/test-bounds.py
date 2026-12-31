@@ -2,8 +2,12 @@
 """Exercise actual body bounds and quaternion helpers against transformed vertices."""
 import argparse,json,subprocess
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 p=argparse.ArgumentParser();p.add_argument('--repo',type=Path,required=True);p.add_argument('--out',type=Path,required=True);a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True)
-s=(a.repo/'game/ebld_mod.h').read_text()
+s=eyes_source.header(a.repo, 'game/ebld_mod.h')
 def function(name):
  start=s.index('static ',s.index(name)-20);brace=s.index('{',s.index(name,start));i=brace+1;depth=1
  while depth:depth+=(s[i]=='{')-(s[i]=='}');i+=1

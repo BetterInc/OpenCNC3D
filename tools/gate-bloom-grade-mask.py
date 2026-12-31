@@ -6,6 +6,10 @@ colour. A colour control must change visible light without rerouting this metada
 No SDL/GL context is created; glColor4f is captured as the writer's output.
 """
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+
 import argparse,re,subprocess,tempfile
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -21,7 +25,7 @@ def function(source,name):
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--negative-control',action='store_true');args=parser.parse_args()
-    source=(ROOT/'game/effects_mod.h').read_text();writer=function(source,'efx_particle_colour')
+    source=eyes_source.header(ROOT, 'game/effects_mod.h');writer=function(source,'efx_particle_colour')
     draw=source[source.index('static void efx_draw_particles('):]
     match=re.search(r'const bool graded\s*=\s*(.*?);',draw);assert match,'missing production grade selection'
     expression=match[1]

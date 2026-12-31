@@ -1,8 +1,12 @@
 """Exercise the shared mission-start camera policy without a GL window."""
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -10,12 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 class StartupZoom(unittest.TestCase):
     def test_normal_repeat_load_editor_and_explicit_framing(self):
-        source = (ROOT / "game/cnc_eyes.cpp").read_text()
-        start = source.index("static void camera_startup_zoom(")
-        end = source.index("/* ONE place owns the sense of the zoom control", start)
+        source = eyes_source.text(ROOT)
         # Compile the production helper itself. Only the surrounding renderer state
         # and set_dist's ordinary legal-range clamp are supplied by the fixture.
-        helper = source[start:end]
+        helper = eyes_source.function(source, "camera_startup_zoom")
         code = r'''
 #include <cassert>
 #include <cmath>

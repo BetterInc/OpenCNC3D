@@ -9,6 +9,10 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+
 import re
 import subprocess
 
@@ -57,7 +61,7 @@ def check_source(raw):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args();a.output.mkdir(parents=True,exist_ok=True)
-    raw=a.source.read_text();check_source(raw)
+    raw=eyes_source.read(a.source);check_source(raw)
     block=raw.split('#define WATER_SWASH_FOAM_GLSL',1)[1].split('\n\n',1)[0]
     parts=[json.loads(m[1])for line in block.splitlines()if(m:=re.match(r'\s*("(?:[^"\\]|\\.)*")',line))]
     glsl=''.join(parts);glsl=glsl[glsl.index('vec4 coastFoamLife'):glsl.index('// Dense bubble')]

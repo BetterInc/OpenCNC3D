@@ -40,7 +40,7 @@ sha256_of() {
     else shasum -a 256 "$1" | cut -d" " -f1; fi
 }
 fetch() {   # fetch <url> <file> <expected-sha256>
-    [ -f "$2" ] || curl -fL --retry 3 -o "$2" "$1"
+    [ -f "$2" ] || curl -fL --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30 -o "$2" "$1"
     got=$(sha256_of "$2")
     if [ "$got" != "$3" ]; then
         echo "DOWNLOAD IS NOT WHAT IT SHOULD BE: $2" >&2

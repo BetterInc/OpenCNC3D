@@ -1,6 +1,6 @@
 // Private source-instrumented regression; no hooks are shipped with the game.
 #define OPENCNC3D_NO_MAIN 1
-#include "cnc_eyes.cpp"
+#include "eyes_all.cpp"
 #include "../app/campaign.h"
 static int menu_regression_tally(Camp *, void *, int);
 static void menu_regression_number(int, int, const char *, const unsigned char *);

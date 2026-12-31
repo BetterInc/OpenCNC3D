@@ -1,0 +1,10 @@
+app/opencnc3d.cpp
+app/oc3d_options.cpp
+app/oc3d_campaign.cpp
+app/oc3d_maps.cpp
+app/oc3d_skirmish.cpp
+app/oc3d_debrief.cpp
+app/oc3d_harness.cpp
+app/oc3d_files.cpp
+app/oc3d_selftest_mp.cpp
+app/oc3d_selftest_screens.cpp

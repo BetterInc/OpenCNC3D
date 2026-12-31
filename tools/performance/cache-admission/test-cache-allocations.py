@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
+
 import importlib.util,hashlib,subprocess,json,argparse
 parser=argparse.ArgumentParser();parser.add_argument('--repo',type=Path,default=Path(__file__).resolve().parents[3]);parser.add_argument('--out',type=Path,required=True);args=parser.parse_args();root=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location('extract',root/'test-cache-admission.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
-source=(args.repo/'game/mesh_batch.h').read_text()
+source=eyes_source.header(args.repo, 'game/mesh_batch.h')
 names=['mesh_batch_kept_find','mesh_batch_evict_one','mesh_batch_capacity','mesh_batch_admit','mesh_batch_keep','mesh_batch_frame_keep','mesh_batch_frame_store']
 runtime=''.join(m.extract_function(source,n) for n in names)
 head=r'''

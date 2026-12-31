@@ -6,6 +6,10 @@ must fail this gate. This checks the real matrix, including its view transform,
 normal offset and filter margin; it does not mirror the radius implementation.
 """
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+
 import argparse,hashlib,json,subprocess,tempfile
 
 def function(source,name):
@@ -18,7 +22,7 @@ def function(source,name):
 
 def main():
  p=argparse.ArgumentParser(description=__doc__);p.add_argument('--source',type=Path,required=True);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
- post=(a.source/'game/fx_post.h').read_text();gl=(a.source/'game/fx_gl.h').read_text();a.output.mkdir(parents=True,exist_ok=True)
+ post=eyes_source.header(a.source, 'game/fx_post.h');gl=eyes_source.header(a.source, 'game/fx_gl.h');a.output.mkdir(parents=True,exist_ok=True)
  code='''#include <algorithm>
 #include <cmath>
 #include <cstdio>

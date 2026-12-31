@@ -148,54 +148,11 @@ struct OverlayArrays {
 };
 
 /* The binding the arrays found, so overlay_arrays_end can say it is known again. */
-static GLuint g_overlayArraysBuffer = 0;
+extern GLuint g_overlayArraysBuffer;
 
-/* Points GL's client arrays at the batch, with nothing else enabled. Every draw of
-   the batch goes between this and overlay_arrays_end. */
-static void overlay_arrays_begin(const OverlayArrays& a)
-{
-    typedef void (APIENTRY *BindBuffer)(GLenum, GLuint);
-    static BindBuffer bindBuffer = (BindBuffer)SDL_GL_GetProcAddress("glBindBuffer");
-    gls_texture_limits();
-    g_overlayArraysBuffer = gls_array_binding();
-    glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
-    if (g_overlayArraysBuffer && bindBuffer) bindBuffer(GL_ARRAY_BUFFER, 0);
-    glDisableClientState(GL_NORMAL_ARRAY);
-    glDisableClientState(GL_INDEX_ARRAY);
-    glDisableClientState(GL_EDGE_FLAG_ARRAY);
-    for (int unit = 1; unit < g_glsClientLimit; ++unit) {
-        glClientActiveTexture(GL_TEXTURE0 + unit);
-        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    }
-    glClientActiveTexture(GL_TEXTURE0);
-    glEnableClientState(GL_VERTEX_ARRAY);
-    glVertexPointer(3, GL_FLOAT, 0, a.pos.empty() ? NULL : &a.pos[0]);
-    if (a.withColour) {
-        glEnableClientState(GL_COLOR_ARRAY);
-        glColorPointer(4, GL_FLOAT, 0, a.col.empty() ? NULL : &a.col[0]);
-    } else {
-        glDisableClientState(GL_COLOR_ARRAY);
-    }
-    if (a.withTex) {
-        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-        glTexCoordPointer(2, GL_FLOAT, 0, a.tex.empty() ? NULL : &a.tex[0]);
-    } else {
-        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
-    }
-}
+void overlay_arrays_begin(const OverlayArrays& a);
 
-/* Restores every client array, and the buffer binding, to what overlay_arrays_begin
-   found. The pop already puts the binding back; it is bound again by name anyway, as
-   the other array paths do, and then the state cache knows it without asking. */
-static void overlay_arrays_end(void)
-{
-    typedef void (APIENTRY *BindBuffer)(GLenum, GLuint);
-    static BindBuffer bindBuffer = (BindBuffer)SDL_GL_GetProcAddress("glBindBuffer");
-    glPopClientAttrib();
-    if (g_overlayArraysBuffer && bindBuffer) bindBuffer(GL_ARRAY_BUFFER, g_overlayArraysBuffer);
-    g_glsArray = g_overlayArraysBuffer;
-    g_glsArrayKnown = true;
-}
+void overlay_arrays_end(void);
 
 /* Draws every block since the last flush, in order, each after its texture bind, then
    puts back the current colour and texture coordinate the immediate loop would have
