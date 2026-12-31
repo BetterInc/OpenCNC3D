@@ -3358,7 +3358,8 @@ int dms_multiplayer(DMS *s, struct MP_State *stv, const struct NmSetup *setup,
                 } else {
                     /* The room has no name until the WELCOME brings one, so show where
                        we are knocking rather than the last room's name. */
-                    snprintf(st->name, sizeof st->name, "%s", st->addr);
+                    snprintf(st->name, sizeof st->name, "%.*s",
+                             (int)sizeof st->name - 1, st->addr);
                     st->status[0] = '\0';
                     result = DMS_MP_LOBBY;
                     goto done;

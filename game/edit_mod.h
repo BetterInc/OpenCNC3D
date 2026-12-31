@@ -2235,7 +2235,7 @@ static void edit_terrain_build(void);
 static int eui_cat_count(void)
 {
     if (g_editMode == 1 && !g_terrBuilt) edit_terrain_build();
-    return (g_editMode == 1) ? TG_COUNT : EDIT_KIND_COUNT;
+    return (g_editMode == 1) ? (int)TG_COUNT : (int)EDIT_KIND_COUNT;
 }
 static const char* eui_cat_name(int i)
 {

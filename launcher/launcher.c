@@ -847,11 +847,11 @@ static void l_read_installed(L_App *a)
     if (lmod_td_present(a->dir)) {
         char version[100];
         if(lmod_module_version(a->dir,0,version,sizeof version))
-            snprintf(a->version,sizeof a->version,"%s",version);
+            snprintf(a->version,sizeof a->version,"%.*s",(int)sizeof a->version-1,version);
     } else if (lmod_ra_present(a->dir,NULL,0)) {
         char version[100];
         if(lmod_module_version(a->dir,1,version,sizeof version))
-            snprintf(a->version,sizeof a->version,"%s",version);
+            snprintf(a->version,sizeof a->version,"%.*s",(int)sizeof a->version-1,version);
     }
 }
 

@@ -58,7 +58,8 @@ mkdir -p "$OBJ"
 # game/dosbar.c is the copy the menu is compiled against.
 INC="-I$ROOT/compat/linux -I$ROOT/game -I$ROOT/menu -I$ROOT/video -I$ROOT/audio \
      $(sdl2-config --cflags)"
-CDEFS="-DGL_SILENCE_DEPRECATION"
+# Some files are compiled as strict C89, where glibc hides snprintf without this.
+CDEFS="-DGL_SILENCE_DEPRECATION -D_DEFAULT_SOURCE"
 [ -n "$OPENCNC3D_COOKED" ] && CDEFS="$CDEFS -DOPENCNC3D_COOKED=1"
 PATHMAP="-ffile-prefix-map=$ROOT=."
 CDEFS="$CDEFS $PATHMAP"

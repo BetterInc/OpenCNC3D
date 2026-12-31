@@ -852,7 +852,7 @@ typedef struct SK_State
        It goes HERE and not on the multiplayer screen's waiting room, which looks like the
        obvious home and is unreachable: hosting returns DMS_MP_LOBBY, and the shell takes
        that to THIS screen. A readout put there is drawn on a page nobody ever sees. */
-    char net_join[48];
+    char net_join[96];
 
     /* THE CHAT (network rooms only). The lines are the shell's: it copies them off the
      * wire and synthesises the action lines ("PLAYER 2 is Ready!") on the edges it sees,
@@ -872,7 +872,7 @@ typedef struct SK_State
     /* A status line that has to name a seat cannot come out of the fixed table, so it is
      * built here and `status` is pointed at it. sk_check_layout measures the WIDEST form
      * this buffer can hold, which is the only way an assembled string can be audited. */
-    char statusbuf[64];
+    char statusbuf[96];
 } SK_State;
 
 void sk_init(SK_State *st, const SK_Map *maps, int count, const SK_Prev *prev);

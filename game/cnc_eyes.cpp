@@ -47141,7 +47141,7 @@ static SCRIPT_VERB_NOINLINE bool script_verbs_26_emclick(SCRIPT_VERB_PARAMS)
             frac = atof(sp + 1);
             if (frac < 0.0) frac = 0.0;
             if (frac > 1.0) frac = 1.0;
-            int sliderCount = g_optState.page == DOPT_PAGE_SOUND ? DOPT_S_LIST : DOPT_C_OK;
+            int sliderCount = g_optState.page == DOPT_PAGE_SOUND ? (int)DOPT_S_LIST : (int)DOPT_C_OK;
             for (i = 0; i < sliderCount; i++)
                 if (!strcasecmp(dopt_item_label(&g_optState, i), nm)) { hit = i; break; }
             if (hit < 0 || !dopt_item_rect(&g_optState, hit, &x, &y, &w, &h)) {
