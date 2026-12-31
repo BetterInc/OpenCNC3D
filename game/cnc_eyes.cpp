@@ -248,7 +248,9 @@ extern "C" {
 #define _MAX_EXT   8
 #endif
 typedef uint64_t uint64;
+#undef __declspec
 #define __declspec(x)
+#undef __cdecl
 #define __cdecl
 #include "dllinterface.h"
 #include "sidebar_build_potential.h"

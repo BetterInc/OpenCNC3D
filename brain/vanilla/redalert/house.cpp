@@ -6832,7 +6832,7 @@ void HouseClass::Tracking_Add(TechnoClass const* techno)
     case RTTI_BUILDING:
         CurBuildings++;
         building = ((BuildingTypeClass const&)techno->Class_Of()).Type;
-        if (building < BQUANTITY_COUNT)
+        if ((int)building < BQUANTITY_COUNT)
             BQuantity[building]++;
         BScan |= (1L << building);
         if (Session.Type == GAME_INTERNET) {

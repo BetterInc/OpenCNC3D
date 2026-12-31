@@ -139,7 +139,7 @@ sh "$ROOT/tools/launcher/make-config.sh"
     . ./sources.sh
     # gnu99: the launcher is written the way Apple clang accepts under gnu89,
     # which GCC rejects (declarations inside for, and mixed declarations).
-    gcc -O2 -g -Wall -Wno-misleading-indentation -std=gnu99 -I. -I../game -I../menu -I../video \
+    gcc -O2 -g -Wall -std=gnu99 -I. -I../game -I../menu -I../video \
         -DGL_SILENCE_DEPRECATION $PATHMAP \
         -o "$OUT/opencnc3d-launcher" $LAUNCHER_SOURCES \
         $(sdl2-config --cflags --libs) -lGL -lcurl -lz -lm

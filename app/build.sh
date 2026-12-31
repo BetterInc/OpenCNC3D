@@ -92,7 +92,8 @@ for f in ../game/dosbar.c ../game/hud640.c ../game/dosopt.c ../game/dossave.c ..
          ../video/vqaplay.c ../video/movieplay.c ../video/moviesnd.c \
          ../video/pngwrite.c campaign.c logo3d.c $AUDIO_SRC; do
     o=$(basename "$f" .c).o
-    cc $OPENCNC3D_ARCH -std=gnu89 -O2 -g -Wall $CDEFS $INC $(sdl2-config --cflags) -c "$f" -o "$o"
+    std=gnu89; [ "$f" != campaign.c ] || std=gnu99   # the only one with C99 loops
+    cc $OPENCNC3D_ARCH -std=$std -O2 -g -Wall $CDEFS $INC $(sdl2-config --cflags) -c "$f" -o "$o"
 done
 for f in $AUDIO_SRC; do AUDIO_OBJ="$AUDIO_OBJ $(basename "$f" .c).o"; done
 

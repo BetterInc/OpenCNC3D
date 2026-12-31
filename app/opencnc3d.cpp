@@ -3879,8 +3879,13 @@ int main(int argc, char** argv)
      * unzipped-in-place download can be), the game must still start. Logging is a
      * convenience, never a precondition. The alias is likewise attempted and not
      * insisted on; if it fails, stdout keeps going to the console it already had rather
-     * than to a file it would corrupt. */
-    {
+     * than to a file it would corrupt.
+     *
+     * Not with --remote: the program that plays the game reads the answers from stdout. */
+    bool remote = false;
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--remote")) remote = true;
+    if (!remote) {
         /* THE FOLDER BESIDE THE EXECUTABLE IS TRIED FIRST AND IS NO LONGER THE ONLY PLACE.
            A download unzipped into Program Files, or left on a read-only share, cannot be
            written to. The note above accepted that and moved on, and the cost of accepting

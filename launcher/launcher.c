@@ -488,11 +488,13 @@ static int l_cursor_load(const char *dir)
     if(fread(l_cursor.bytes,1,l_cursor.size,f)!=l_cursor.size){fclose(f);goto bad;}fclose(f);
     if(memcmp(l_cursor.bytes,"ECUR",4)||l_cur_u32(l_cursor.bytes+4)!=1)goto bad;
     l_cursor.ntex=l_cur_u32(l_cursor.bytes+8);nmesh=l_cur_u32(l_cursor.bytes+12);
-    if(l_cursor.ntex>256||nmesh>256)goto bad;pos=16;
+    if(l_cursor.ntex>256||nmesh>256)goto bad;
+    pos=16;
     for(i=0;i<l_cursor.ntex;i++){
         size_t bytes;int w,h;if(pos+4>l_cursor.size)goto bad;
         w=l_cursor.bytes[pos]|l_cursor.bytes[pos+1]<<8;h=l_cursor.bytes[pos+2]|l_cursor.bytes[pos+3]<<8;pos+=4;
-        if(w<1||h<1||w>256||h>256)goto bad;bytes=(size_t)w*h*4;
+        if(w<1||h<1||w>256||h>256)goto bad;
+        bytes=(size_t)w*h*4;
         if(bytes>l_cursor.size-pos)goto bad;
         l_cursor.texture[i]=l_cursor.bytes+pos;l_cursor.width[i]=w;l_cursor.height[i]=h;pos+=bytes;
     }
@@ -540,7 +542,10 @@ static void l_cursor_cpu(float x,float y)
         minx=maxx=p[0].x;miny=maxy=p[0].y;
         for(k=1;k<3;k++){if(p[k].x<minx)minx=p[k].x;if(p[k].x>maxx)maxx=p[k].x;if(p[k].y<miny)miny=p[k].y;if(p[k].y>maxy)maxy=p[k].y;}
         x0=(int)minx-1;x1=(int)maxx+1;y0=(int)miny-1;y1=(int)maxy+1;
-        if(x0<0)x0=0;if(y0<0)y0=0;if(x1>=w)x1=w-1;if(y1>=h)y1=h-1;
+        if(x0<0)x0=0;
+        if(y0<0)y0=0;
+        if(x1>=w)x1=w-1;
+        if(y1>=h)y1=h-1;
         for(yy=y0;yy<=y1;yy++)for(xx=x0;xx<=x1;xx++){
             float e0=l_cursor_edge(p+1,p+2,xx+.5f,yy+.5f),e1=l_cursor_edge(p+2,p,xx+.5f,yy+.5f),e2=l_cursor_edge(p,p+1,xx+.5f,yy+.5f);
             float b[3],src[4];unsigned char *d;int c;
@@ -550,7 +555,10 @@ static void l_cursor_cpu(float x,float y)
             if(tex>=0){
                 float u=p[0].u*b[0]+p[1].u*b[1]+p[2].u*b[2],v=p[0].v*b[0]+p[1].v*b[1]+p[2].v*b[2];
                 int tx=(int)(u*l_cursor.width[tex]),ty=(int)(v*l_cursor.height[tex]);const unsigned char *sample;
-                if(tx<0)tx=0;if(ty<0)ty=0;if(tx>=l_cursor.width[tex])tx=l_cursor.width[tex]-1;if(ty>=l_cursor.height[tex])ty=l_cursor.height[tex]-1;
+                if(tx<0)tx=0;
+                if(ty<0)ty=0;
+                if(tx>=l_cursor.width[tex])tx=l_cursor.width[tex]-1;
+                if(ty>=l_cursor.height[tex])ty=l_cursor.height[tex]-1;
                 sample=l_cursor.texture[tex]+((size_t)ty*l_cursor.width[tex]+tx)*4;
                 for(c=0;c<4;c++)src[c]*=sample[c]/255.f;
             }
@@ -1146,7 +1154,8 @@ static SDL_HitTestResult SDLCALL l_window_hit(SDL_Window *window,const SDL_Point
     SDL_GetWindowSize(window,&w,&h);
     if(point->y<6){if(point->x<8)return SDL_HITTEST_RESIZE_TOPLEFT;if(point->x>=w-8)return SDL_HITTEST_RESIZE_TOPRIGHT;return SDL_HITTEST_RESIZE_TOP;}
     if(point->y>=h-6){if(point->x<8)return SDL_HITTEST_RESIZE_BOTTOMLEFT;if(point->x>=w-8)return SDL_HITTEST_RESIZE_BOTTOMRIGHT;return SDL_HITTEST_RESIZE_BOTTOM;}
-    if(point->x<6)return SDL_HITTEST_RESIZE_LEFT;if(point->x>=w-6)return SDL_HITTEST_RESIZE_RIGHT;
+    if(point->x<6)return SDL_HITTEST_RESIZE_LEFT;
+    if(point->x>=w-6)return SDL_HITTEST_RESIZE_RIGHT;
     if(!a->pack){
         mx=point->x*DM_SCREEN_W/w;my=point->y*DM_SCREEN_H/h;
         if(mx>=279&&mx<291&&my>=9&&my<18)return SDL_HITTEST_NORMAL;
@@ -4397,7 +4406,8 @@ int main(int argc, char **argv)
         return 1;
     if(a.hidden_ui_test){
         int rc=l_hidden_ui_run(&a,ui_report_dir);
-        if(a.media)l_free_components(&a);lu_destroy(a.up);db_pack_free(a.pack);db_pack_free(a.ra_pack);
+        if(a.media)l_free_components(&a);
+        lu_destroy(a.up);db_pack_free(a.pack);db_pack_free(a.ra_pack);
         SDL_DestroyWindow(a.win);ls_free();free(l_cursor.bytes);SDL_Quit();return rc;
     }
     SDL_ShowCursor(SDL_DISABLE); /* CUR00 is presented at the unsnapped pointer. */
