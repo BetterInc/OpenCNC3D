@@ -2339,6 +2339,7 @@ static int l_module_worker(void *user)
     if(SDL_AtomicGet(&a->catalog_phase)==2 && a->catalog.module[a->module_target].available)
         ok=lmod_install_remote(a->dir,a->module_target,l_catalog_build(a),&a->catalog,l_module_progress,a,a->module_error,sizeof a->module_error);
     else ok=lmod_install_cached(a->dir,a->module_target,l_catalog_build(a),l_module_progress,a,a->module_error,sizeof a->module_error);
+    if (!ok) fprintf(stderr, "LAUNCHER|module|install failed|%d|%s\n", a->module_target, a->module_error);
     SDL_AtomicSet(&a->module_phase, ok ? 2 : -1); return 0;
 }
 static void l_module_start(L_App *a, int target)
