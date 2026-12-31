@@ -76,67 +76,21 @@ static bool gl_readback_switch(const char* name)
 static bool gl_readback_editor_open(void);
 
 /* Should a caller read its texture back whole, as before? Asked at every read. */
-static bool gl_readback_whole(void)
+inline bool gl_readback_whole(void)
 {
     static const bool on = gl_readback_switch("OPENCNC3D_READBACK_WHOLE");
     return on || gl_readback_editor_open();
 }
 
-static bool gl_readback_verify(void)
+inline bool gl_readback_verify(void)
 {
     static const bool on = gl_readback_switch("OPENCNC3D_READBACK_VERIFY");
     return on;
 }
 
-/* OPENCNC3D_READBACK_INJECT: true on the armed call of `kind` ("incomplete", "error",
-   "alpha"), once. */
-static bool gl_readback_inject(const char* kind)
-{
-    struct Site { char kind[16]; long long at, seen; };
-    static std::vector<Site> sites;
-    static bool parsed = false;
-    if (!parsed) {
-        parsed = true;
-        const char* p = getenv("OPENCNC3D_READBACK_INJECT");
-        while (p && *p) {
-            const char* comma = strchr(p, ',');
-            const size_t n = comma ? (size_t)(comma - p) : strlen(p);
-            Site s;
-            size_t k = 0;
-            while (k < n && p[k] != ':' && k + 1 < sizeof s.kind) { s.kind[k] = p[k]; k++; }
-            s.kind[k] = 0;
-            const char* colon = (const char*)memchr(p, ':', n);
-            s.at = colon ? atoll(colon + 1) : 1;
-            if (s.at < 1) s.at = 1;
-            s.seen = 0;
-            if (s.kind[0]) {
-                sites.push_back(s);
-                printf("READBACK|inject-armed|kind=%s|call=%lld\n", s.kind, s.at);
-                fflush(stdout);
-            }
-            p = comma ? comma + 1 : p + n;
-        }
-    }
-    for (size_t i = 0; i < sites.size(); i++) {
-        if (strcmp(sites[i].kind, kind)) continue;
-        if (++sites[i].seen != sites[i].at) continue;
-        printf("READBACK|inject|kind=%s|call=%lld\n", kind, sites[i].at);
-        fflush(stdout);
-        return true;
-    }
-    return false;
-}
+bool gl_readback_inject(const char* kind);
 
-/* bytes a texel takes in a read of `format` as GL_UNSIGNED_BYTE */
-static int gl_readback_texel_bytes(GLenum format)
-{
-    switch (format) {
-    case GL_ALPHA: case GL_LUMINANCE: case GL_RED: return 1;
-    case GL_LUMINANCE_ALPHA: return 2;
-    case GL_RGB: return 3;
-    default: return 4;
-    }
-}
+int gl_readback_texel_bytes(GLenum format);
 
 /* the internal formats read through the framebuffer: eight-bit RGBA (GL_RGBA8, GL_RGBA,
    and the legacy component count 4) */
@@ -145,8 +99,8 @@ static bool gl_readback_rgba8(GLint ifmt)
     return ifmt == GL_RGBA8 || ifmt == GL_RGBA || ifmt == 4;
 }
 
-static GLuint g_glReadbackFbo = 0;
-static SDL_GLContext g_glReadbackContext = NULL;   /* the context that name belongs to */
+extern GLuint g_glReadbackFbo;
+extern SDL_GLContext g_glReadbackContext;   /* the context that name belongs to */
 
 /* One texture being read band by band. begin() attaches it (or, when that cannot work,
    reads it whole into `whole`), rows() copies any band of rows into the caller's memory,
@@ -319,18 +273,7 @@ struct GlBandReader {
     }
 };
 
-/* The whole of level 0 of `tex` (w x h texels) as `format`, read `rows` rows at a time
-   into out (w * h * texel bytes, tightly packed). */
-static void gl_read_tex_rows(GLuint tex, int w, int h, GLenum format, unsigned char* out, int rows = 256)
-{
-    GlBandReader r;
-    if (!r.begin(tex, w, h, format)) return;
-    if (rows < 1) rows = 1;
-    const size_t stride = (size_t)w * r.bpp;
-    for (int y = 0; y < h; y += rows)
-        r.rows(y, std::min(rows, h - y), out + (size_t)y * stride);
-    r.end();
-}
+void gl_read_tex_rows(GLuint tex, int w, int h, GLenum format, unsigned char* out, int rows = 256);
 
 /* The read framebuffer belongs to the context; a mission's end gives it back. */
 static void gl_readback_free(void)

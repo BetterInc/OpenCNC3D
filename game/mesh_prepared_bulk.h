@@ -2,16 +2,16 @@
 #define CNC3D_MESH_PREPARED_BULK_H
 /* Copy the immutable corner records once, then update their varying fields in place.
    The arithmetic is the original draw loop's, not a composed GPU transform. */
-static bool mesh_prepared_bulk_mode() {
+inline bool mesh_prepared_bulk_mode() {
     static const bool enabled=[](){const char* p=getenv("OPENCNC3D_MESH_PREPARED_BULK");return !p||strcmp(p,"0");}();
     return enabled;
 }
-static unsigned long long g_meshPreparedBulkDraws=0,g_meshPreparedBulkVertices=0;
+extern unsigned long long g_meshPreparedBulkDraws,g_meshPreparedBulkVertices;
 static void mesh_prepared_bulk_dump() {
     printf("MESHPREPAREDBULK|draws=%llu|vertices=%llu\n",g_meshPreparedBulkDraws,g_meshPreparedBulkVertices);
 }
 template<bool Depth,bool Normals,bool Extra,bool Wobble>
-static bool mesh_prepared_bulk_loop(MeshBatch& output,const Pack& src,const PackMesh& mesh,
+bool mesh_prepared_bulk_loop(MeshBatch& output,const Pack& src,const PackMesh& mesh,
         MeshGeometryPose* geometry,const MeshPreparedEntry& prepared,size_t first,
         const float* extra,float cx,float cz,float ground,float lift,float rc,float rs,
         float wsx,float wcx,float wsz,float wcz,float turyaw,float rotor,bool verify,int pass) {
@@ -95,7 +95,7 @@ static bool mesh_prepared_bulk_loop(MeshBatch& output,const Pack& src,const Pack
     g_meshPreparedBulkDraws++;g_meshPreparedBulkVertices+=output.vertices.size();return true;
 }
 template<bool Depth,bool Normals,bool Extra,bool Wobble>
-static bool mesh_prepared_selected_loop(MeshBatch& output,const Pack& src,const PackMesh& mesh,
+bool mesh_prepared_selected_loop(MeshBatch& output,const Pack& src,const PackMesh& mesh,
         MeshGeometryPose* geometry,const MeshPreparedEntry& prepared,size_t first,
         const float* extra,float cx,float cz,float ground,float lift,float rc,float rs,
         float wsx,float wcx,float wsz,float wcz,float turyaw,float rotor,bool verify,int pass) {

@@ -2,7 +2,7 @@
 #ifndef RA_HUD_PIXELS_H
 #define RA_HUD_PIXELS_H
 #include "ra_hud_layout.h"
-static H6_Pack *g_raHudPack=0;
+extern H6_Pack *g_raHudPack;
 static bool rah_enabled(void);
 static bool rah_pack_ok(const H6_Pack *p){if(!p)return false;for(size_t k=0;k<sizeof(rah_asset_specs)/sizeof(rah_asset_specs[0]);k++){const RAH_AssetSpec& spec=rah_asset_specs[k];const H6_Asset *a=hud640_asset(p,spec.name);if(!a||a->w!=spec.w||a->h!=spec.h||a->frames!=spec.frames)return false;}return true;}
 struct RAH_Surface {unsigned char *p;int w,h;};
@@ -20,9 +20,7 @@ static void rah_rect(RAH_Surface s,int x,int y,int w,int h,int r,int g,int b,int
 static void rah_raw(RAH_Surface s,const unsigned char *p,int sw,int sh,int x,int y,int w,int h){if(!p)return;
  if(sw==w&&sh==h){for(int yy=0;yy<h;yy++){const unsigned char *row=p+(size_t)yy*sw*4;for(int xx=0;xx<w;xx++)rah_pixel(s,x+xx,y+yy,row+(size_t)xx*4);}return;}
  for(int yy=0;yy<h;yy++)for(int xx=0;xx<w;xx++)rah_pixel(s,x+xx,y+yy,p+((size_t)(yy*sh/h)*sw+xx*sw/w)*4);}
-static void rah_art(RAH_Surface s,const char *name,int x,int y,int frame=0,int w=0,int h=0){const H6_Asset *a=hud640_asset(g_raHudPack,name);if(!a)return;frame=std::max(0,std::min(a->frames-1,frame));if(!w)w=a->w;if(!h)h=a->h;
- if(w==a->w&&h==a->h){for(int yy=0;yy<h;yy++){const unsigned char *row=a->rgba+((size_t)yy*a->w*a->frames+(size_t)frame*a->w)*4;for(int xx=0;xx<w;xx++)rah_pixel(s,x+xx,y+yy,row+(size_t)xx*4);}return;}
- for(int yy=0;yy<h;yy++)for(int xx=0;xx<w;xx++){const unsigned char *q=a->rgba+((size_t)(yy*a->h/h)*a->w*a->frames+frame*a->w+xx*a->w/w)*4;rah_pixel(s,x+xx,y+yy,q);}}
+void rah_art(RAH_Surface s,const char *name,int x,int y,int frame=0,int w=0,int h=0);
 static int rah_text_w(const char *t){int w=0;for(;t&&*t;t++){unsigned c=(unsigned char)*t;if(c>='a'&&c<='z')c-=32;if(c<sizeof rah_adv)w+=rah_adv[c];}return w;}
 static void rah_text(RAH_Surface s,const char *t,int x,int y,const char *font="font",bool center=false,int maxw=10000){
  const H6_Asset *a=hud640_asset(g_raHudPack,font);if(!a)return;if(center)x-=rah_text_w(t)/2;int left=x;

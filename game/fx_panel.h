@@ -31,93 +31,27 @@
 #include "fx_panel_policy.h"
 #include "fx_filter.h"
 
-/* ---- A 5x7 font, five column bytes per glyph, bit 0 at the top ------------------- */
-static const unsigned char FXP_FONT[95][5] = {
-{0x00,0x00,0x00,0x00,0x00},{0x00,0x00,0x5F,0x00,0x00},{0x00,0x07,0x00,0x07,0x00},
-{0x14,0x7F,0x14,0x7F,0x14},{0x24,0x2A,0x7F,0x2A,0x12},{0x23,0x13,0x08,0x64,0x62},
-{0x36,0x49,0x55,0x22,0x50},{0x00,0x05,0x03,0x00,0x00},{0x00,0x1C,0x22,0x41,0x00},
-{0x00,0x41,0x22,0x1C,0x00},{0x14,0x08,0x3E,0x08,0x14},{0x08,0x08,0x3E,0x08,0x08},
-{0x00,0x50,0x30,0x00,0x00},{0x08,0x08,0x08,0x08,0x08},{0x00,0x60,0x60,0x00,0x00},
-{0x20,0x10,0x08,0x04,0x02},{0x3E,0x51,0x49,0x45,0x3E},{0x00,0x42,0x7F,0x40,0x00},
-{0x42,0x61,0x51,0x49,0x46},{0x21,0x41,0x45,0x4B,0x31},{0x18,0x14,0x12,0x7F,0x10},
-{0x27,0x45,0x45,0x45,0x39},{0x3C,0x4A,0x49,0x49,0x30},{0x01,0x71,0x09,0x05,0x03},
-{0x36,0x49,0x49,0x49,0x36},{0x06,0x49,0x49,0x29,0x1E},{0x00,0x36,0x36,0x00,0x00},
-{0x00,0x56,0x36,0x00,0x00},{0x08,0x14,0x22,0x41,0x00},{0x14,0x14,0x14,0x14,0x14},
-{0x00,0x41,0x22,0x14,0x08},{0x02,0x01,0x51,0x09,0x06},{0x32,0x49,0x79,0x41,0x3E},
-{0x7E,0x11,0x11,0x11,0x7E},{0x7F,0x49,0x49,0x49,0x36},{0x3E,0x41,0x41,0x41,0x22},
-{0x7F,0x41,0x41,0x22,0x1C},{0x7F,0x49,0x49,0x49,0x41},{0x7F,0x09,0x09,0x09,0x01},
-{0x3E,0x41,0x49,0x49,0x7A},{0x7F,0x08,0x08,0x08,0x7F},{0x00,0x41,0x7F,0x41,0x00},
-{0x20,0x40,0x41,0x3F,0x01},{0x7F,0x08,0x14,0x22,0x41},{0x7F,0x40,0x40,0x40,0x40},
-{0x7F,0x02,0x0C,0x02,0x7F},{0x7F,0x04,0x08,0x10,0x7F},{0x3E,0x41,0x41,0x41,0x3E},
-{0x7F,0x09,0x09,0x09,0x06},{0x3E,0x41,0x51,0x21,0x5E},{0x7F,0x09,0x19,0x29,0x46},
-{0x46,0x49,0x49,0x49,0x31},{0x01,0x01,0x7F,0x01,0x01},{0x3F,0x40,0x40,0x40,0x3F},
-{0x1F,0x20,0x40,0x20,0x1F},{0x3F,0x40,0x38,0x40,0x3F},{0x63,0x14,0x08,0x14,0x63},
-{0x07,0x08,0x70,0x08,0x07},{0x61,0x51,0x49,0x45,0x43},{0x00,0x7F,0x41,0x41,0x00},
-{0x02,0x04,0x08,0x10,0x20},{0x00,0x41,0x41,0x7F,0x00},{0x04,0x02,0x01,0x02,0x04},
-{0x40,0x40,0x40,0x40,0x40},{0x00,0x01,0x02,0x04,0x00},{0x20,0x54,0x54,0x54,0x78},
-{0x7F,0x48,0x44,0x44,0x38},{0x38,0x44,0x44,0x44,0x20},{0x38,0x44,0x44,0x48,0x7F},
-{0x38,0x54,0x54,0x54,0x18},{0x08,0x7E,0x09,0x01,0x02},{0x0C,0x52,0x52,0x52,0x3E},
-{0x7F,0x08,0x04,0x04,0x78},{0x00,0x44,0x7D,0x40,0x00},{0x20,0x40,0x44,0x3D,0x00},
-{0x7F,0x10,0x28,0x44,0x00},{0x00,0x41,0x7F,0x40,0x00},{0x7C,0x04,0x18,0x04,0x78},
-{0x7C,0x08,0x04,0x04,0x78},{0x38,0x44,0x44,0x44,0x38},{0x7C,0x14,0x14,0x14,0x08},
-{0x08,0x14,0x14,0x18,0x7C},{0x7C,0x08,0x04,0x04,0x08},{0x48,0x54,0x54,0x54,0x20},
-{0x04,0x3F,0x44,0x40,0x20},{0x3C,0x40,0x40,0x20,0x7C},{0x1C,0x20,0x40,0x20,0x1C},
-{0x3C,0x40,0x30,0x40,0x3C},{0x44,0x28,0x10,0x28,0x44},{0x0C,0x50,0x50,0x50,0x3C},
-{0x44,0x64,0x54,0x4C,0x44},{0x00,0x08,0x36,0x41,0x00},{0x00,0x00,0x7F,0x00,0x00},
-{0x00,0x41,0x36,0x08,0x00},{0x08,0x08,0x2A,0x1C,0x08}
-};
+extern const unsigned char FXP_FONT[95][5];
 
 #define FXP_CELLW 6
 #define FXP_CELLH 8
 #define FXP_COLS  16
 #define FXP_ROWS  6
 
-static GLuint g_fxpFont = 0;
+extern GLuint g_fxpFont;
 
-/* One 96x48 atlas, built once, drawn one quad per character. The obvious alternative
-   -- a quad per lit PIXEL -- is 35 quads a glyph and tens of thousands a frame for a
-   panel this size, which is a real cost for an instrument that is meant to be left
-   open while judging a moving picture. */
-static void fxp_font_init(void)
-{
-    if (g_fxpFont) return;
-    const int W = FXP_COLS * FXP_CELLW, H = FXP_ROWS * FXP_CELLH;
-    unsigned char* px = (unsigned char*)calloc((size_t)W * H * 4, 1);
-    if (!px) return;
-    for (int g = 0; g < 95; g++) {
-        const int gx = (g % FXP_COLS) * FXP_CELLW;
-        const int gy = (g / FXP_COLS) * FXP_CELLH;
-        for (int c = 0; c < 5; c++) {
-            const unsigned char col = FXP_FONT[g][c];
-            for (int r = 0; r < 7; r++) {
-                if (!(col & (1 << r))) continue;
-                unsigned char* o = px + (((size_t)(gy + r) * W) + (gx + c)) * 4;
-                o[0] = o[1] = o[2] = o[3] = 255;
-            }
-        }
-    }
-    glGenTextures(1, &g_fxpFont);
-    glBindTexture(GL_TEXTURE_2D, g_fxpFont);
-    /* NEAREST, and deliberately NOT registered with fx_filter: the panel has to read
-       the same whatever the bilinear toggle it is carrying is set to. */
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
-    free(px);
-}
+void fxp_font_init(void);
 
 /* ---- Panel state ------------------------------------------------------------------ */
 
-static int   g_fxpOpen   = 0;
-static int   g_fxpScroll = 0;
-static int   g_fxpTab = 0; /* Enhanced, Weather, Lighting, Experimental */
-static int g_fxpTheaterOpen = 0;
-static int   g_fxpDrag   = -1;      /* index into FX_PARAMS being dragged, or -1 */
-static char  g_fxpStatus[192] = "F5 closes. Drag a slider, then SAVE.";
-static bool g_fxpEnhancedLocked = false;
-static char  g_fxpSavePath[512] = "opencnc3d-fx.cfg";
+extern int   g_fxpOpen;
+extern int   g_fxpScroll;
+extern int   g_fxpTab; /* Enhanced, Weather, Lighting, Experimental */
+extern int g_fxpTheaterOpen;
+extern int   g_fxpDrag;      /* index into FX_PARAMS being dragged, or -1 */
+extern char  g_fxpStatus[192];
+extern bool g_fxpEnhancedLocked;
+extern char  g_fxpSavePath[512];
 
 /* Geometry, all in unscaled units; everything is multiplied by an integer scale so the
    panel stays legible on a 5K window without ever landing on a half pixel. */
@@ -193,31 +127,9 @@ static void fxp_toggle(void)
 /* Defined in cnc_sidebar.h, which the renderer includes after this header. */
 static void sb_set_ui_scale(int div);
 /* Defined in cnc_eyes.cpp beside the camera; the Perspective row's yaw. */
-static void cam_apply_option(void);
+void cam_apply_option(void);
 
-static void fxp_after_change(const FxParam* p)
-{
-    if (p && !strcmp(p->key, "bilinear"))
-        fx_filter_set(g_fx.bilinear);
-    if (p && !strcmp(p->key, "texset")) {
-        fx_texset_set((int)g_fx.texset);
-        /* and the grass with it: it is tuned against the 1995 bank and turns itself off
-           on the cartridge one, remembering the tick so coming back restores it */
-        fx_grass_follow_texset();
-    }
-    if (p && !strcmp(p->key, "infset"))
-        fx_infset_set((int)g_fx.infset);
-    /* The UI scale reaches the sidebar from here too: a person dragging the row is a
-       person changing it. The display rows do NOT -- this is reachable before the window
-       exists (see fxp_toggle), and the Visuals dialog is where a mode is applied. */
-    if (p && !strcmp(p->key, "ui_scale"))
-        sb_set_ui_scale(1 + (int)(g_fx.ui_scale + 0.5f));
-    /* The Perspective dial and the ISOMETRIC group turn the camera. The frame hook
-       would catch it a frame later; a drag, a `gfx iso_yaw N` or a loaded preset gets
-       it now, ahead of any pick. */
-    if (p && (!strcmp(p->key, "perspective") || !strncmp(p->key, "iso_", 4)))
-        cam_apply_option();
-}
+void fxp_after_change(const FxParam* p);
 
 static void fxp_apply_all_side_effects(void)
 {
@@ -232,63 +144,9 @@ static void fxp_apply_all_side_effects(void)
    be drawn somewhere it cannot be clicked. */
 typedef void (*FxpRowFn)(const FxParam* p, int idx, int y, void* ctx);
 
-static int fxp_walk(int fbh, int scale, FxpRowFn fn, void* ctx)
-{
-    int y = FXP_TOP - g_fxpScroll;
-    int i = 0;
-    const FxParam* group = NULL;
-    for (const FxParam* p = FX_PARAMS; p->kind != FXP_END; p++, i++) {
-        if (p->kind == FXP_GROUP) group = p;
-        if (!fxp_on_tab(p,group,&g_fx,g_fxpTab)) continue;
-        const int h = (p->kind == FXP_GROUP) ? FXP_ROWH + 7 : FXP_ROWH;
-        if (fn && y * scale < fbh && (y + h) > 0)
-            fn(p, i, y, ctx);
-        y += h;
-    }
-    return y + g_fxpScroll - FXP_TOP;      /* total content height, unscrolled */
-}
+int fxp_walk(int fbh, int scale, FxpRowFn fn, void* ctx);
 
-/* SCROLL SO THAT A NAMED ROW IS ON SCREEN, and put its GROUP heading at the top rather
-   than the row itself, so the section arrives with its title and its neighbours instead
-   of one slider floating alone.
-
-   This exists because the table is 205 rows deep and nothing could reach past the first
-   screenful without a mouse. A person has a wheel; a script had no way at all, so no gate
-   could photograph a row below the fold or assert that it renders. Returns 0 when the key
-   is not a row, which is the caller's cue to say so rather than scroll somewhere
-   arbitrary. */
-static int fxp_scroll_to(const char* key, int fbh)
-{
-    if (!key || !key[0]) return 0;
-    const FxParam* group = NULL;
-    int targetTab = -1;
-    for (const FxParam* p = FX_PARAMS; p->kind != FXP_END; p++) {
-        if (p->kind == FXP_GROUP) group = p;
-        else if (!strcmp(p->key,key) && fxp_row_visible(p,group,&g_fx)) {
-            targetTab = fxp_param_tab(p,group); break;
-        }
-    }
-    if (targetTab < 0) return 0;
-    g_fxpTab = targetTab; g_fxpScroll = 0;
-    int y = FXP_TOP, groupY = FXP_TOP, found = -1;
-    group = NULL;
-    for (const FxParam* p = FX_PARAMS; p->kind != FXP_END; p++) {
-        if (p->kind == FXP_GROUP) group = p;
-        if (!fxp_on_tab(p,group,&g_fx,g_fxpTab)) continue;
-        if (p->kind == FXP_GROUP) groupY = y;
-        if (p->kind != FXP_GROUP && !strcmp(p->key,key)) { found = groupY; break; }
-        y += (p->kind == FXP_GROUP) ? FXP_ROWH + 7 : FXP_ROWH;
-    }
-    if (found < 0) return 0;
-    const int scale = fxp_scale(fbh);
-    const int content = fxp_walk(fbh, scale, NULL, NULL);
-    int maxs = content - (fbh / scale - FXP_TOP) + FXP_ROWH * 2;
-    if (maxs < 0) maxs = 0;
-    g_fxpScroll = found - FXP_TOP;
-    if (g_fxpScroll > maxs) g_fxpScroll = maxs;
-    if (g_fxpScroll < 0) g_fxpScroll = 0;
-    return 1;
-}
+int fxp_scroll_to(const char* key, int fbh);
 
 /* ---- Hit testing ------------------------------------------------------------------ */
 
@@ -319,8 +177,8 @@ static void fxp_set_from_x(const FxParam* p, int mx)
    it was when the toggle went on. A viewing aid, not a setting: it is not in FX_PARAMS,
    so it is never saved into a preset and always starts off. freecam_set lives beside
    the editor's camera in cnc_eyes.cpp, which this header is included long before. */
-static bool g_freeCam = false;
-static void freecam_set(bool on);
+extern bool g_freeCam;
+void freecam_set(bool on);
 enum { FXP_FC_X = 236, FXP_FC_Y = 4, FXP_FC_W = 104, FXP_FC_H = 26 };
 
 /* x, w, and what they do. Kept as a table for the same reason FX_PARAMS is one. */
@@ -331,229 +189,17 @@ static const struct { int x, w; const char* label; } FXP_BTN[FXPB_N] = {
     { 200, 96, "ALL OFF"  },
 };
 
-static void fxp_button(int which)
-{
-    switch (which) {
-    case FXPB_SAVE:
-        if (!g_fxpSavePath[0]) {
-            snprintf(g_fxpStatus, sizeof g_fxpStatus, "Save visuals outside Gun Game");
-            break;
-        }
-        if (fx_save(&g_fx, g_fxpSavePath)) {
-            snprintf(g_fxpStatus, sizeof g_fxpStatus, "saved: %s", g_fxpSavePath);
-            fprintf(stderr, "FX|saved|%s\n", g_fxpSavePath);
-        } else {
-            snprintf(g_fxpStatus, sizeof g_fxpStatus, "COULD NOT WRITE %s", g_fxpSavePath);
-            fprintf(stderr, "FX|save FAILED|%s\n", g_fxpSavePath);
-        }
-        break;
-    case FXPB_DEFAULTS: {
-        if(g_fxpTab==2) {
-            fx_lighting_ensure(&g_fx);
-            int t=g_fx.lighting_active<0?0:g_fx.lighting_active;
-            FxState d;fx_defaults(&d);fx_lighting_ensure(&d);
-            memcpy(g_fx.lighting[t],d.lighting[t],sizeof g_fx.lighting[t]);
-            g_fx.lighting_active=t;fx_lighting_apply(&g_fx,t);
-            snprintf(g_fxpStatus,sizeof g_fxpStatus,"%s lighting reset to defaults",FX_LIGHT_NAME[t]);
-            break;
-        }
-        const int wasOn = g_fx.enabled, wasBi = g_fx.bilinear;
-        fx_defaults(&g_fx);
-        /* Keep the two master switches where they were: somebody pressing DEFAULTS
-           wants the numbers back, not the picture switched off underneath them. */
-        g_fx.enabled = wasOn; g_fx.bilinear = wasBi;
-        fxp_apply_all_side_effects();
-        snprintf(g_fxpStatus, sizeof g_fxpStatus, "values reset to the shipped defaults");
-        break;
-    }
-    case FXPB_ALLOFF:
-        if (g_fxpEnhancedLocked) {
-            snprintf(g_fxpStatus, sizeof g_fxpStatus, "Gun Game uses Enhanced graphics");
-            break;
-        }
-        g_fx.enabled = 0;
-        g_fx.bilinear = 0;
-        fxp_apply_all_side_effects();
-        snprintf(g_fxpStatus, sizeof g_fxpStatus, "everything off: the shipped picture");
-        break;
-    }
-}
+void fxp_button(int which);
 
-/* ---- Events -----------------------------------------------------------------------
-   Returns 1 when the panel took the event. The caller MUST honour that: a click that
-   lands on a slider must not also order a tank across the map behind it. */
-static int fxp_event(const SDL_Event* e, int fbw, int fbh, float mscaleX, float mscaleY)
-{
-#if !(defined(OPENCNC3D_COOKED) && OPENCNC3D_COOKED)
-    /* F5, the developer's door. Not compiled into a cooked build, and nothing further
-       down the event chain binds F5, so in a cooked build the key does nothing. */
-    if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_F5) { fxp_toggle(); return 1; }
-#endif
-    if (!g_fxpOpen) return 0;
-
-    const int scale = fxp_scale(fbh);
-    const int panelW = FXP_W * scale;
-    (void)fbw;
-
-    if (e->type == SDL_KEYDOWN && e->key.keysym.sym == SDLK_ESCAPE) {
-        g_fxpOpen = 0; g_fxpDrag = -1; return 1;
-    }
-
-    if (e->type == SDL_MOUSEWHEEL) {
-        int mx = 0, my = 0;
-        SDL_GetMouseState(&mx, &my);
-        if ((int)(mx * mscaleX) >= panelW) return 0;
-        g_fxpScroll -= e->wheel.y * 3 * FXP_ROWH;
-        const int content = fxp_walk(fbh, scale, NULL, NULL);
-        const int maxs = content - (fbh / scale - FXP_TOP) + FXP_ROWH * 2;
-        if (g_fxpScroll > maxs) g_fxpScroll = maxs > 0 ? maxs : 0;
-        if (g_fxpScroll < 0) g_fxpScroll = 0;
-        return 1;
-    }
-
-    if (e->type == SDL_MOUSEBUTTONUP && e->button.button == SDL_BUTTON_LEFT) {
-        if (g_fxpDrag >= 0) { g_fxpDrag = -1; return 1; }
-        return 0;
-    }
-
-    if (e->type == SDL_MOUSEMOTION) {
-        if (g_fxpDrag >= 0) {
-            const int mx = (int)(e->motion.x * mscaleX) / scale;
-            fxp_set_from_x(&FX_PARAMS[g_fxpDrag], mx);
-            fxp_after_change(&FX_PARAMS[g_fxpDrag]);
-        }
-        /* MOTION IS NEVER CONSUMED, not even over the panel and not even mid-drag, and
-           that is a fix rather than an oversight. Swallowing it froze the game's own
-           pointer position, and the pointer is what DRAWS the cursor: update_cursor runs
-           once a frame off g_mouseScrC/R, so with those stuck at the last on-map
-           position it went on believing the pointer was over the battlefield, where the
-           3D world cursor draws instead of the sprite -- and the world cursor is under
-           the panel. The panel had no cursor on it at all (reported, first fullscreen run
-           with F5 open).
-
-           Letting motion through is also the self-consistent answer rather than a
-           workaround: update_cursor already asks fxp_over_panel and forces the plain
-           arrow there, exactly as it does for the sidebar, so the game handles a pointer
-           over the panel correctly the moment it is told about one. Buttons are still
-           consumed -- a click on a slider must never also order a tank. */
-        return 0;
-    }
-
-    if (e->type == SDL_MOUSEBUTTONDOWN && e->button.button == SDL_BUTTON_LEFT) {
-        const int fx_ = (int)(e->button.x * mscaleX);
-        const int fy_ = (int)(e->button.y * mscaleY);
-        if (fx_ >= panelW) return 0;
-        const int mx = fx_ / scale, my = fy_ / scale;
-
-        /* the free cam toggle, in the header's top right */
-        if (mx >= FXP_FC_X && mx < FXP_FC_X + FXP_FC_W &&
-            my >= FXP_FC_Y && my < FXP_FC_Y + FXP_FC_H) {
-            freecam_set(!g_freeCam);
-            snprintf(g_fxpStatus, sizeof g_fxpStatus, g_freeCam
-                     ? "free cam: right mouse looks, WASD flies, Q/E down/up"
-                     : "free cam off: the game camera is back");
-            return 1;
-        }
-        /* the button strip */
-        if (my >= 34 && my < 34 + 18) {
-            for (int b = 0; b < FXPB_N; b++)
-                if (mx >= FXP_BTN[b].x && mx < FXP_BTN[b].x + FXP_BTN[b].w) {
-                    fxp_button(b);
-                    return 1;
-                }
-            return 1;
-        }
-        if (my >= 56 && my < 74) {
-            const int tab = fxp_tab_at(mx);
-            if (tab < 0) return 1;
-            g_fxpTab = tab; g_fxpTheaterOpen = 0;
-            g_fxpScroll = 0; g_fxpDrag = -1;
-            return 1;
-        }
-        if(g_fxpTab==2) {
-            if(g_fxpTheaterOpen) {
-                const int row=(my-100)/18;
-                if(mx>=104 && mx<340 && my>=100 && row<4) {
-                    fx_lighting_select(&g_fx,row);
-                    snprintf(g_fxpStatus,sizeof g_fxpStatus,"Editing %s lighting. SAVE keeps all theaters.",FX_LIGHT_NAME[row]);
-                }
-                g_fxpTheaterOpen=0;return 1;
-            }
-            if(my>=78 && my<98 && mx>=104 && mx<340) {g_fxpTheaterOpen=1;return 1;}
-        }
-        /* Above the first row's own area is the header, which the rows are clipped out
-           of. A click there lands on nothing rather than on whatever has scrolled
-           underneath it, so what can be clicked is what can be seen. */
-        if (my < FXP_TOP) return 1;
-
-        FxpHit h; h.mx = mx; h.my = my; h.idx = -1; h.onTrack = 0;
-        fxp_walk(fbh, scale, fxp_hit_row, &h);
-        if (h.idx < 0) return 1;               /* inside the panel, on nothing */
-        const FxParam* p = &FX_PARAMS[h.idx];
-        if (p->kind == FXP_BOOL) {
-            int* v = fx_iptr(&g_fx, p);
-            *v = !*v;
-            fxp_after_change(p);
-        } else if (h.onTrack) {
-            fxp_set_from_x(p, mx);
-            fxp_after_change(p);
-            g_fxpDrag = h.idx;
-        }
-        return 1;
-    }
-
-    /* Everything else that happens over the panel is swallowed, so the world does not
-       see a stray click, drag or keystroke aimed at an instrument. */
-    if (e->type == SDL_MOUSEBUTTONDOWN || e->type == SDL_MOUSEBUTTONUP) {
-        int mx = 0, my = 0;
-        SDL_GetMouseState(&mx, &my);
-        return ((int)(mx * mscaleX) < panelW) ? 1 : 0;
-    }
-    return 0;
-}
+int fxp_event(const SDL_Event* e, int fbw, int fbh, float mscaleX, float mscaleY);
 
 /* ---- Drawing ---------------------------------------------------------------------- */
 
-static void fxp_rect(float x, float y, float w, float h,
-                     float r, float g, float b, float a)
-{
-    glDisable(GL_TEXTURE_2D);
-    glColor4f(r, g, b, a);
-    glBegin(GL_QUADS);
-    glVertex2f(x, y); glVertex2f(x + w, y);
-    glVertex2f(x + w, y + h); glVertex2f(x, y + h);
-    glEnd();
-}
+void fxp_rect(float x, float y, float w, float h,
+                     float r, float g, float b, float a);
 
-static void fxp_text(float x, float y, const char* s, float sc,
-                     float r, float g, float b, float a)
-{
-    if (!g_fxpFont || !s) return;
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, g_fxpFont);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(r, g, b, a);
-    const float TW = (float)(FXP_COLS * FXP_CELLW), TH = (float)(FXP_ROWS * FXP_CELLH);
-    glBegin(GL_QUADS);
-    float px = x;
-    for (const unsigned char* c = (const unsigned char*)s; *c; c++) {
-        if (*c == ' ') { px += 6.0f * sc; continue; }
-        if (*c < 32 || *c > 126) { px += 6.0f * sc; continue; }
-        const int gi = *c - 32;
-        const float u0 = (float)((gi % FXP_COLS) * FXP_CELLW) / TW;
-        const float v0 = (float)((gi / FXP_COLS) * FXP_CELLH) / TH;
-        const float u1 = u0 + (float)FXP_CELLW / TW;
-        const float v1 = v0 + (float)FXP_CELLH / TH;
-        const float w = FXP_CELLW * sc, hh = FXP_CELLH * sc;
-        glTexCoord2f(u0, v0); glVertex2f(px, y);
-        glTexCoord2f(u1, v0); glVertex2f(px + w, y);
-        glTexCoord2f(u1, v1); glVertex2f(px + w, y + hh);
-        glTexCoord2f(u0, v1); glVertex2f(px, y + hh);
-        px += 6.0f * sc;
-    }
-    glEnd();
-    glDisable(GL_TEXTURE_2D);
-}
+void fxp_text(float x, float y, const char* s, float sc,
+                     float r, float g, float b, float a);
 
 /* ---- The resolution and FPS counter ------------------------------------------------
    Measured here, at the one place every drawn frame passes (after the chain has
@@ -562,239 +208,16 @@ static void fxp_text(float x, float y, const char* s, float sc,
    which is what a hitch looks like. The resolution is the drawable the frame was drawn
    at, in real pixels, so a Retina window reads twice its point size. Drawn outside the
    chain like the panel, so the grade and the CRT never touch it. */
-static Uint64 g_statsLast = 0, g_statsWinStart = 0;
-static int    g_statsFrames = 0;
-static double g_statsWorst = 0.0, g_statsFps = 0.0, g_statsMs = 0.0, g_statsWorstShown = 0.0;
+extern Uint64 g_statsLast, g_statsWinStart;
+extern int    g_statsFrames;
+extern double g_statsWorst, g_statsFps, g_statsMs, g_statsWorstShown;
 
-static void fxp_draw_stats(int fbw, int fbh)
-{
-    /* A scripted still's settle frames are not timed: the kept frame shows what the
-       counter showed before them, so a still with the counter on does not depend on how
-       busy the machine was while they ran. Never shown, so nothing to draw either. */
-    if (g_fxTaaSettling) return;
-    const Uint64 now = SDL_GetPerformanceCounter();
-    const double freq = (double)SDL_GetPerformanceFrequency();
-    if (g_statsLast) {
-        const double ms = (double)(now - g_statsLast) * 1000.0 / freq;
-        if (ms > g_statsWorst) g_statsWorst = ms;
-        g_statsFrames++;
-    }
-    g_statsLast = now;
-    if (!g_statsWinStart) g_statsWinStart = now;
-    const double win = (double)(now - g_statsWinStart) / freq;
-    if (win >= 0.5 && g_statsFrames > 0) {
-        g_statsFps = (double)g_statsFrames / win;
-        g_statsMs = win * 1000.0 / (double)g_statsFrames;
-        g_statsWorstShown = g_statsWorst;
-        /* and into the log every tenth window (five seconds) while it is shown, so a
-           frame rate reported from play can be read back afterwards */
-        static int s_logTick = 0;
-        if (g_fx.show_stats && ++s_logTick >= 10) {
-            s_logTick = 0;
-            fprintf(stderr, "STATS|%dx%d|fps=%.1f|ms=%.2f|worst=%.2f|vsync=%d\n",
-                    fbw, fbh, g_statsFps, g_statsMs, g_statsWorst, (int)(g_fx.vsync + 0.5f));
-        }
-        g_statsFrames = 0; g_statsWorst = 0.0; g_statsWinStart = now;
-    }
-    if (!g_fx.show_stats) return;
-    fxp_font_init();
-    const float sc = (float)fxp_scale(fbh);
-    char line[128];
-    snprintf(line, sizeof line, "%d x %d   %.0f FPS   %.1f ms   worst %.1f ms",
-             fbw, fbh, g_statsFps, g_statsMs, g_statsWorstShown);
-    const float w = (float)strlen(line) * 6.0f * sc + 12.0f * sc;
-    const float x = 0.5f * ((float)fbw - w), y = 2.0f * sc;
-
-    glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
-    glOrtho(0.0, (double)fbw, (double)fbh, 0.0, -1.0, 1.0);
-    glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
-    glDisable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_CULL_FACE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glActiveTexture(GL_TEXTURE0);
-    fxp_rect(x, y, w, 12.0f * sc, 0.0f, 0.0f, 0.0f, 0.70f);
-    /* green at 55 and up, amber from 30, red below */
-    const float r = g_statsFps >= 55.0 ? 0.55f : (g_statsFps >= 30.0 ? 1.0f : 1.0f);
-    const float g = g_statsFps >= 55.0 ? 1.0f : (g_statsFps >= 30.0 ? 0.80f : 0.35f);
-    const float b = g_statsFps >= 55.0 ? 0.60f : (g_statsFps >= 30.0 ? 0.30f : 0.30f);
-    fxp_text(x + 6.0f * sc, y + 2.0f * sc, line, sc, r, g, b, 1.0f);
-    glDisable(GL_BLEND);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE);
-    glMatrixMode(GL_PROJECTION); glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);  glPopMatrix();
-}
+void fxp_draw_stats(int fbw, int fbh);
 
 struct FxpDraw { float sc; int fbh; };
 
-static void fxp_draw_row(const FxParam* p, int idx, int y, void* ctx)
-{
-    FxpDraw* d = (FxpDraw*)ctx;
-    const float sc = d->sc;
-    (void)idx;
+void fxp_draw_row(const FxParam* p, int idx, int y, void* ctx);
 
-    if (p->kind == FXP_GROUP) {
-        fxp_rect(0.0f, (y + 12) * sc, FXP_W * sc, 1.0f * sc, 0.35f, 0.55f, 0.35f, 0.85f);
-        const char* label = p->label;
-        fxp_text(FXP_LABX * sc, (y + 3) * sc, label, sc, 0.62f, 0.95f, 0.62f, 1.0f);
-        return;
-    }
-
-    const int enabled=fxp_row_enabled(p,&g_fx);
-    const int on = enabled && ((p->kind == FXP_BOOL) ? *(const int*)((const char*)&g_fx + p->off) : 1);
-    fxp_text(FXP_LABX * sc, (y + 3) * sc, p->label, sc,
-             on ? 0.90f : 0.55f, on ? 0.90f : 0.55f, on ? 0.90f : 0.55f, 1.0f);
-
-    if (p->kind == FXP_BOOL) {
-        const float bx = FXP_TRKX * sc, by = (y + 2) * sc, bs = 10.0f * sc;
-        fxp_rect(bx, by, bs, bs, 0.10f, 0.10f, 0.12f, 1.0f);
-        fxp_rect(bx, by, bs, 1.0f * sc, 0.55f, 0.60f, 0.55f, 1.0f);
-        fxp_rect(bx, by + bs - sc, bs, 1.0f * sc, 0.55f, 0.60f, 0.55f, 1.0f);
-        fxp_rect(bx, by, 1.0f * sc, bs, 0.55f, 0.60f, 0.55f, 1.0f);
-        fxp_rect(bx + bs - sc, by, 1.0f * sc, bs, 0.55f, 0.60f, 0.55f, 1.0f);
-        if (on)
-            fxp_rect(bx + 2 * sc, by + 2 * sc, bs - 4 * sc, bs - 4 * sc,
-                     0.35f, 0.95f, 0.40f, 1.0f);
-        fxp_text(FXP_VALX * sc, (y + 3) * sc, on ? "ON" : "off", sc,
-                 on ? 0.45f : 0.50f, on ? 0.95f : 0.50f, on ? 0.50f : 0.50f, 1.0f);
-        return;
-    }
-
-    const float v = *(const float*)((const char*)&g_fx + p->off);
-    float t = (fx_maximum(p) > fx_minimum(p)) ? (v - fx_minimum(p)) / (fx_maximum(p) - fx_minimum(p)) : 0.0f;
-    t = fx_clampf(t, 0.0f, 1.0f);
-
-    fxp_rect(FXP_TRKX * sc, (y + 6) * sc, FXP_TRKW * sc, 2.0f * sc,
-             0.22f, 0.24f, 0.26f, 1.0f);
-    fxp_rect(FXP_TRKX * sc, (y + 6) * sc, FXP_TRKW * t * sc, 2.0f * sc,
-             enabled?0.35f:0.25f, enabled?0.70f:0.28f, enabled?0.90f:0.30f, 1.0f);
-    fxp_rect((FXP_TRKX + FXP_TRKW * t - 2) * sc, (y + 2) * sc, 4.0f * sc, 10.0f * sc,
-             enabled?0.80f:0.35f, enabled?0.88f:0.38f, enabled?0.95f:0.40f, 1.0f);
-
-    char buf[32];
-    if (p->step >= 1.0f)      snprintf(buf, sizeof buf, "%.0f", v);
-    else if (p->step > 0.0f)  snprintf(buf, sizeof buf, "%.2f", v);
-    else if (p->hi <= 0.05f)  snprintf(buf, sizeof buf, "%.4f", v);
-    else                      snprintf(buf, sizeof buf, "%.3f", v);
-    fxp_text(FXP_VALX * sc, (y + 3) * sc, buf, sc, enabled?0.80f:0.45f, enabled?0.85f:0.45f, enabled?0.90f:0.45f, 1.0f);
-}
-
-static void fxp_draw(int fbw, int fbh)
-{
-    if (!g_fxpOpen) return;
-    fxp_font_init();
-
-    const int scale = fxp_scale(fbh);
-    const float sc = (float)scale;
-
-    glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
-    glOrtho(0.0, (double)fbw, (double)fbh, 0.0, -1.0, 1.0);
-    glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
-
-    glDisable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_CULL_FACE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glActiveTexture(GL_TEXTURE0);
-
-    /* the plate */
-    fxp_rect(0.0f, 0.0f, FXP_W * sc, (float)fbh, 0.05f, 0.06f, 0.07f, 0.90f);
-    fxp_rect(FXP_W * sc, 0.0f, 1.0f * sc, (float)fbh, 0.30f, 0.55f, 0.35f, 0.9f);
-
-    /* title, state, buttons */
-    fxp_text(FXP_LABX * sc, 6 * sc, "OpenCNC3D  TIER 2  PRESENTATION", sc,
-             0.60f, 0.95f, 0.65f, 1.0f);
-    {
-        char head[96];
-        snprintf(head, sizeof head, "%s   %s",
-                 g_fxUsable ? "shaders ok" : "SHADERS UNAVAILABLE",
-                 g_fx.enabled ? "chain ON" : "chain off");
-        fxp_text(FXP_LABX * sc, 18 * sc, head, sc,
-                 g_fxUsable ? 0.60f : 1.0f, g_fxUsable ? 0.70f : 0.45f, 0.70f, 1.0f);
-    }
-    for (int b = 0; b < FXPB_N; b++) {
-        fxp_rect(FXP_BTN[b].x * sc, 34 * sc, FXP_BTN[b].w * sc, 16 * sc,
-                 0.16f, 0.20f, 0.24f, 1.0f);
-        fxp_rect(FXP_BTN[b].x * sc, 34 * sc, FXP_BTN[b].w * sc, 1.0f * sc,
-                 0.45f, 0.55f, 0.60f, 1.0f);
-        fxp_text((FXP_BTN[b].x + 8) * sc, 38 * sc, FXP_BTN[b].label, sc,
-                 0.85f, 0.92f, 0.95f, 1.0f);
-    }
-    /* FREE CAM, green while it is on */
-    fxp_rect(FXP_FC_X * sc, FXP_FC_Y * sc, FXP_FC_W * sc, FXP_FC_H * sc,
-             g_freeCam ? 0.16f : 0.16f, g_freeCam ? 0.46f : 0.20f,
-             g_freeCam ? 0.22f : 0.24f, 1.0f);
-    fxp_rect(FXP_FC_X * sc, FXP_FC_Y * sc, FXP_FC_W * sc, 1.0f * sc,
-             0.45f, g_freeCam ? 0.85f : 0.55f, 0.60f, 1.0f);
-    fxp_text((FXP_FC_X + 8) * sc, (FXP_FC_Y + 4) * sc, "FREE CAM", sc,
-             0.85f, 0.95f, 0.90f, 1.0f);
-    fxp_text((FXP_FC_X + 8) * sc, (FXP_FC_Y + 15) * sc, g_freeCam ? "ON" : "off", sc,
-             g_freeCam ? 0.55f : 0.60f, g_freeCam ? 1.0f : 0.62f,
-             g_freeCam ? 0.60f : 0.60f, 1.0f);
-    for (int tab = 0; tab < FXP_TAB_COUNT; tab++) {
-        const int x = FXP_TAB_X[tab], w = FXP_TAB_W;
-        const int active = tab == g_fxpTab;
-        fxp_rect(x * sc, 56 * sc, w * sc, 18 * sc,
-                 active ? 0.22f : 0.12f, active ? 0.36f : 0.17f,
-                 active ? 0.27f : 0.18f, 1.0f);
-        fxp_text((x + 4) * sc, 61 * sc, FXP_TAB_LABEL[tab], sc,
-                 active ? 0.75f : 0.55f, active ? 1.0f : 0.62f, active ? 0.77f : 0.60f, 1.0f);
-    }
-
-    if(g_fxpTab==2) {
-        fxp_text(8*sc,84*sc,"THEATER",sc,0.7f,0.8f,0.8f,1);
-        fxp_rect(104*sc,78*sc,236*sc,20*sc,0.18f,0.25f,0.27f,1);
-        const int t=g_fx.lighting_active<0?0:g_fx.lighting_active;
-        fxp_text(112*sc,84*sc,FX_LIGHT_NAME[t],sc,0.85f,0.95f,0.9f,1);
-        fxp_text(324*sc,84*sc,"v",sc,0.85f,0.95f,0.9f,1);
-    }
-
-    /* THE ROWS ARE CLIPPED TO THEIR OWN AREA. The title, the state line and the button
-       strip are drawn above and BEFORE them, so a scrolled list painted straight over all
-       three: the top of the panel became two sets of text on top of each other, worst
-       exactly when the list is long enough that scrolling is the only way to reach the
-       bottom of it. The clicks were never at risk, because the button band is hit tested
-       first and consumes its whole width whatever it lands on, but reading a slider
-       through a button is not tuning. The scissor is put back the way it was found:
-       the editor's playtest containment leaves one standing, and this runs inside the
-       frame rather than at the end of it. */
-    {
-        GLint oldBox[4] = { 0, 0, 0, 0 };
-        const GLboolean hadScissor = glIsEnabled(GL_SCISSOR_TEST);
-        glGetIntegerv(GL_SCISSOR_BOX, oldBox);
-        const int clipTop = FXP_TOP * scale;
-        glScissor(0, 0, FXP_W * scale, fbh > clipTop ? fbh - clipTop : 0);
-        glEnable(GL_SCISSOR_TEST);
-
-        FxpDraw d; d.sc = sc; d.fbh = fbh;
-        fxp_walk(fbh, scale, fxp_draw_row, &d);
-
-        glScissor(oldBox[0], oldBox[1], oldBox[2], oldBox[3]);
-        if (!hadScissor) glDisable(GL_SCISSOR_TEST);
-    }
-    if(g_fxpTab==2 && g_fxpTheaterOpen)for(int t=0;t<4;t++) {
-        fxp_rect(104*sc,(100+t*18)*sc,236*sc,18*sc,0.19f,0.29f,0.26f,1);
-        fxp_text(112*sc,(105+t*18)*sc,FX_LIGHT_NAME[t],sc,0.85f,0.95f,0.9f,1);
-    }
-
-
-    /* the status strip, pinned to the bottom so a long list cannot scroll it away */
-    fxp_rect(0.0f, (float)fbh - 14 * sc, FXP_W * sc, 14 * sc, 0.10f, 0.12f, 0.14f, 0.96f);
-    fxp_text(FXP_LABX * sc, (float)fbh - 11 * sc, g_fxpStatus, sc,
-             0.75f, 0.85f, 0.75f, 1.0f);
-
-    glDisable(GL_BLEND);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE);
-    glMatrixMode(GL_PROJECTION); glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);  glPopMatrix();
-}
+void fxp_draw(int fbw, int fbh);
 
 #endif /* OPENCNC3D_FX_PANEL_H */

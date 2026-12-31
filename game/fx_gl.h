@@ -153,36 +153,36 @@ typedef GLenum   (APIENTRY *FXPFNCHECKFRAMEBUFFERSTATUS)(GLenum);
 typedef void     (APIENTRY *FXPFNGETACTIVEUNIFORM)(GLuint, GLuint, GLsizei, GLsizei*, GLint*, GLenum*, FxGLchar*);
 typedef void     (APIENTRY *FXPFNGETUNIFORMIV)(GLuint, GLint, GLint*);
 
-static FXPFNCREATESHADER            fx_glCreateShader;
-static FXPFNDELETESHADER            fx_glDeleteShader;
-static FXPFNSHADERSOURCE            fx_glShaderSource;
-static FXPFNCOMPILESHADER           fx_glCompileShader;
-static FXPFNGETSHADERIV             fx_glGetShaderiv;
-static FXPFNGETSHADERINFOLOG        fx_glGetShaderInfoLog;
-static FXPFNCREATEPROGRAM           fx_glCreateProgram;
-static FXPFNDELETEPROGRAM           fx_glDeleteProgram;
-static FXPFNATTACHSHADER            fx_glAttachShader;
-static FXPFNLINKPROGRAM             fx_glLinkProgram;
-static FXPFNGETPROGRAMIV            fx_glGetProgramiv;
-static FXPFNGETPROGRAMINFOLOG       fx_glGetProgramInfoLog;
-static FXPFNUSEPROGRAM              fx_glUseProgram;
-static FXPFNGETUNIFORMLOCATION      fx_glGetUniformLocation;
-static FXPFNUNIFORM1I               fx_glUniform1i;
-static FXPFNUNIFORM1F               fx_glUniform1f;
-static FXPFNUNIFORM2F               fx_glUniform2f;
-static FXPFNUNIFORM3F               fx_glUniform3f;
-static FXPFNUNIFORM4F               fx_glUniform4f;
-static FXPFNUNIFORM4FV              fx_glUniform4fv;
-static FXPFNUNIFORMMATRIX4FV        fx_glUniformMatrix4fv;
-static FXPFNGENFRAMEBUFFERS         fx_glGenFramebuffers;
-static FXPFNDELETEFRAMEBUFFERS      fx_glDeleteFramebuffers;
-static FXPFNBINDFRAMEBUFFER         fx_glBindFramebuffer;
-static FXPFNFRAMEBUFFERTEXTURE2D    fx_glFramebufferTexture2D;
-static FXPFNCHECKFRAMEBUFFERSTATUS  fx_glCheckFramebufferStatus;
+extern FXPFNCREATESHADER            fx_glCreateShader;
+extern FXPFNDELETESHADER            fx_glDeleteShader;
+extern FXPFNSHADERSOURCE            fx_glShaderSource;
+extern FXPFNCOMPILESHADER           fx_glCompileShader;
+extern FXPFNGETSHADERIV             fx_glGetShaderiv;
+extern FXPFNGETSHADERINFOLOG        fx_glGetShaderInfoLog;
+extern FXPFNCREATEPROGRAM           fx_glCreateProgram;
+extern FXPFNDELETEPROGRAM           fx_glDeleteProgram;
+extern FXPFNATTACHSHADER            fx_glAttachShader;
+extern FXPFNLINKPROGRAM             fx_glLinkProgram;
+extern FXPFNGETPROGRAMIV            fx_glGetProgramiv;
+extern FXPFNGETPROGRAMINFOLOG       fx_glGetProgramInfoLog;
+extern FXPFNUSEPROGRAM              fx_glUseProgram;
+extern FXPFNGETUNIFORMLOCATION      fx_glGetUniformLocation;
+extern FXPFNUNIFORM1I               fx_glUniform1i;
+extern FXPFNUNIFORM1F               fx_glUniform1f;
+extern FXPFNUNIFORM2F               fx_glUniform2f;
+extern FXPFNUNIFORM3F               fx_glUniform3f;
+extern FXPFNUNIFORM4F               fx_glUniform4f;
+extern FXPFNUNIFORM4FV              fx_glUniform4fv;
+extern FXPFNUNIFORMMATRIX4FV        fx_glUniformMatrix4fv;
+extern FXPFNGENFRAMEBUFFERS         fx_glGenFramebuffers;
+extern FXPFNDELETEFRAMEBUFFERS      fx_glDeleteFramebuffers;
+extern FXPFNBINDFRAMEBUFFER         fx_glBindFramebuffer;
+extern FXPFNFRAMEBUFFERTEXTURE2D    fx_glFramebufferTexture2D;
+extern FXPFNCHECKFRAMEBUFFERSTATUS  fx_glCheckFramebufferStatus;
 /* Optional, read only by the light pass's texture-unit audit (fx_post.h); a driver
    without them skips the audit and draws as before. */
-static FXPFNGETACTIVEUNIFORM        fx_glGetActiveUniform;
-static FXPFNGETUNIFORMIV            fx_glGetUniformiv;
+extern FXPFNGETACTIVEUNIFORM        fx_glGetActiveUniform;
+extern FXPFNGETUNIFORMIV            fx_glGetUniformiv;
 
 /* PROGRAM BINDS GO THROUGH THE STATE CACHE (gl_state_cache.h, the bound program). The
    macros below are function-like, so the loader's assignments and the pointers' own
@@ -243,18 +243,8 @@ static inline void gls_uniform_matrix4fv(GLint l, GLsizei n, GLboolean t, const 
    name every time they set it, about 300 lookups a frame under Enhanced, and on a driver
    with its own worker thread each lookup can wait for that thread to drain. Relinking or
    deleting a program forgets its names, so a reused program id never inherits them. */
-static std::map<GLuint, std::map<std::string, GLint> > g_fxUniformLoc;
-static GLint fx_uniform_location(GLuint p, const FxGLchar* n)
-{
-    std::map<std::string, GLint>& names = g_fxUniformLoc[p];
-    const std::string key(n);
-    std::map<std::string, GLint>::const_iterator it = names.find(key);
-    if (it != names.end()) return it->second;
-    gls_query_note("glGetUniformLocation", __FILE__, __LINE__);
-    const GLint l = (fx_glGetUniformLocation)(p, n);
-    names[key] = l;
-    return l;
-}
+extern std::map<GLuint, std::map<std::string, GLint> > g_fxUniformLoc;
+GLint fx_uniform_location(GLuint p, const FxGLchar* n);
 static void fx_link_program(GLuint p)   { g_fxUniformLoc.erase(p); (fx_glLinkProgram)(p); g_glsProgramEpoch++; }
 static void fx_delete_program(GLuint p)
 {
@@ -300,46 +290,7 @@ static inline void gls_framebuffer_texture2d(GLenum target, GLenum att, GLenum t
         if (f->att[i] == att) { f->att.erase(f->att.begin() + i, f->att.begin() + i + 4); break; }
     if (tex) { f->att.push_back(att); f->att.push_back(textarget); f->att.push_back(tex); f->att.push_back((GLuint)level); }
 }
-static inline GLenum gls_check_framebuffer_status(GLenum target, const char* file, int line)
-{
-    std::string key;
-    const bool keyed = gls_query_elide() && target == GL_FRAMEBUFFER && gls_fbo_key(&key);
-    if (keyed) {
-        auto it = g_glsFboStatus.find(key);
-        if (it != g_glsFboStatus.end()) {
-            if (gls_query_verify()) {
-                const GLenum d = (fx_glCheckFramebufferStatus)(target);
-                g_glsVerifyChecked++;
-                if (d != it->second) {
-                    char a[16], b[16];
-                    snprintf(a, sizeof a, "0x%X", (unsigned)it->second); snprintf(b, sizeof b, "0x%X", (unsigned)d);
-                    gls_verify_report("glCheckFramebufferStatus", target, file, line, a, b);
-                }
-            }
-            return it->second;
-        }
-    }
-    gls_query_note("glCheckFramebufferStatus", file, line);
-    const GLenum st = (fx_glCheckFramebufferStatus)(target);
-    if (keyed) {
-        if (g_glsFboStatus.size() > 4096) g_glsFboStatus.clear();
-        g_glsFboStatus[key] = st;
-    }
-    return st;
-}
-/* The top of a frame (gl_state_cache.h): the window's framebuffer bound by command. Before
-   the entry points exist no other framebuffer can have been bound. */
-static void gls_frame_framebuffer_zero(void)
-{
-    if (!fx_glBindFramebuffer) { g_glsFramebuffer.known = true; g_glsFramebuffer.i[0] = 0; return; }
-    if (gls_query_verify()) {
-        GLint b = 0; (glGetIntegerv)(GL_FRAMEBUFFER_BINDING, &b);
-        g_glsVerifyChecked++;
-        char d[16]; snprintf(d, sizeof d, "%d", b);
-        if (b) gls_verify_report("frame start", GL_FRAMEBUFFER_BINDING, __FILE__, __LINE__, "0", d);
-    }
-    gls_bind_framebuffer(GL_FRAMEBUFFER, 0);
-}
+GLenum gls_check_framebuffer_status(GLenum target, const char* file, int line);
 #define fx_glBindFramebuffer(t, f)          gls_bind_framebuffer(t, f)
 #define fx_glGenFramebuffers(n, i)          gls_gen_framebuffers(n, i)
 #define fx_glDeleteFramebuffers(n, i)       gls_delete_framebuffers(n, i)
@@ -348,10 +299,10 @@ static void gls_frame_framebuffer_zero(void)
 #define fx_glLinkProgram(p)           fx_link_program(p)
 #define fx_glDeleteProgram(p)         fx_delete_program(p)
 
-static int  fx_gl_ready = 0;      /* 1 = every required entry point resolved */
-static int  fx_gl_tried = 0;
-static int  fx_gl_missing = 0;    /* a REQUIRED entry point came back NULL */
-static char fx_gl_why[256];       /* why not, for the panel and the log */
+extern int  fx_gl_ready;      /* 1 = every required entry point resolved */
+extern int  fx_gl_tried;
+extern int  fx_gl_missing;    /* a REQUIRED entry point came back NULL */
+extern char fx_gl_why[256];       /* why not, for the panel and the log */
 
 /* Third argument to fx_proc. FX_REQ means the chain cannot run without this pointer,
    which is every pointer here except the two info-log queries: see the exception at the
@@ -361,187 +312,22 @@ static char fx_gl_why[256];       /* why not, for the panel and the log */
 #define FX_REQ 1
 #define FX_OPT 0
 
-/* Core name first, then the extension spelling. See the long note in
-   compat/win/OpenGL/gl.h: a driver that advertises the extension but reports a core
-   version below the promotion is entitled to export only the suffixed name, and asking
-   for the core name alone comes back NULL on exactly the drivers we care about. */
-static void* fx_proc(const char* core, const char* alt, int required)
-{
-    void* p = SDL_GL_GetProcAddress(core);
-    if (!p && alt) p = SDL_GL_GetProcAddress(alt);
-    if (!p) {
-        if (required) {
-            fx_gl_missing = 1;
-            /* First required casualty wins the message. Only required ones are eligible,
-               so the reason printed is always something that actually stopped the chain. */
-            if (fx_gl_why[0] == 0)
-                snprintf(fx_gl_why, sizeof fx_gl_why, "%s is not exported by this driver", core);
-        } else {
-            fprintf(stderr, "FX|note|%s is absent; shader error text will be unavailable\n", core);
-        }
-    }
-    return p;
-}
+void* fx_proc(const char* core, const char* alt, int required);
 
-/* WHAT THIS CONTEXT OFFERS, said once, on request (OPENCNC3D_GLEXT_DUMP=1). Which
-   optional paths a driver can take (transform feedback for the trees' wind, instanced
-   drawing) is a question about the context the game itself creates, not about a test
-   program's, so it is answered from here: the version strings, the whole extension
-   string, and whether each optional entry point resolves under its core and its EXT or
-   ARB spelling. Printed to stdout as GLEXT| lines. Nothing else reads it. */
-static void fx_gl_extension_dump(void)
-{
-    static int done = 0;
-    const char* want = getenv("OPENCNC3D_GLEXT_DUMP");
-    if (done || !want || strcmp(want, "1")) return;
-    done = 1;
-    const char* ver = (const char*)glGetString(GL_VERSION);
-    const char* sl = (const char*)glGetString(0x8B8C /* GL_SHADING_LANGUAGE_VERSION */);
-    const char* ren = (const char*)glGetString(GL_RENDERER);
-    const char* ven = (const char*)glGetString(GL_VENDOR);
-    const char* ext = (const char*)glGetString(GL_EXTENSIONS);
-    printf("GLEXT|version|%s\nGLEXT|glsl|%s\nGLEXT|renderer|%s\nGLEXT|vendor|%s\nGLEXT|pointer_bits|%d\n",
-           ver ? ver : "?", sl ? sl : "?", ren ? ren : "?", ven ? ven : "?", (int)(8 * sizeof(void*)));
-    printf("GLEXT|extensions|%s\n", ext ? ext : "?");
-    static const char* const names[] = {
-        "GL_EXT_transform_feedback", "GL_ARB_transform_feedback2", "GL_ARB_instanced_arrays",
-        "GL_ARB_draw_instanced", "GL_EXT_draw_instanced", "GL_EXT_gpu_shader4",
-        "GL_ARB_vertex_buffer_object", "GL_ARB_map_buffer_range", NULL };
-    for (int i = 0; names[i]; i++) {
-        const char* at = ext ? strstr(ext, names[i]) : NULL;
-        const size_t n = strlen(names[i]);
-        const bool listed = at && (at[n] == ' ' || at[n] == 0);
-        printf("GLEXT|has|%s|%d\n", names[i], listed ? 1 : 0);
-    }
-    static const char* const procs[] = {
-        "glBeginTransformFeedback", "glBeginTransformFeedbackEXT",
-        "glEndTransformFeedback", "glEndTransformFeedbackEXT",
-        "glBindBufferBase", "glBindBufferBaseEXT",
-        "glBindBufferRange", "glBindBufferRangeEXT",
-        "glTransformFeedbackVaryings", "glTransformFeedbackVaryingsEXT",
-        "glVertexAttribDivisor", "glVertexAttribDivisorARB",
-        "glDrawArraysInstanced", "glDrawArraysInstancedARB", "glDrawArraysInstancedEXT",
-        "glDrawElementsInstanced", "glDrawElementsInstancedARB", "glDrawElementsInstancedEXT",
-        "glGetBufferSubData", "glGetBufferSubDataARB", "glMapBufferRange", NULL };
-    for (int i = 0; procs[i]; i++)
-        printf("GLEXT|proc|%s|%d\n", procs[i], SDL_GL_GetProcAddress(procs[i]) ? 1 : 0);
-    fflush(stdout);
-}
+void fx_gl_extension_dump(void);
 
-static int fx_gl_load(void)
-{
-    if (fx_gl_tried) return fx_gl_ready;
-    fx_gl_tried = 1;
-    fx_gl_why[0] = 0;
-    fx_gl_missing = 0;
-
-    fx_glCreateShader       = (FXPFNCREATESHADER)          fx_proc("glCreateShader", "glCreateShaderObjectARB", FX_REQ);
-    fx_glDeleteShader       = (FXPFNDELETESHADER)          fx_proc("glDeleteShader", "glDeleteObjectARB", FX_REQ);
-    fx_glShaderSource       = (FXPFNSHADERSOURCE)          fx_proc("glShaderSource", "glShaderSourceARB", FX_REQ);
-    fx_glCompileShader      = (FXPFNCOMPILESHADER)         fx_proc("glCompileShader", "glCompileShaderARB", FX_REQ);
-    fx_glGetShaderiv        = (FXPFNGETSHADERIV)           fx_proc("glGetShaderiv", NULL, FX_REQ);
-    fx_glGetShaderInfoLog   = (FXPFNGETSHADERINFOLOG)      fx_proc("glGetShaderInfoLog", NULL, FX_OPT);
-    fx_glCreateProgram      = (FXPFNCREATEPROGRAM)         fx_proc("glCreateProgram", "glCreateProgramObjectARB", FX_REQ);
-    fx_glDeleteProgram      = (FXPFNDELETEPROGRAM)         fx_proc("glDeleteProgram", NULL, FX_REQ);
-    fx_glAttachShader       = (FXPFNATTACHSHADER)          fx_proc("glAttachShader", "glAttachObjectARB", FX_REQ);
-    fx_glLinkProgram        = (FXPFNLINKPROGRAM)           fx_proc("glLinkProgram", "glLinkProgramARB", FX_REQ);
-    fx_glGetProgramiv       = (FXPFNGETPROGRAMIV)          fx_proc("glGetProgramiv", NULL, FX_REQ);
-    fx_glGetProgramInfoLog  = (FXPFNGETPROGRAMINFOLOG)     fx_proc("glGetProgramInfoLog", NULL, FX_OPT);
-    fx_glUseProgram         = (FXPFNUSEPROGRAM)            fx_proc("glUseProgram", "glUseProgramObjectARB", FX_REQ);
-    fx_glGetUniformLocation = (FXPFNGETUNIFORMLOCATION)    fx_proc("glGetUniformLocation", "glGetUniformLocationARB", FX_REQ);
-    fx_glUniform1i          = (FXPFNUNIFORM1I)             fx_proc("glUniform1i", "glUniform1iARB", FX_REQ);
-    fx_glUniform1f          = (FXPFNUNIFORM1F)             fx_proc("glUniform1f", "glUniform1fARB", FX_REQ);
-    fx_glUniform2f          = (FXPFNUNIFORM2F)             fx_proc("glUniform2f", "glUniform2fARB", FX_REQ);
-    fx_glUniform3f          = (FXPFNUNIFORM3F)             fx_proc("glUniform3f", "glUniform3fARB", FX_REQ);
-    /* Resolved and required but not currently called by any pass. Kept required so the
-       promise at the top of the file stays literally true, and because a driver that
-       exports glUniform3f and glUniform4fv but not glUniform4f has a broken GLSL
-       implementation the rest of this chain should not be trusting either. */
-    fx_glUniform4f          = (FXPFNUNIFORM4F)             fx_proc("glUniform4f", "glUniform4fARB", FX_REQ);
-    fx_glUniform4fv         = (FXPFNUNIFORM4FV)            fx_proc("glUniform4fv", "glUniform4fvARB", FX_REQ);
-    fx_glUniformMatrix4fv   = (FXPFNUNIFORMMATRIX4FV)      fx_proc("glUniformMatrix4fv", "glUniformMatrix4fvARB", FX_REQ);
-    fx_glGenFramebuffers    = (FXPFNGENFRAMEBUFFERS)       fx_proc("glGenFramebuffers", "glGenFramebuffersEXT", FX_REQ);
-    fx_glDeleteFramebuffers = (FXPFNDELETEFRAMEBUFFERS)    fx_proc("glDeleteFramebuffers", "glDeleteFramebuffersEXT", FX_REQ);
-    fx_glBindFramebuffer    = (FXPFNBINDFRAMEBUFFER)       fx_proc("glBindFramebuffer", "glBindFramebufferEXT", FX_REQ);
-    fx_glFramebufferTexture2D = (FXPFNFRAMEBUFFERTEXTURE2D) fx_proc("glFramebufferTexture2D", "glFramebufferTexture2DEXT", FX_REQ);
-    fx_glCheckFramebufferStatus = (FXPFNCHECKFRAMEBUFFERSTATUS) fx_proc("glCheckFramebufferStatus", "glCheckFramebufferStatusEXT", FX_REQ);
-    fx_glGetActiveUniform   = (FXPFNGETACTIVEUNIFORM)      fx_proc("glGetActiveUniform", "glGetActiveUniformARB", FX_OPT);
-    fx_glGetUniformiv       = (FXPFNGETUNIFORMIV)          fx_proc("glGetUniformiv", "glGetUniformivARB", FX_OPT);
-
-    /* One flag set by the resolver itself, rather than a list of pointers repeated here.
-       The old expression named 18 of the 26 and left the other eight out, five of them
-       called with no null guard: see the note at the top of the file. */
-    fx_gl_ready = fx_gl_missing ? 0 : 1;
-
-    if (!fx_gl_ready && fx_gl_why[0] == 0)
-        snprintf(fx_gl_why, sizeof fx_gl_why, "shaders or framebuffer objects are absent");
-    if (!fx_gl_ready)
-        fprintf(stderr, "FX|unavailable|%s\n", fx_gl_why);
-    fx_gl_extension_dump();
-    return fx_gl_ready;
-}
+int fx_gl_load(void);
 
 /* ---- Programs -------------------------------------------------------------------- */
 
 /* The vertex half is the same for every pass in the chain: a screen-aligned quad that
    passes its texture coordinate through untouched. Written out rather than left to the
    fixed function pipeline because a GLSL program replaces BOTH stages, not one. */
-static const char* FX_VS =
-    "#version 120\n"
-    "varying vec2 uv;\n"
-    "void main() {\n"
-    "    uv = gl_MultiTexCoord0.xy;\n"
-    "    gl_Position = gl_Vertex;\n"   /* the quad is already in clip space */
-    "}\n";
+extern const char* FX_VS;
 
-static GLuint fx_compile(GLenum kind, const char* src, const char* label)
-{
-    GLuint s = fx_glCreateShader(kind);
-    fx_glShaderSource(s, 1, &src, NULL);
-    fx_glCompileShader(s);
-    GLint ok = 0;
-    fx_glGetShaderiv(s, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        GLsizei n = 0;
-        if (fx_glGetShaderInfoLog) fx_glGetShaderInfoLog(s, (GLsizei)sizeof log, &n, log);
-        log[n < (GLsizei)sizeof log ? n : (GLsizei)sizeof log - 1] = 0;
-        fprintf(stderr, "FX|shader|%s FAILED TO COMPILE\n%s\n", label, log);
-        fx_glDeleteShader(s);
-        return 0;
-    }
-    return s;
-}
+GLuint fx_compile(GLenum kind, const char* src, const char* label);
 
-/* One fragment source in, one linked program out. A failure is LOUD and returns 0; the
-   caller then leaves that effect switched off rather than drawing through a zero
-   program, which on most drivers is a black screen and on some is undefined. */
-static GLuint fx_program(const char* fs_src, const char* label)
-{
-    if (!fx_gl_ready) return 0;
-    GLuint vs = fx_compile(GL_VERTEX_SHADER, FX_VS, label);
-    if (!vs) return 0;
-    GLuint fs = fx_compile(GL_FRAGMENT_SHADER, fs_src, label);
-    if (!fs) { fx_glDeleteShader(vs); return 0; }
-    GLuint p = fx_glCreateProgram();
-    fx_glAttachShader(p, vs);
-    fx_glAttachShader(p, fs);
-    fx_glLinkProgram(p);
-    GLint ok = 0;
-    fx_glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        char log[4096];
-        GLsizei n = 0;
-        if (fx_glGetProgramInfoLog) fx_glGetProgramInfoLog(p, (GLsizei)sizeof log, &n, log);
-        log[n < (GLsizei)sizeof log ? n : (GLsizei)sizeof log - 1] = 0;
-        fprintf(stderr, "FX|program|%s FAILED TO LINK\n%s\n", label, log);
-        fx_glDeleteProgram(p);
-        p = 0;
-    }
-    fx_glDeleteShader(vs);
-    fx_glDeleteShader(fs);
-    return p;
-}
+GLuint fx_program(const char* fs_src, const char* label);
 
 static inline void fx_set1i(GLuint p, const char* n, int v)
 { GLint l = fx_glGetUniformLocation(p, n); if (l >= 0) fx_glUniform1i(l, v); }
@@ -615,94 +401,9 @@ static void fx_rt_free(FxRT* rt)
    rebuilt, every frame, for every float target the chain keeps, and the frame rate fell
    away with nothing on screen to say why. The chain is correct either way: linear light
    reads the lit target's format and falls back to the gamma pass on its own. */
-static int g_fxFloatRefused = 0;
+extern int g_fxFloatRefused;
 
-static int fx_rt_init(FxRT* rt, int w, int h, int want, GLint filter)
-{
-    if (g_fxFloatRefused) want &= ~FX_RT_FLOAT;
-    /* A target already at this size AND in the format now being asked for is kept. The
-       format test is why the high-range switch can be thrown from the panel mid-game:
-       without it the old eight bit target would survive the toggle and nothing would
-       appear to happen. */
-    if (rt->fbo && rt->w == w && rt->h == h
-        && rt->hdr == ((want & FX_RT_FLOAT) ? 1 : 0)) return 1;
-    fx_rt_free(rt);
-    if (w < 1 || h < 1) return 0;
-    rt->w = w; rt->h = h;
-
-    fx_glGenFramebuffers(1, &rt->fbo);
-    fx_glBindFramebuffer(GL_FRAMEBUFFER, rt->fbo);
-
-    if (want & 1) {
-        glGenTextures(1, &rt->tex);
-        glBindTexture(GL_TEXTURE_2D, rt->tex);
-        /* THE FLOAT ATTEMPT, AND THE FALLBACK THAT MAKES IT SAFE TO ASK FOR. GL_RGBA16F
-           is OpenGL 3.0 (ARB_texture_float before that) and the token comes from
-           <GL/glext.h>, which compat/win/OpenGL/gl.h already includes; the CALL is
-           glTexImage2D, which is 1.0, so nothing new has to be resolved by hand on
-           Windows. What can still fail is the driver, so the error queue is drained,
-           the format is requested, and the queue is read again: a driver that will not
-           take it says so there and this falls back to the eight bit format rather than
-           handing the chain a target it cannot render to. */
-        rt->hdr = 0;
-        if (want & FX_RT_FLOAT) {
-            while (glGetError() != GL_NO_ERROR) { }
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, w, h, 0, GL_RGBA, GL_FLOAT, NULL);
-            if (glGetError() == GL_NO_ERROR)
-                rt->hdr = 1;
-            else {
-                g_fxFloatRefused = 1;
-                printf("FX|hdr|the driver refused a float target: every target is eight bit "
-                       "from here on\n");
-                fflush(stdout);
-            }
-        }
-        if (!rt->hdr)
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        fx_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                  GL_TEXTURE_2D, rt->tex, 0);
-    } else {
-        /* Depth only. Both of these are core 1.1 and both are required: an FBO with no
-           colour attachment is incomplete unless the draw and read buffers say so. */
-        glDrawBuffer(GL_NONE);
-        glReadBuffer(GL_NONE);
-    }
-
-    if (want & 2) {
-        glGenTextures(1, &rt->depth);
-        glBindTexture(GL_TEXTURE_2D, rt->depth);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0,
-                     GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        /* Sampled as a plain value, never through the comparison unit: the shadow test
-           is done in the shader so its bias and its PCF taps are OUR arithmetic and can
-           be read in the panel. GL_NONE is the default but drivers have been known to
-           inherit it from a previously bound texture object. */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE);
-        fx_glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT,
-                                  GL_TEXTURE_2D, rt->depth, 0);
-    }
-
-    GLenum st = fx_glCheckFramebufferStatus(GL_FRAMEBUFFER);
-    fx_glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDrawBuffer(GL_BACK);
-    glReadBuffer(GL_BACK);
-    glBindTexture(GL_TEXTURE_2D, 0);
-
-    if (st != GL_FRAMEBUFFER_COMPLETE) {
-        fprintf(stderr, "FX|rt|%dx%d want=%d incomplete (0x%04X)\n", w, h, want, (unsigned)st);
-        fx_rt_free(rt);
-        return 0;
-    }
-    return 1;
-}
+int fx_rt_init(FxRT* rt, int w, int h, int want, GLint filter);
 
 static inline void fx_rt_bind(const FxRT* rt)
 {
@@ -710,33 +411,7 @@ static inline void fx_rt_bind(const FxRT* rt)
     glViewport(0, 0, rt->w, rt->h);
 }
 
-/* ---- The fullscreen quad ---------------------------------------------------------
-   Emitted in CLIP SPACE with both matrix stacks pushed to identity, so no pass in the
-   chain has to care what the world left on them. Depth test and blend off, because
-   every post pass writes every pixel exactly once. */
-static void fx_fullscreen_quad(void)
-{
-    glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
-    glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
-
-    glDisable(GL_DEPTH_TEST);
-    glDepthMask(GL_FALSE);
-    glDisable(GL_BLEND);
-    glDisable(GL_ALPHA_TEST);
-    glDisable(GL_CULL_FACE);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-
-    glBegin(GL_QUADS);
-    glTexCoord2f(0.0f, 0.0f); glVertex3f(-1.0f, -1.0f, 0.0f);
-    glTexCoord2f(1.0f, 0.0f); glVertex3f( 1.0f, -1.0f, 0.0f);
-    glTexCoord2f(1.0f, 1.0f); glVertex3f( 1.0f,  1.0f, 0.0f);
-    glTexCoord2f(0.0f, 1.0f); glVertex3f(-1.0f,  1.0f, 0.0f);
-    glEnd();
-
-    glMatrixMode(GL_PROJECTION); glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);  glPopMatrix();
-    glDepthMask(GL_TRUE);
-}
+void fx_fullscreen_quad(void);
 
 /* ---- 4x4 matrix helpers ----------------------------------------------------------
    Column major, the way GL stores them, so a matrix read back with glGetFloatv can be
@@ -750,47 +425,6 @@ static void fx_mat_mul(const float* a, const float* b, float* out)
                              a[2 * 4 + r] * b[c * 4 + 2] + a[3 * 4 + r] * b[c * 4 + 3];
 }
 
-static int fx_mat_invert(const float* m, float* inv)
-{
-    float a[16];
-    a[0]  =  m[5]*m[10]*m[15] - m[5]*m[11]*m[14] - m[9]*m[6]*m[15] +
-             m[9]*m[7]*m[14] + m[13]*m[6]*m[11] - m[13]*m[7]*m[10];
-    a[4]  = -m[4]*m[10]*m[15] + m[4]*m[11]*m[14] + m[8]*m[6]*m[15] -
-             m[8]*m[7]*m[14] - m[12]*m[6]*m[11] + m[12]*m[7]*m[10];
-    a[8]  =  m[4]*m[9]*m[15] - m[4]*m[11]*m[13] - m[8]*m[5]*m[15] +
-             m[8]*m[7]*m[13] + m[12]*m[5]*m[11] - m[12]*m[7]*m[9];
-    a[12] = -m[4]*m[9]*m[14] + m[4]*m[10]*m[13] + m[8]*m[5]*m[14] -
-             m[8]*m[6]*m[13] - m[12]*m[5]*m[10] + m[12]*m[6]*m[9];
-    a[1]  = -m[1]*m[10]*m[15] + m[1]*m[11]*m[14] + m[9]*m[2]*m[15] -
-             m[9]*m[3]*m[14] - m[13]*m[2]*m[11] + m[13]*m[3]*m[10];
-    a[5]  =  m[0]*m[10]*m[15] - m[0]*m[11]*m[14] - m[8]*m[2]*m[15] +
-             m[8]*m[3]*m[14] + m[12]*m[2]*m[11] - m[12]*m[3]*m[10];
-    a[9]  = -m[0]*m[9]*m[15] + m[0]*m[11]*m[13] + m[8]*m[1]*m[15] -
-             m[8]*m[3]*m[13] - m[12]*m[1]*m[11] + m[12]*m[3]*m[9];
-    a[13] =  m[0]*m[9]*m[14] - m[0]*m[10]*m[13] - m[8]*m[1]*m[14] +
-             m[8]*m[2]*m[13] + m[12]*m[1]*m[10] - m[12]*m[2]*m[9];
-    a[2]  =  m[1]*m[6]*m[15] - m[1]*m[7]*m[14] - m[5]*m[2]*m[15] +
-             m[5]*m[3]*m[14] + m[13]*m[2]*m[7] - m[13]*m[3]*m[6];
-    a[6]  = -m[0]*m[6]*m[15] + m[0]*m[7]*m[14] + m[4]*m[2]*m[15] -
-             m[4]*m[3]*m[14] - m[12]*m[2]*m[7] + m[12]*m[3]*m[6];
-    a[10] =  m[0]*m[5]*m[15] - m[0]*m[7]*m[13] - m[4]*m[1]*m[15] +
-             m[4]*m[3]*m[13] + m[12]*m[1]*m[7] - m[12]*m[3]*m[5];
-    a[14] = -m[0]*m[5]*m[14] + m[0]*m[6]*m[13] + m[4]*m[1]*m[14] -
-             m[4]*m[2]*m[13] - m[12]*m[1]*m[6] + m[12]*m[2]*m[5];
-    a[3]  = -m[1]*m[6]*m[11] + m[1]*m[7]*m[10] + m[5]*m[2]*m[11] -
-             m[5]*m[3]*m[10] - m[9]*m[2]*m[7] + m[9]*m[3]*m[6];
-    a[7]  =  m[0]*m[6]*m[11] - m[0]*m[7]*m[10] - m[4]*m[2]*m[11] +
-             m[4]*m[3]*m[10] + m[8]*m[2]*m[7] - m[8]*m[3]*m[6];
-    a[11] = -m[0]*m[5]*m[11] + m[0]*m[7]*m[9] + m[4]*m[1]*m[11] -
-             m[4]*m[3]*m[9] - m[8]*m[1]*m[7] + m[8]*m[3]*m[5];
-    a[15] =  m[0]*m[5]*m[10] - m[0]*m[6]*m[9] - m[4]*m[1]*m[10] +
-             m[4]*m[2]*m[9] + m[8]*m[1]*m[6] - m[8]*m[2]*m[5];
-
-    float det = m[0]*a[0] + m[1]*a[4] + m[2]*a[8] + m[3]*a[12];
-    if (det > -1e-12f && det < 1e-12f) return 0;
-    det = 1.0f / det;
-    for (int i = 0; i < 16; i++) inv[i] = a[i] * det;
-    return 1;
-}
+int fx_mat_invert(const float* m, float* inv);
 
 #endif /* OPENCNC3D_FX_GL_H */

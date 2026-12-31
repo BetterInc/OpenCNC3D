@@ -117,187 +117,24 @@ struct BibEnhTheater {                  /* each theater has its own art, as on D
     BibEnhApron ap[3];
 };
 
-static std::vector<BibEnhTheater> g_beTh;
-static int   g_beCell = 36;             /* texels per cell, read from the pack */
-static bool  g_beHave = false;
-static bool  g_beOn   = true;           /* --nobibenh is the A/B */
-static bool  g_beHue  = true;           /* --nobibhue / `bibhue 0`: the three passes only */
-static float g_beStrBuilt = -1.0f, g_beCoverBuilt = -1.0f;
+extern std::vector<BibEnhTheater> g_beTh;
+extern int   g_beCell;             /* texels per cell, read from the pack */
+extern bool  g_beHave;
+extern bool  g_beOn;           /* --nobibenh is the A/B */
+extern bool  g_beHue;           /* --nobibhue / `bibhue 0`: the three passes only */
+extern float g_beStrBuilt, g_beCoverBuilt;
 
 static int bibenh_pot(int v) { int p = 1; while (p < v) p <<= 1; return p; }
 
-static GLuint bibenh_newtex(void)
-{
-    GLuint t = 0;
-    glGenTextures(1, &t);
-    glBindTexture(GL_TEXTURE_2D, t);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, fx_filter_mode(GL_NEAREST));
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, fx_filter_mode(GL_NEAREST));
-    fx_filter_note(t, GL_NEAREST);      /* the F5 bilinear toggle reaches it */
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    return t;
-}
+GLuint bibenh_newtex(void);
 
-static void bibenh_free(void)
-{
-    for (size_t i = 0; i < g_beTh.size(); i++)
-        for (int b = 0; b < 3; b++) {
-            if (g_beTh[i].ap[b].cover) glDeleteTextures(1, &g_beTh[i].ap[b].cover);
-            if (g_beTh[i].ap[b].mult)  glDeleteTextures(1, &g_beTh[i].ap[b].mult);
-        }
-    g_beTh.clear();
-    g_beHave = false;
-    g_beStrBuilt = g_beCoverBuilt = -1.0f;
-}
+void bibenh_free(void);
 
-static bool bibenh_read_apron(FILE* f, const char* path, const char* nm, int b, BibEnhApron& A)
-{
-    unsigned wc = 0, hc = 0;
-    if (fread(&wc, 4, 1, f) != 1 || fread(&hc, 4, 1, f) != 1
-        || wc < 1 || wc > 4 || hc < 1 || hc > 4) {
-        fprintf(stderr, "bibenh: %s %s apron %d header unreadable\n", path, nm, b + 1);
-        return false;
-    }
-    A.wcells = (int)wc; A.hcells = (int)hc;
-    A.w = A.wcells * g_beCell; A.h = A.hcells * g_beCell;
-    A.texw = bibenh_pot(A.w); A.texh = bibenh_pot(A.h);
-    A.rgba.resize((size_t)A.w * A.h * 4);
-    if (fread(&A.rgba[0], 1, A.rgba.size(), f) != A.rgba.size()) {
-        fprintf(stderr, "bibenh: %s %s apron %d truncated\n", path, nm, b + 1);
-        return false;
-    }
-    double s[3] = {0, 0, 0}, sa = 0;
-    for (size_t k = 0; k < A.rgba.size(); k += 4) {
-        const double a = A.rgba[k + 3] / 255.0;
-        for (int c = 0; c < 3; c++) s[c] += a * A.rgba[k + c] / 255.0;
-        sa += a;
-    }
-    for (int c = 0; c < 3; c++)
-        A.mean[c] = (sa > 0 && s[c] > 0) ? (float)(s[c] / sa) : 0.5f;
-    A.cover = bibenh_newtex();
-    A.mult = bibenh_newtex();
-    return true;
-}
+bool bibenh_read_apron(FILE* f, const char* path, const char* nm, int b, BibEnhApron& A);
 
-static bool bibenh_load(const char* path)
-{
-    FILE* f = fopen(path, "rb");
-    if (!f) {
-        fprintf(stderr, "bibenh: no pack at %s; Enhanced draws the cartridge's "
-                        "building aprons\n", path);
-        return false;
-    }
-    /* Version 4 adds the calibration ground after K. A version 3 pack (an older play
-       folder) still loads; its aprons are drawn by the three passes alone. */
-    char magic[8];
-    unsigned ver = 0, nth = 0, cell = 0;
-    if (fread(magic, 1, 8, f) != 8 || memcmp(magic, "BIBENH", 6) != 0
-        || (magic[6] != '3' && magic[6] != '4')
-        || fread(&ver, 4, 1, f) != 1 || ver != (unsigned)(magic[6] - '0')
-        || fread(&nth, 4, 1, f) != 1 || fread(&cell, 4, 1, f) != 1
-        || nth < 1 || nth > 8 || cell < 8 || cell > 256) {
-        fprintf(stderr, "bibenh: %s is not a readable apron pack\n", path);
-        fclose(f);
-        return false;
-    }
-    g_beCell = (int)cell;
-    for (unsigned t = 0; t < nth; t++) {
-        g_beTh.push_back(BibEnhTheater());
-        BibEnhTheater& T = g_beTh.back();
-        char nm[13]; memset(nm, 0, sizeof nm);
-        bool ok = fread(nm, 1, 12, f) == 12 && fread(&T.theaterId, 4, 1, f) == 1
-               && fread(T.k, 4, 3, f) == 3;
-        T.hasGround = 0;
-        if (ok && ver >= 4) {
-            ok = fread(T.ground, 4, 3, f) == 3;
-            T.hasGround = ok && T.ground[0] > 0.0f && T.ground[1] > 0.0f
-                       && T.ground[2] > 0.0f;
-            if (T.hasGround) {          /* the shader wants its colour at luminance 1 */
-                const float l = 0.299f * T.ground[0] + 0.587f * T.ground[1]
-                              + 0.114f * T.ground[2];
-                for (int c = 0; c < 3; c++) T.ground[c] /= l;
-            }
-        }
-        if (!ok)
-            fprintf(stderr, "bibenh: %s theater %u unreadable\n", path, t);
-        for (int b = 0; ok && b < 3; b++)
-            ok = bibenh_read_apron(f, path, nm, b, T.ap[b]);
-        if (!ok) {
-            fclose(f);
-            bibenh_free();
-            return false;
-        }
-        if (T.hasGround)
-            fprintf(stderr, "bibenh: %s, multiply %.2f %.2f %.2f, calibrated on %.3f %.3f %.3f\n",
-                    nm, T.k[0], T.k[1], T.k[2], T.ground[0], T.ground[1], T.ground[2]);
-        else
-            fprintf(stderr, "bibenh: %s, multiply %.2f %.2f %.2f, no calibration ground "
-                            "(version %u pack): the multiply alone, which tints ground "
-                            "that is not that colour\n", nm, T.k[0], T.k[1], T.k[2], ver);
-    }
-    fclose(f);
-    fprintf(stderr, "bibenh: three aprons a theater at %d texels a cell\n", g_beCell);
-    g_beHave = !g_beTh.empty();
-    return g_beHave;
-}
+bool bibenh_load(const char* path);
 
-/* Build both passes' textures for the dials as they stand, when either has moved. */
-static void bibenh_build(float str, float cover)
-{
-    if (str < 0.0f) str = 0.0f;
-    if (str > 1.0f) str = 1.0f;
-    if (cover < 0.0f) cover = 0.0f;
-    if (cover > 1.0f) cover = 1.0f;
-    if (str == g_beStrBuilt && cover == g_beCoverBuilt)
-        return;
-    g_beStrBuilt = str; g_beCoverBuilt = cover;
-    std::vector<unsigned char> px;
-    for (size_t t = 0; t < g_beTh.size(); t++) {
-        const BibEnhTheater& T = g_beTh[t];
-        float h[3];
-        for (int c = 0; c < 3; c++)
-            h[c] = T.k[c] / ((1.0f - cover) + cover * T.k[c]);
-        for (int b = 0; b < 3; b++) {
-            const BibEnhApron& A = T.ap[b];
-            const size_t n = (size_t)A.texw * A.texh * 4;
-
-            /* COVER: the dirt at a * c * strength; the padding is (0,0,0,0). */
-            px.assign(n, 0);
-            for (int y = 0; y < A.h; y++)
-                for (int x = 0; x < A.w; x++) {
-                    const unsigned char* s = &A.rgba[((size_t)y * A.w + x) * 4];
-                    unsigned char* d = &px[((size_t)y * A.texw + x) * 4];
-                    d[0] = s[0]; d[1] = s[1]; d[2] = s[2];
-                    d[3] = (unsigned char)(s[3] * cover * str + 0.5f);
-                }
-            glBindTexture(GL_TEXTURE_2D, A.cover);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, A.texw, A.texh, 0,
-                         GL_RGBA, GL_UNSIGNED_BYTE, &px[0]);
-
-            /* MULTIPLY: 0.5 + a s (sqrt(M)/2 - 0.5); the padding is 128. */
-            px.assign(n, 128);
-            for (int y = 0; y < A.h; y++)
-                for (int x = 0; x < A.w; x++) {
-                    const unsigned char* s = &A.rgba[((size_t)y * A.w + x) * 4];
-                    unsigned char* d = &px[((size_t)y * A.texw + x) * 4];
-                    const float a = s[3] / 255.0f * str;
-                    for (int c = 0; c < 3; c++) {
-                        const float det = 1.0f + (1.0f - cover) * (s[c] / 255.0f / A.mean[c] - 1.0f);
-                        float m = det * h[c];
-                        if (m < 0.0f) m = 0.0f;
-                        if (m > 4.0f) m = 4.0f;
-                        const float v = 0.5f + a * (sqrtf(m) * 0.5f - 0.5f);
-                        d[c] = (unsigned char)(v * 255.0f + 0.5f);
-                    }
-                    d[3] = s[3];
-                }
-            glBindTexture(GL_TEXTURE_2D, A.mult);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, A.texw, A.texh, 0,
-                         GL_RGBA, GL_UNSIGNED_BYTE, &px[0]);
-        }
-    }
-}
+void bibenh_build(float str, float cover);
 
 static const BibEnhTheater* bibenh_set_for(int theater)
 {
@@ -307,111 +144,23 @@ static const BibEnhTheater* bibenh_set_for(int theater)
     return NULL;
 }
 
-/* ---- TIER 2: one pass that reads the ground (see "WHY THE MULTIPLY ALONE" above) ----
-   The cover and multiply textures are the ones bibenh_build makes for the three passes,
-   so the dials shape both paths the same way. The vertex colour is the ground's corner
-   shade and shroud, which only the cover's dirt takes, as in the cover pass. ftransform
-   keeps the cell on exactly the vertices the fixed pipeline would give it, so the
-   polygon offset resolves against the ground as it does for the passes. */
-static const char* BIBENH_VS =
-    "#version 120\n"
-    "varying vec2 uv;\n"
-    "varying vec3 shade;\n"
-    "void main() {\n"
-    "    uv = gl_MultiTexCoord0.xy;\n"
-    "    shade = gl_Color.rgb;\n"
-    "    gl_Position = ftransform();\n"
-    "}\n";
+extern const char* BIBENH_VS;
 
-static const char* BIBENH_FS =
-    "#version 120\n"
-    "uniform sampler2D uCover;\n"   /* rgb the dirt, a = alpha * cover * strength */
-    "uniform sampler2D uMult;\n"    /* rgb the doubled-multiply texel t, a the art's alpha */
-    "uniform sampler2D uScene;\n"   /* the ground, as drawn before the aprons */
-    "uniform vec4 uVp;\n"           /* the viewport the copy was taken in */
-    "uniform vec3 uGround;\n"       /* the calibration ground, luminance 1 */
-    "uniform vec3 uDirt;\n"         /* the dirt's own mean colour, luminance 1 */
-    "varying vec2 uv;\n"
-    "varying vec3 shade;\n"
-    "const vec3 W = vec3(0.299, 0.587, 0.114);\n"
-    "void main() {\n"
-    "    vec4 mt = texture2D(uMult, uv);\n"
-    "    if (mt.a <= 0.0) discard;\n"           /* outside the outline: the ground as it is */
-    "    vec4 cv = texture2D(uCover, uv);\n"
-    "    vec3 g = texture2D(uScene, (gl_FragCoord.xy - uVp.xy) / uVp.zw).rgb;\n"
-    "    vec3 m = 2.0 * mt.rgb;\n"
-    "    m = m * m;\n"                          /* the two doubled multiplies: (2t)^2 */
-    "    float L = dot(g, W);\n"
-    "    vec3 gc = uGround * L;\n"
-    "    vec3 g1c = mix(gc, cv.rgb * shade, cv.a);\n"
-    "    vec3 oc = g1c * m;\n"
-    "    float L1 = max(dot(g1c, W), 1e-5), Lo = max(dot(oc, W), 1e-5);\n"
-    "    vec3 h1 = g1c / L1, ho = oc / Lo, v = uDirt - h1;\n"
-    "    float f = clamp(dot(ho - h1, v) / max(dot(v, v), 1e-6), 0.0, 1.0);\n"
-    "    vec3 o = oc + (1.0 - cv.a) * (1.0 - f) * (Lo / L1) * (g - gc);\n"
-    "    gl_FragColor = vec4(max(o, 0.0), 1.0);\n"
-    "}\n";
+extern const char* BIBENH_FS;
 
-static GLuint g_beProg = 0;
-static int    g_beProgTried = 0;
+extern GLuint g_beProg;
+extern int    g_beProgTried;
 
-static GLuint bibenh_prog(void)
-{
-    if (g_beProg || g_beProgTried) return g_beProg;
-    g_beProgTried = 1;
-    if (!fx_gl_ready) return 0;
-    GLuint vs = fx_compile(GL_VERTEX_SHADER, BIBENH_VS, "bibenh");
-    if (!vs) return 0;
-    GLuint fs = fx_compile(GL_FRAGMENT_SHADER, BIBENH_FS, "bibenh");
-    if (!fs) { fx_glDeleteShader(vs); return 0; }
-    GLuint p = fx_glCreateProgram();
-    fx_glAttachShader(p, vs);
-    fx_glAttachShader(p, fs);
-    fx_glLinkProgram(p);
-    GLint ok = 0;
-    fx_glGetProgramiv(p, GL_LINK_STATUS, &ok);
-    if (!ok) {
-        char log[4096]; GLsizei n = 0;
-        if (fx_glGetProgramInfoLog) fx_glGetProgramInfoLog(p, (GLsizei)sizeof log, &n, log);
-        log[n < (GLsizei)sizeof log ? n : (GLsizei)sizeof log - 1] = 0;
-        fprintf(stderr, "FX|program|bibenh FAILED TO LINK\n%s\n", log);
-        fx_glDeleteProgram(p);
-        p = 0;
-    }
-    fx_glDeleteShader(vs);
-    fx_glDeleteShader(fs);
-    if (!p)
-        fprintf(stderr, "bibenh: no shader, so the aprons are the three passes, which "
-                        "tint ground that is not the calibration colour\n");
-    g_beProg = p;
-    return p;
-}
+GLuint bibenh_prog(void);
 
 /* THE GROUND UNDER THE APRONS, copied out of the frame just before they draw. The
    texture is the viewport's size and only the aprons' rectangle is copied into it, at
    its own place, so the shader reads it at the fragment's own window position. Float
    when the scene target is (the post chain's high range), so nothing is clipped. */
-static GLuint g_beScene = 0;
-static int    g_beSceneW = 0, g_beSceneH = 0, g_beSceneHdr = -1;
+extern GLuint g_beScene;
+extern int    g_beSceneW, g_beSceneH, g_beSceneHdr;
 
-static void bibenh_grab(const GLint vp[4], const int r[4], int hdr)
-{
-    if (!g_beScene) glGenTextures(1, &g_beScene);
-    glBindTexture(GL_TEXTURE_2D, g_beScene);
-    if (vp[2] != g_beSceneW || vp[3] != g_beSceneH || hdr != g_beSceneHdr) {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        if (hdr)
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, vp[2], vp[3], 0, GL_RGBA, GL_FLOAT, NULL);
-        else
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, vp[2], vp[3], 0, GL_RGBA,
-                         GL_UNSIGNED_BYTE, NULL);
-        g_beSceneW = vp[2]; g_beSceneH = vp[3]; g_beSceneHdr = hdr;
-    }
-    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, r[0] - vp[0], r[1] - vp[1], r[0], r[1], r[2], r[3]);
-}
+void bibenh_grab(const GLint vp[4], const int r[4], int hdr);
 
 /* WHAT THE LAST APRON DRAW DID, for `bibdump`: which path, how many cells, where. And
    on request (`bibdump arm`) a read-back of the aprons' rectangle before and after the
@@ -427,19 +176,8 @@ struct BibEnhStat {
     int   armed, probed, px, pink;
     double ground[3], out[3];
 };
-static BibEnhStat g_beStat;
+extern BibEnhStat g_beStat;
 
-static int bibenh_pink(double r, double g, double b)
-{
-    const double mx = r > g ? (r > b ? r : b) : (g > b ? g : b);
-    const double mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
-    if (mx < 0.10 || mx <= 0.0 || (mx - mn) / mx < 0.12) return 0;
-    double h;
-    if (mx == r)      h = 60.0 * fmod((g - b) / (mx - mn), 6.0);
-    else if (mx == g) h = 60.0 * ((b - r) / (mx - mn) + 2.0);
-    else              h = 60.0 * ((r - g) / (mx - mn) + 4.0);
-    if (h < 0.0) h += 360.0;
-    return (h < 22.0 || h >= 330.0) ? 1 : 0;
-}
+int bibenh_pink(double r, double g, double b);
 
 #endif /* OPENCNC3D_BIBENH_MOD_H */

@@ -2,7 +2,11 @@
    replaced. Binding happens once per pack attachment; all phase meshes and textures
    are persistent and every draw is a normal cached draw_mesh range. */
 #include "building_service_bindings.h"
+#ifdef OPENCNC3D_EYES_PARTS
+GLuint ebld_upload_mips(const std::vector<unsigned char>&,int,int,bool);
+#else
 static GLuint ebld_upload_mips(const std::vector<unsigned char>&,int,int,bool);
+#endif
 static void ebld_uv_clear(void);
 static const BServiceFace* bservice_faces(int kind, int* n)
 {

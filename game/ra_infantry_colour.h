@@ -18,9 +18,7 @@ static const float RA_SOLDIER_CLOTH[8][3] = {
 /* THE SAME EIGHT COLOURS AS RED ALERT'S RADAR DRAWS THEM: column 6 of each PALETTE.CPS row,
    in sRGB, in the brain's remap= order (gold, light blue, red, green, orange, grey, blue,
    brown). These are the sRGB values RA_SOLDIER_CLOTH above was made from. */
-static const unsigned char RA_RADAR_BAR[8][3] = {
-    { 144, 136, 76 }, { 104, 116, 160 }, { 176, 0, 0 },   { 120, 152, 100 },
-    { 212, 120, 16 }, { 148, 124, 112 }, { 64, 132, 116 }, { 152, 76, 56 } };
+extern const unsigned char RA_RADAR_BAR[8][3];
 /* A PALETTE.CPS ROW AS THE RED ALERT LIBRARY NUMBERS IT, AND BACK. The library is built
    with REMASTER_BUILD, whose PlayerColorType puts PCOLOR_BLUE at 5 and PCOLOR_GREY at 6
    (redalert/defines.h) and whose Init_Color_Remaps swaps those two remaps to match
@@ -53,20 +51,7 @@ static bool ra_infantry_source_cloth(int ownerRemap, const char* type, bool enha
         && type && strcmp(type, "E6") != 0;
 }
 
-/* A valid owner remap is authoritative for both explicit paint masks. It must not go
-   through Tiberian Dawn's campaign gold/red or its differently ordered extra colours.
-   E6 retains its original uniform: its Red Alert sprite carries no remapped cloth. */
-static void ra_infantry_colours(int ownerRemap, const char* type, bool enhanced,
-                               bool campaign, float* team, float* cloth, float* amount)
-{
-    const int remap = ra_infantry_uniform_remap(ownerRemap, campaign);
-    if (remap < 0 || remap >= 8) return;
-    for (int i = 0; i < 3; ++i) team[i] = RA_SOLDIER_CLOTH[remap][i];
-    if (!type || strcmp(type, "E6") == 0) return;
-    const float scale = ra_infantry_source_cloth(ownerRemap, type, enhanced, campaign)
-                        ? 1.0f : RA_SOLDIER_CLOTH_SCALE;
-    for (int i = 0; i < 3; ++i) cloth[i] = RA_SOLDIER_CLOTH[remap][i] * scale;
-    *amount = 1.0f;
-}
+void ra_infantry_colours(int ownerRemap, const char* type, bool enhanced,
+                               bool campaign, float* team, float* cloth, float* amount);
 
 #endif

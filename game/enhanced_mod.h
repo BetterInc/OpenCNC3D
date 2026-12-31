@@ -73,24 +73,13 @@ enum EnhClauseKind {
     ENH_CLAUSE_N
 };
 
-static const char* const ENH_CLAUSE[ENH_CLAUSE_N] = {
-    "TIME", "CREDITS", "UNITS", "BUILDINGS", "TYPE", "ZONE", "COUNTER", "FIRED"
-};
+extern const char* const ENH_CLAUSE[ENH_CLAUSE_N];
 
 /* Which of the three argument slots each clause uses: house, name, number. Kept as a
    table because the parser, the writer, the editor and the validator all need the same
    answer and three copies of it would drift. */
 struct EnhClauseShape { unsigned char house, name, num; const char* human; };
-static const EnhClauseShape ENH_SHAPE[ENH_CLAUSE_N] = {
-    { 0, 0, 1, "minutes into the mission" },
-    { 1, 0, 1, "has at least this many credits" },
-    { 1, 0, 1, "owns at least this many units" },
-    { 1, 0, 1, "owns at least this many buildings" },
-    { 1, 1, 1, "owns at least this many of a type" },
-    { 1, 0, 1, "has this many things inside the zone" },
-    { 0, 1, 1, "counter has reached this value" },
-    { 0, 1, 0, "a native rule has already fired" },
-};
+extern const EnhClauseShape ENH_SHAPE[ENH_CLAUSE_N];
 
 enum EnhEffectKind { ENH_SET = 0, ENH_ADD, ENH_EFFECT_N };
 static const char* const ENH_EFFECT[ENH_EFFECT_N] = { "SET", "ADD" };
@@ -127,15 +116,15 @@ struct EnhRule {
     int firedAt;            /* tick it last fired, -1 for never; the trace reads this   */
 };
 
-static std::vector<EnhRule> g_enh;
+extern std::vector<EnhRule> g_enh;
 /* Editor selection. Lives here rather than in edit_mod.h so the rule model and the thing
    pointing at it cannot drift apart. */
-static int  g_enhSel = -1;
-static int  g_enhClause = -1;
-static bool g_enhPaint = false;
-static int  g_enhBrush = 1;         /* radius in cells: 1, 2, 3 */
-static bool g_enhDirty = false;        /* the editor changed them                      */
-static bool g_enhTagged = false;       /* [Basic] Enhanced=1 was present on load       */
+extern int  g_enhSel;
+extern int  g_enhClause;
+extern bool g_enhPaint;
+extern int  g_enhBrush;         /* radius in cells: 1, 2, 3 */
+extern bool g_enhDirty;        /* the editor changed them                      */
+extern bool g_enhTagged;       /* [Basic] Enhanced=1 was present on load       */
 
 /* Cell -> rule index, the Enhanced answer to [CellTriggers]. Separate from the native
    table on purpose: a native cell may carry only ONE trigger (display.cpp:1359-1391),
@@ -146,23 +135,13 @@ static bool g_enhTagged = false;       /* [Basic] Enhanced=1 was present on load
    world grid, so a reader here must not depend on g_gridW. Only the CONSUMERS
    stride -- enh_w_inzone (cnc_eyes.cpp) by the live grid, the editor's zone painter
    by the map's INI stride. */
-static short g_enhCell[C3D_MAP_MAX * C3D_MAP_MAX];
+extern short g_enhCell[C3D_MAP_MAX * C3D_MAP_MAX];
 
 /* Counters. Created on first use, all starting at zero. */
 struct EnhCounter { char name[16]; int value; };
-static std::vector<EnhCounter> g_enhCounter;
+extern std::vector<EnhCounter> g_enhCounter;
 
-static int enh_counter_index(const char* nm, bool make)
-{
-    for (size_t i = 0; i < g_enhCounter.size(); i++)
-        if (!strcasecmp(g_enhCounter[i].name, nm)) return (int)i;
-    if (!make) return -1;
-    EnhCounter c;
-    memset(&c, 0, sizeof c);
-    snprintf(c.name, sizeof c.name, "%s", nm);
-    g_enhCounter.push_back(c);
-    return (int)g_enhCounter.size() - 1;
-}
+int enh_counter_index(const char* nm, bool make);
 
 static int enh_rule_by_name(const char* nm)
 {
@@ -172,17 +151,7 @@ static int enh_rule_by_name(const char* nm)
     return -1;
 }
 
-static void enh_clear(void)
-{
-    g_enh.clear();
-    g_enhCounter.clear();
-    g_enhDirty = false;
-    g_enhTagged = false;
-    g_enhSel = -1;
-    g_enhClause = -1;
-    g_enhPaint = false;
-    for (int i = 0; i < C3D_MAP_MAX * C3D_MAP_MAX; i++) g_enhCell[i] = -1;
-}
+void enh_clear(void);
 
 /* ---- reading --------------------------------------------------------------------- */
 
@@ -192,234 +161,21 @@ static int enh_name_index(const char* s, const char* const* tab, int n)
     return -1;
 }
 
-/* "TYPE BadGuy HAND 1" -> a clause. Returns false on anything it does not understand,
-   because a clause silently read as something else is a rule that silently means
-   something else. */
-static bool enh_parse_clause(const char* text, EnhClause* out)
-{
-    memset(out, 0, sizeof *out);
-    while (*text == ' ') text++;
-    if (*text == '!') { out->negate = 1; text++; while (*text == ' ') text++; }
+bool enh_parse_clause(const char* text, EnhClause* out);
 
-    char buf[160];
-    snprintf(buf, sizeof buf, "%s", text);
-    char* save = 0;
-    char* tk = strtok_r(buf, " \t", &save);
-    if (!tk) return false;
-    const int k = enh_name_index(tk, ENH_CLAUSE, ENH_CLAUSE_N);
-    if (k < 0) return false;
-    out->kind = (unsigned char)k;
-    const EnhClauseShape& sh = ENH_SHAPE[k];
-    if (sh.house) {
-        tk = strtok_r(0, " \t", &save);
-        if (!tk) return false;
-        snprintf(out->house, sizeof out->house, "%s", tk);
-    }
-    if (sh.name) {
-        tk = strtok_r(0, " \t", &save);
-        if (!tk) return false;
-        snprintf(out->name, sizeof out->name, "%s", tk);
-    }
-    if (sh.num) {
-        tk = strtok_r(0, " \t", &save);
-        if (!tk) return false;
-        out->num = atoi(tk);
-    }
-    return true;
-}
+bool enh_parse_effect(const char* text, EnhEffect* out);
 
-static bool enh_parse_effect(const char* text, EnhEffect* out)
-{
-    memset(out, 0, sizeof *out);
-    char buf[160];
-    snprintf(buf, sizeof buf, "%s", text);
-    char* save = 0;
-    char* tk = strtok_r(buf, " \t", &save);
-    if (!tk) return false;
-    const int k = enh_name_index(tk, ENH_EFFECT, ENH_EFFECT_N);
-    if (k < 0) return false;
-    out->kind = (unsigned char)k;
-    tk = strtok_r(0, " \t", &save);
-    if (!tk) return false;
-    snprintf(out->name, sizeof out->name, "%s", tk);
-    tk = strtok_r(0, " \t", &save);
-    out->num = tk ? atoi(tk) : 0;
-    return true;
-}
-
-static void enh_read(const char* path)
-{
-    enh_clear();
-    FILE* f = fopen(path, "rb");
-    if (!f) return;
-    char line[1024];
-    int sec = 0;                    /* 0 none, 1 Basic, 2 EnhancedScript, 3 zones */
-    while (fgets(line, sizeof line, f)) {
-        char* p = line;
-        while (*p == ' ' || *p == '\t') p++;
-        if (*p == '[') {
-            sec = !strncasecmp(p, "[Basic]", 7)          ? 1
-                : !strncasecmp(p, "[EnhancedScript]", 16) ? 2
-                : !strncasecmp(p, "[EnhancedZones]", 15)  ? 3 : 0;
-            continue;
-        }
-        if (!sec || *p == ';' || *p == '\r' || *p == '\n' || !*p) continue;
-        char* eq = strchr(p, '=');
-        if (!eq) continue;
-        *eq = 0;
-        char* val = eq + 1;
-        for (char* e = val + strlen(val); e > val && (e[-1] == '\r' || e[-1] == '\n'); )
-            *--e = 0;
-
-        if (sec == 1) {
-            if (!strcasecmp(p, "Enhanced")) g_enhTagged = (atoi(val) != 0);
-            continue;
-        }
-        /* Zones are resolved in a second pass: a cell may name a rule defined further
-           down the file, and the two sections may be in either order. */
-        if (sec == 3) continue;
-
-        EnhRule r;
-        memset(&r, 0, sizeof r);
-        snprintf(r.name, sizeof r.name, "%s", p);
-        r.all = 1;
-        r.firedAt = -1;
-        char buf[1024];
-        snprintf(buf, sizeof buf, "%s", val);
-        char* save = 0;
-        for (char* tk = strtok_r(buf, "|", &save); tk; tk = strtok_r(0, "|", &save)) {
-            while (*tk == ' ') tk++;
-            char* colon = strchr(tk, ':');
-            if (!colon) continue;
-            *colon = 0;
-            const char* key = tk;
-            const char* v = colon + 1;
-            if (!strcasecmp(key, "fire")) {
-                snprintf(r.carrier, sizeof r.carrier, "%.4s", v);
-            } else if (!strcasecmp(key, "when")) {
-                r.all = (unsigned char)(strcasecmp(v, "ANY") != 0);
-            } else if (!strcasecmp(key, "repeat")) {
-                r.repeat = (unsigned char)(atoi(v) != 0);
-            } else if (!strcasecmp(key, "if")) {
-                if (r.nclause < ENH_CLAUSE_MAX &&
-                    enh_parse_clause(v, &r.clause[r.nclause])) r.nclause++;
-            } else if (!strcasecmp(key, "do")) {
-                if (r.neffect < ENH_EFFECT_MAX &&
-                    enh_parse_effect(v, &r.effect[r.neffect])) r.neffect++;
-            }
-        }
-        g_enh.push_back(r);
-    }
-
-    /* Second pass for the zones: a cell may name a rule defined later in the file, and
-       the sections may be in either order. Cheap enough to just re-read. */
-    rewind(f);
-    sec = 0;
-    while (fgets(line, sizeof line, f)) {
-        char* p = line;
-        while (*p == ' ' || *p == '\t') p++;
-        if (*p == '[') {
-            sec = !strncasecmp(p, "[EnhancedZones]", 15) ? 3 : 0;
-            continue;
-        }
-        if (sec != 3 || *p == ';' || !*p) continue;
-        char* eq = strchr(p, '=');
-        if (!eq) continue;
-        *eq = 0;
-        char* val = eq + 1;
-        for (char* e = val + strlen(val); e > val && (e[-1] == '\r' || e[-1] == '\n'); )
-            *--e = 0;
-        const int cell = atoi(p);
-        const int r = enh_rule_by_name(val);
-        if (cell >= 0 && cell < C3D_MAP_MAX * C3D_MAP_MAX) g_enhCell[cell] = (short)r;
-    }
-    fclose(f);
-    if (!g_enh.empty() || g_enhTagged)
-        fprintf(stderr, "enhanced: %d rules, tagged=%d\n", (int)g_enh.size(),
-                g_enhTagged ? 1 : 0);
-}
+void enh_read(const char* path);
 
 /* ---- writing --------------------------------------------------------------------- */
 
-static int enh_clause_text(const EnhClause& c, char* out, int cap)
-{
-    const EnhClauseShape& sh = ENH_SHAPE[c.kind];
-    int n = snprintf(out, cap, "%s%s", c.negate ? "!" : "", ENH_CLAUSE[c.kind]);
-    if (sh.house && n < cap) n += snprintf(out + n, cap - n, " %s", c.house);
-    if (sh.name  && n < cap) n += snprintf(out + n, cap - n, " %s", c.name);
-    if (sh.num   && n < cap) n += snprintf(out + n, cap - n, " %d", c.num);
-    return n;
-}
+int enh_clause_text(const EnhClause& c, char* out, int cap);
 
-/* Append, and NEVER walk off the end.
- *
- * snprintf returns what it WOULD have written, so accumulating its return value walks
- * `n` past `cap` the moment anything truncates -- and then `out + n` is past the buffer
- * and `cap - n` is negative, which snprintf takes as a size_t and reads as about four
- * billion. Both line writers were built that way and the last call in each was not even
- * guarded. The return value still reports the length the line WANTS, because both
- * callers use it to refuse a line the engine's own 255-byte buffer cannot take. */
-static int enh_append(char* out, int cap, int n, const char* fmt, ...)
-{
-    va_list ap;
-    va_start(ap, fmt);
-    char piece[256];
-    const int want = vsnprintf(piece, sizeof piece, fmt, ap);
-    va_end(ap);
-    if (n < cap - 1) {
-        const int room = cap - 1 - n;
-        int k = 0;
-        while (k < room && piece[k]) { out[n + k] = piece[k]; k++; }
-        out[n + k] = 0;
-    } else if (cap > 0) {
-        out[cap - 1] = 0;
-    }
-    return n + (want < 0 ? 0 : want);
-}
+int enh_append(char* out, int cap, int n, const char* fmt, ...);
 
-static int enh_rule_line(const EnhRule& r, char* out, int cap)
-{
-    int n = 0;
-    if (cap > 0) out[0] = 0;
-    if (r.carrier[0]) n = enh_append(out, cap, n, "fire:%s|", r.carrier);
-    n = enh_append(out, cap, n, "when:%s", r.all ? "ALL" : "ANY");
-    for (int i = 0; i < r.nclause; i++) {
-        char c[160];
-        enh_clause_text(r.clause[i], c, sizeof c);
-        n = enh_append(out, cap, n, "|if:%s", c);
-    }
-    for (int i = 0; i < r.neffect; i++)
-        n = enh_append(out, cap, n, "|do:%s %s %d", ENH_EFFECT[r.effect[i].kind],
-                       r.effect[i].name, r.effect[i].num);
-    n = enh_append(out, cap, n, "|repeat:%d", r.repeat ? 1 : 0);
-    return n;
-}
+int enh_rule_line(const EnhRule& r, char* out, int cap);
 
-static void enh_emit(FILE* out)
-{
-    fputs("\r\n[EnhancedScript]\r\n", out);
-    for (size_t i = 0; i < g_enh.size(); i++) {
-        char line[1024];
-        const int n = enh_rule_line(g_enh[i], line, sizeof line);
-        if (n >= ENH_LINE_MAX) {
-            fprintf(stderr, "enhanced: rule %s is %d characters and the limit is %d; "
-                            "NOT written. Split it across two rules with a counter.\n",
-                    g_enh[i].name, n, ENH_LINE_MAX);
-            continue;
-        }
-        fprintf(out, "%s=%s\r\n", g_enh[i].name, line);
-    }
-    int zones = 0;
-    for (int c = 0; c < C3D_MAP_MAX * C3D_MAP_MAX; c++) if (g_enhCell[c] >= 0) zones++;
-    if (zones) {
-        fputs("\r\n[EnhancedZones]\r\n", out);
-        for (int c = 0; c < C3D_MAP_MAX * C3D_MAP_MAX; c++) {
-            const int r = g_enhCell[c];
-            if (r >= 0 && r < (int)g_enh.size())
-                fprintf(out, "%d=%s\r\n", c, g_enh[r].name);
-        }
-    }
-}
+void enh_emit(FILE* out);
 
 static int enh_zone_cells(int rule)
 {
@@ -427,7 +183,6 @@ static int enh_zone_cells(int rule)
     for (int c = 0; c < C3D_MAP_MAX * C3D_MAP_MAX; c++) if (g_enhCell[c] == rule) n++;
     return n;
 }
-
 
 /* ======================================================================================
  *  The evaluator
@@ -458,94 +213,16 @@ struct EnhWorld {
     bool (*spring)(const char* trigname);
 };
 
-static bool enh_clause_true(const EnhClause& c, const EnhWorld& w)
-{
-    bool v = false;
-    switch (c.kind) {
-    /* Time is in tenths of a minute, exactly as a native Time trigger is, so the two
-       tiers say the same thing when they say 300. TICKS_PER_MINUTE / 10 == 90. */
-    case ENH_TIME:      v = (w.tick >= c.num * 90); break;
-    case ENH_CREDITS:   v = w.credits   ? (w.credits(c.house)   >= c.num) : false; break;
-    case ENH_UNITS:     v = w.units     ? (w.units(c.house)     >= c.num) : false; break;
-    case ENH_BUILDINGS: v = w.buildings ? (w.buildings(c.house) >= c.num) : false; break;
-    case ENH_TYPE:      v = w.typecount ? (w.typecount(c.house, c.name) >= c.num) : false;
-                        break;
-    case ENH_ZONE:      v = false; break;    /* filled in by the caller: needs the rule */
-    case ENH_COUNTER: {
-        const int i = enh_counter_index(c.name, false);
-        v = (i >= 0 && g_enhCounter[i].value >= c.num);
-        break;
-    }
-    case ENH_FIRED:     v = w.fired ? w.fired(c.name) : false; break;
-    default: v = false; break;
-    }
-    return c.negate ? !v : v;
-}
+bool enh_clause_true(const EnhClause& c, const EnhWorld& w);
 
-static bool enh_rule_true(const EnhRule& r, const EnhWorld& w, int ruleIndex)
-{
-    /* A rule with no clauses is never true. The alternative -- vacuously true, which is
-       what ALL over an empty set means in logic -- would make a half-authored rule fire
-       on the first tick, which is the worst possible moment to learn about it. */
-    if (!r.nclause) return false;
-    for (int i = 0; i < r.nclause; i++) {
-        bool v;
-        if (r.clause[i].kind == ENH_ZONE) {
-            const int n = w.inzone ? w.inzone(r.clause[i].house, g_enhCell, ruleIndex) : 0;
-            v = (n >= r.clause[i].num);
-            if (r.clause[i].negate) v = !v;
-        } else {
-            v = enh_clause_true(r.clause[i], w);
-        }
-        if (r.all && !v) return false;
-        if (!r.all && v) return true;
-    }
-    return r.all ? true : false;
-}
+bool enh_rule_true(const EnhRule& r, const EnhWorld& w, int ruleIndex);
 
 /* What happened this tick, for the toast and the trace. */
 struct EnhFireLog { int rule; int tick; bool sprang; };
-static std::vector<EnhFireLog> g_enhFired;
+extern std::vector<EnhFireLog> g_enhFired;
 
-static void enh_tick(const EnhWorld& w)
-{
-    for (size_t i = 0; i < g_enh.size(); i++) {
-        EnhRule& r = g_enh[i];
-        const bool now = enh_rule_true(r, w, (int)i);
-        const bool edge = now && !r.was;
-        r.was = now ? 1 : 0;
-        if (!edge || r.spent) continue;
-        if (!r.repeat) r.spent = 1;
-        r.firedAt = w.tick;
+void enh_tick(const EnhWorld& w);
 
-        for (int e = 0; e < r.neffect; e++) {
-            const int ci = enh_counter_index(r.effect[e].name, true);
-            if (r.effect[e].kind == ENH_SET) g_enhCounter[ci].value = r.effect[e].num;
-            else                             g_enhCounter[ci].value += r.effect[e].num;
-        }
-        bool sprang = false;
-        if (r.carrier[0] && w.spring) sprang = w.spring(r.carrier);
-        EnhFireLog lg; lg.rule = (int)i; lg.tick = w.tick; lg.sprang = sprang;
-        g_enhFired.push_back(lg);
-        /* The legibility rail: when a rule fires, say so and say what it did. A rule
-           that fires invisibly is indistinguishable from one that never fired. */
-        fprintf(stderr, "enhanced: t%d  %s fired%s%s%s\n", w.tick, r.name,
-                r.carrier[0] ? " -> " : "", r.carrier[0] ? r.carrier : "",
-                r.carrier[0] && !sprang ? "  (carrier already gone)" : "");
-    }
-}
-
-/* Back to tick zero, for a reload or a restart. The counters and the edge state are the
-   only things this module owns; everything else it reads. */
-static void enh_reset_runtime(void)
-{
-    for (size_t i = 0; i < g_enh.size(); i++) {
-        g_enh[i].was = 0;
-        g_enh[i].spent = 0;
-        g_enh[i].firedAt = -1;
-    }
-    for (size_t i = 0; i < g_enhCounter.size(); i++) g_enhCounter[i].value = 0;
-    g_enhFired.clear();
-}
+void enh_reset_runtime(void);
 
 #endif /* ENHANCED_MOD_H */

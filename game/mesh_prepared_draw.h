@@ -3,9 +3,9 @@
 /* Immutable material/UV runs are prepared once. Positions and articulated normals
    retain the original CPU equations, including their operation order. Unsupported
    vertex effects continue through draw_mesh's complete loop. */
-static unsigned long long g_meshPreparedDraws=0,g_meshPreparedDrawVertices=0;
-static unsigned long long g_meshPreparedDrawVerified=0,g_meshPreparedDrawBad=0;
-static int mesh_prepared_draw_mode() {
+extern unsigned long long g_meshPreparedDraws,g_meshPreparedDrawVertices;
+extern unsigned long long g_meshPreparedDrawVerified,g_meshPreparedDrawBad;
+inline int mesh_prepared_draw_mode() {
     static const int mode=[](){const char* p=getenv("OPENCNC3D_MESH_PREPARED_DRAW");
         return !p?1:!strcmp(p,"0")?0:!strcmp(p,"verify")?2:1;}();
     return mode;
@@ -15,7 +15,7 @@ static void mesh_prepared_draw_dump() {
         g_meshPreparedDraws,g_meshPreparedDrawVertices,g_meshPreparedDrawVerified,g_meshPreparedDrawBad);
 }
 template<bool Depth,bool Normals,bool Extra,bool Wobble>
-static bool mesh_prepared_draw_loop(MeshBatch& output,const Pack& src,const PackMesh& mesh,
+bool mesh_prepared_draw_loop(MeshBatch& output,const Pack& src,const PackMesh& mesh,
         MeshGeometryPose* geometry,const MeshPreparedEntry& prepared,size_t first,
         const float* extra,float cx,float cz,float ground,float lift,float rc,float rs,
         float wsx,float wcx,float wsz,float wcz,float turyaw,float rotor,bool verify,int pass) {
@@ -107,7 +107,7 @@ static bool mesh_prepared_draw_loop(MeshBatch& output,const Pack& src,const Pack
 }
 #include "mesh_prepared_bulk.h"
 template<bool Depth,bool Normals>
-static bool mesh_prepared_draw_dispatch(MeshBatch& output,const Pack& src,const PackMesh& mesh,
+bool mesh_prepared_draw_dispatch(MeshBatch& output,const Pack& src,const PackMesh& mesh,
         MeshGeometryPose* geometry,const MeshPreparedEntry& prepared,size_t first,
         const float* extra,float cx,float cz,float ground,float lift,float rc,float rs,bool wob,
         float wsx,float wcx,float wsz,float wcz,float turyaw,float rotor,bool verify,int pass) {
@@ -116,31 +116,9 @@ static bool mesh_prepared_draw_dispatch(MeshBatch& output,const Pack& src,const 
     if(wob)return MESH_PREPARED_DRAW(false,true);return MESH_PREPARED_DRAW(false,false);
 #undef MESH_PREPARED_DRAW
 }
-static bool mesh_prepared_draw(MeshBatch& output,const Pack& src,const PackMesh& mesh,
+bool mesh_prepared_draw(MeshBatch& output,const Pack& src,const PackMesh& mesh,
         MeshGeometryPose* geometry,size_t first,size_t last,int pass,bool depth,bool normals,bool hasX2,
         const float* extra,float cx,float cz,float ground,float lift,float rc,float rs,bool wob,
-        float wsx,float wcx,float wsz,float wcz,float turyaw,float rotor,bool verify) {
-    const auto* prepared=mesh_prepared_source(src,mesh,first,last,pass,depth,normals,hasX2,true,mesh_prepared_bulk_mode());
-    if(!prepared||!prepared->compatible)return false;
-    try {
-#define MESH_PREPARED_DISPATCH(DEPTH,NORMALS) mesh_prepared_draw_dispatch<DEPTH,NORMALS>(output,src,mesh,geometry,*prepared,first,extra,cx,cz,ground,lift,rc,rs,wob,wsx,wcx,wsz,wcz,turyaw,rotor,verify,pass)
-        if(depth)MESH_PREPARED_DISPATCH(true,false);
-        else if(normals)MESH_PREPARED_DISPATCH(false,true);
-        else MESH_PREPARED_DISPATCH(false,false);
-#undef MESH_PREPARED_DISPATCH
-        g_meshPreparedDraws++;g_meshPreparedDrawVertices+=output.vertices.size();return true;
-    } catch(const std::bad_alloc&){return false;}
-}
-static void mesh_prepared_draw_compare(const MeshBatch& original,const MeshBatch& fast,const char* name,int pass) {
-    g_meshPreparedDrawVerified++;
-    bool same=original.vertices.size()==fast.vertices.size()&&original.entry.runs.size()==fast.entry.runs.size()
-        &&original.entry.uv==fast.entry.uv;
-    if(same&&!original.vertices.empty())same=!memcmp(original.vertices.data(),fast.vertices.data(),original.vertices.size()*sizeof(MeshBatchVertex))
-        &&!memcmp(original.entry.lo,fast.entry.lo,sizeof fast.entry.lo)&&!memcmp(original.entry.hi,fast.entry.hi,sizeof fast.entry.hi);
-    for(size_t i=0;same&&i<original.entry.runs.size();i++) {
-        const auto& a=original.entry.runs[i];const auto& b=fast.entry.runs[i];
-        same=a.tex==b.tex&&a.wrap==b.wrap&&a.x2==b.x2&&a.first==b.first&&a.count==b.count;
-    }
-    if(!same){if(g_meshPreparedDrawBad<8)fprintf(stderr,"MESHPREPAREDDRAW|mismatch|mesh=%s|pass=%d|original=%zu|fast=%zu\n",name,pass,original.vertices.size(),fast.vertices.size());g_meshPreparedDrawBad++;}
-}
+        float wsx,float wcx,float wsz,float wcz,float turyaw,float rotor,bool verify);
+void mesh_prepared_draw_compare(const MeshBatch& original,const MeshBatch& fast,const char* name,int pass);
 #endif

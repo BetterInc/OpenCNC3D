@@ -37,8 +37,16 @@
 
 /* The frame profiler (cnc_eyes.cpp, OPENCNC3D_FRAMEPROF), declared here so the post chain
    and the water, which are included before it, can split their sections. */
+#ifdef OPENCNC3D_EYES_PARTS
+void fprof_mark(const char* name);
+#else
 static void fprof_mark(const char* name);
+#endif
+#ifdef OPENCNC3D_EYES_PARTS
+bool mesh_perf_switch(const char* name);
+#else
 static bool mesh_perf_switch(const char* name);
+#endif
 
 /* ---- every question asked of the driver, counted ----
    Each glGet*, glIsEnabled, status check and read-back in this translation unit passes
@@ -48,11 +56,18 @@ static bool mesh_perf_switch(const char* name);
    GLQUERYSITE| line per asking line of source, with the profiler section it was first
    asked after, which is how the questions a frame still asks are found. */
 struct GlsQuerySite { const char* what; const char* file; int line; unsigned long n; const char* after; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern unsigned long g_glsQueries;
+extern const char*   g_glsQueryAfter;
+extern GlsQuerySite  g_glsQuerySite[160];
+extern int           g_glsQuerySiteN;
+#else
 static unsigned long g_glsQueries = 0;          /* real queries since the frame began */
 static const char*   g_glsQueryAfter = "frame start";   /* the frame profiler's last mark */
 static GlsQuerySite  g_glsQuerySite[160];
 static int           g_glsQuerySiteN = 0;
-static bool gls_query_sites(void)
+#endif
+inline bool gls_query_sites(void)
 {
     static const bool on = [](){ const char* p = getenv("OPENCNC3D_GLQUERY_SITES"); return p && strcmp(p, "0"); }();
     return on;
@@ -84,12 +99,18 @@ static void gls_query_note(const char* what, const char* file, int line)
 #define glReadPixels(x, y, w, h, f, t, p) GLS_ASK("glReadPixels", glReadPixels(x, y, w, h, f, t, p))
 
 /* ---- the matrices ---- */
+#ifdef OPENCNC3D_EYES_PARTS
+extern unsigned g_glsMatEpoch;
+extern unsigned g_glsClipEpoch;
+extern float    g_glsClip[16];
+#else
 static unsigned g_glsMatEpoch = 1;
 static unsigned g_glsClipEpoch = 0;
 static float    g_glsClip[16];
+#endif
 
-static bool gls_query_elide(void);
-static bool gls_query_verify(void);
+inline bool gls_query_elide(void);
+inline bool gls_query_verify(void);
 
 /* WHAT EACH MATRIX IS MADE OF. The driver's matrix is a fixed function of the calls that
    built it since the last load: the same calls with the same arguments give the same
@@ -106,12 +127,21 @@ enum { GLS_OP_IDENTITY = 1, GLS_OP_LOADF, GLS_OP_LOADD, GLS_OP_MULTF, GLS_OP_MUL
        GLS_OP_TRANSLATED, GLS_OP_ROTATEF, GLS_OP_ROTATED, GLS_OP_SCALEF, GLS_OP_SCALED, GLS_OP_ORTHO,
        GLS_OP_FRUSTUM };
 struct GlsMatLevel { bool known; std::string ops; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern std::vector<GlsMatLevel> g_glsMatStack[2];
+extern bool  g_glsMatModeKnown;
+extern GLint g_glsMatMode;
+extern GLint g_glsMatDepthLimit[2];
+extern std::unordered_map<std::string, std::vector<GLfloat> > g_glsMatAnswer[2];
+extern unsigned long g_glsMatReused;
+#else
 static std::vector<GlsMatLevel> g_glsMatStack[2];          /* [0] modelview, [1] projection */
 static bool  g_glsMatModeKnown = false;
 static GLint g_glsMatMode = GL_MODELVIEW;
 static GLint g_glsMatDepthLimit[2] = { 0, 0 };
 static std::unordered_map<std::string, std::vector<GLfloat> > g_glsMatAnswer[2];
 static unsigned long g_glsMatReused = 0;
+#endif
 static int gls_mat_stack_of(GLint mode)
 {
     return mode == GL_MODELVIEW ? 0 : mode == GL_PROJECTION ? 1 : -1;
@@ -303,13 +333,26 @@ struct GlsClipRestore {
 
 /* ---- two capabilities ---- */
 struct GlsCap { bool known, on; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern GlsCap g_glsCull, g_glsOffset;
+extern GlsCap g_glsBlend, g_glsDepth, g_glsAlpha;
+#else
 static GlsCap g_glsCull = { false, false }, g_glsOffset = { false, false };
 static GlsCap g_glsBlend={false,false}, g_glsDepth={false,false}, g_glsAlpha={false,false};
+#endif
 struct GlsTextureUnit { bool boundKnown=false; GLuint bound=0; GlsCap enabled={false,false}; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern GlsTextureUnit g_glsTexture[32];
+extern GlsCap g_glsVertex,g_glsColor,g_glsNormal,g_glsTexArray[32];
+extern bool g_glsClientKnown;
+extern GLenum g_glsClient;
+extern bool g_glsHasMultitex;
+#else
 static GlsTextureUnit g_glsTexture[32];
 static GlsCap g_glsVertex={false,false},g_glsColor={false,false},g_glsNormal={false,false},g_glsTexArray[32];
 static bool g_glsClientKnown=false;static GLenum g_glsClient=GL_TEXTURE0;
 static bool g_glsHasMultitex=false;
+#endif
 static void gls_texture_limits();
 static void gls_forget_clients(){
     g_glsVertex.known=g_glsColor.known=g_glsNormal.known=false;g_glsClientKnown=false;
@@ -329,10 +372,17 @@ static GlsCap* gls_client_cap(GLenum cap) {
     }
     return NULL;
 }
+#ifdef OPENCNC3D_EYES_PARTS
+extern bool g_glsActiveKnown;
+extern GLenum g_glsActive;
+extern GLint g_glsActiveLimit,g_glsImageLimit,g_glsClientLimit,g_glsFixedLimit;
+extern SDL_GLContext g_glsLimitsContext;
+#else
 static bool g_glsActiveKnown=false;
 static GLenum g_glsActive=GL_TEXTURE0;
 static GLint g_glsActiveLimit=0,g_glsImageLimit=0,g_glsClientLimit=0,g_glsFixedLimit=0;
 static SDL_GLContext g_glsLimitsContext=NULL;
+#endif
 #ifndef GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS
 #define GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS 0x8B4D
 #endif
@@ -357,8 +407,12 @@ static void gls_texture_limits() {
         g_glsActiveLimit=std::max(g_glsImageLimit,g_glsClientLimit);
     }
 }
+#ifdef OPENCNC3D_EYES_PARTS
+extern std::unordered_map<uint64_t, GLint> g_glsWrap;
+#else
 static std::unordered_map<uint64_t, GLint> g_glsWrap;
-static bool gls_reduce_calls() {
+#endif
+inline bool gls_reduce_calls() {
     static const bool on=[](){const char* p=getenv("OPENCNC3D_STATE_CACHE");return !p||strcmp(p,"0");}();
     return on;
 }
@@ -385,12 +439,12 @@ static bool gls_reduce_calls() {
    and then known. OPENCNC3D_QUERY_ELIDE=0 asks everything as before; =verify, or
    OPENCNC3D_QUERY_ELIDE_VERIFY=1, asks anyway after every answer and reports any
    disagreement as GLQUERYVERIFY|mismatch lines. */
-static bool gls_query_elide(void)
+inline bool gls_query_elide(void)
 {
     static const bool on = [](){ const char* p = getenv("OPENCNC3D_QUERY_ELIDE"); return !p || strcmp(p, "0"); }();
     return on && gls_reduce_calls();
 }
-static bool gls_query_verify(void)
+inline bool gls_query_verify(void)
 {
     static const bool on = [](){
         const char* p = getenv("OPENCNC3D_QUERY_ELIDE_VERIFY");
@@ -399,7 +453,11 @@ static bool gls_query_verify(void)
     }();
     return on && gls_query_elide();
 }
+#ifdef OPENCNC3D_EYES_PARTS
+extern unsigned long g_glsVerifyChecked, g_glsVerifyMismatches;
+#else
 static unsigned long g_glsVerifyChecked = 0, g_glsVerifyMismatches = 0;
+#endif
 static void gls_verify_report(const char* what, unsigned pname, const char* file, int line,
                               const char* known, const char* driver)
 {
@@ -411,7 +469,11 @@ static void gls_verify_report(const char* what, unsigned pname, const char* file
 /* A write the cache skips because it believes GL already holds the value is, under
    verify, checked against the driver too: a stale belief there would leave GL holding
    something else, which no answer to a question would ever show. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern unsigned long g_glsVerifySkips;
+#else
 static unsigned long g_glsVerifySkips = 0;
+#endif
 static void gls_mat_verify_answer(GLenum which, const GLfloat* m)
 {
     GLfloat d[16];
@@ -452,12 +514,21 @@ struct GlsShadow {
     GlsKnown matrixMode;                                                /* transform     */
     GlsKnown colour, normal;                                            /* current       */
 };
+#ifdef OPENCNC3D_EYES_PARTS
+extern GlsShadow g_glsShadow;
+extern unsigned  g_glsTexGenAll;
+extern GlsKnown  g_glsFramebuffer, g_glsElement;
+#else
 static GlsShadow g_glsShadow;
 static unsigned  g_glsTexGenAll = 1;   /* moves on any texture deletion (framebuffer completeness, below) */
 static GlsKnown  g_glsFramebuffer, g_glsElement;        /* not saved by any push */
+#endif
 /* Capabilities the cache above does not decide, followed only so glIsEnabled can be
    answered; every glEnable and glDisable of them is still sent. */
 struct GlsOtherCap { GLenum cap; GLbitfield groups; GlsCap c; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern GlsOtherCap g_glsOtherCaps[9];
+#else
 static GlsOtherCap g_glsOtherCaps[] = {
     { GL_SCISSOR_TEST,   GL_ENABLE_BIT | GL_SCISSOR_BIT,        { false, false } },
     { GL_STENCIL_TEST,   GL_ENABLE_BIT | GL_STENCIL_BUFFER_BIT, { false, false } },
@@ -469,6 +540,7 @@ static GlsOtherCap g_glsOtherCaps[] = {
     { GL_LINE_SMOOTH,    GL_ENABLE_BIT | GL_LINE_BIT,           { false, false } },
     { GL_POLYGON_SMOOTH, GL_ENABLE_BIT | GL_POLYGON_BIT,        { false, false } },
 };
+#endif
 static GlsCap* gls_other_cap(GLenum cap, GLbitfield* groups)
 {
     for (auto& o : g_glsOtherCaps) if (o.cap == cap) { if (groups) *groups = o.groups; return &o.c; }
@@ -547,8 +619,12 @@ static inline void gls_tex_parameterf(GLenum target, GLenum parameter, GLfloat v
    remembered. All unsupported targets, parameters and values reach GL unchanged.
    No colour vector, shader value, material or texture pixel is altered. */
 struct GlsEnvScalar { bool known=false; GLint value=0; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern GlsEnvScalar g_glsEnv[32][17];
+#else
 static GlsEnvScalar g_glsEnv[32][17];
-static bool gls_env_reduce_calls() {
+#endif
+inline bool gls_env_reduce_calls() {
     static const bool on=[](){const char* p=getenv("OPENCNC3D_TEXENV_CACHE");return !p||strcmp(p,"0");}();
     return on && gls_reduce_calls();
 }
@@ -583,20 +659,26 @@ static bool gls_env_value(GLenum p,GLint v) {
     default:return false;
     }
 }
+/* the context gls_env_scalar last read the GL version of, and whether it can combine */
+#ifdef OPENCNC3D_EYES_PARTS
+extern SDL_GLContext g_glsEnvContext;
+extern bool g_glsEnvSupported;
+#else
+static SDL_GLContext g_glsEnvContext=NULL;static bool g_glsEnvSupported=false;
+#endif
 static GlsEnvScalar* gls_env_scalar(GLenum target,GLenum p) {
     if(target!=GL_TEXTURE_ENV || !gls_env_reduce_calls())return NULL;
     const int slot=gls_env_slot(p);if(slot<0)return NULL;
     gls_texture_limits();gls_texture_unit();
     /* Combine requires GL1.3. An older context retains the unchanged driver path,
        including its unsupported-enum errors. The normal desktop context is2.1. */
-    static SDL_GLContext checked=NULL;static bool supported=false;
     SDL_GLContext context=g_glsLimitsContext;
-    if(checked!=context) {
-        checked=context;int major=0,minor=0;const char* v=(const char*)glGetString(GL_VERSION);
+    if(g_glsEnvContext!=context) {
+        g_glsEnvContext=context;int major=0,minor=0;const char* v=(const char*)glGetString(GL_VERSION);
         if(v)sscanf(v,"%d.%d",&major,&minor);
-        supported=major>1||(major==1&&minor>=3);
+        g_glsEnvSupported=major>1||(major==1&&minor>=3);
     }
-    if(!supported || !g_glsActiveKnown || g_glsActive<GL_TEXTURE0 || g_glsActive>=GL_TEXTURE0+32
+    if(!g_glsEnvSupported || !g_glsActiveKnown || g_glsActive<GL_TEXTURE0 || g_glsActive>=GL_TEXTURE0+32
        ||g_glsActive>=GL_TEXTURE0+g_glsFixedLimit)return NULL;
     return &g_glsEnv[g_glsActive-GL_TEXTURE0][slot];
 }
@@ -661,8 +743,13 @@ static inline void gls_get_tex_env_f(GLenum target,GLenum p,GLfloat* value) {
    or it must bump g_glsWatchGen itself: an upload from another file, through a function
    pointer, as compressed data or by rendering would leave the kept coast cut stale.
    OPENCNC3D_SURFACE_VERIFY=1 compares the kept cut with a fresh readback. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern GLuint   g_glsWatchTex;
+extern unsigned g_glsWatchGen;
+#else
 static GLuint   g_glsWatchTex = 0;
 static unsigned g_glsWatchGen = 1;
+#endif
 static inline void gls_watch_write(GLenum target)
 {
     if (!g_glsWatchTex || target != GL_TEXTURE_2D) return;
@@ -672,7 +759,7 @@ static inline void gls_watch_write(GLenum target)
     else { GLint b = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &b); bound = (GLuint)b; }
     if (bound == g_glsWatchTex) g_glsWatchGen++;
 }
-static bool gls_query_elide(void);
+inline bool gls_query_elide(void);
 static inline void gls_delete_textures(GLsizei n, const GLuint* names) {
     if (g_glsWatchTex && names)
         for (GLsizei i = 0; i < n; i++) if (names[i] == g_glsWatchTex) g_glsWatchGen++;
@@ -745,8 +832,13 @@ static inline GLboolean gls_is_enabled(GLenum cap, const char* file, int line)
     return c->on ? GL_TRUE : GL_FALSE;
 }
 struct GlsSelectorSave { GLbitfield mask; bool known; GLenum unit; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern std::vector<GlsSelectorSave> g_glsServerStack,g_glsClientStack;
+extern GLint g_glsServerStackLimit,g_glsClientStackLimit;
+#else
 static std::vector<GlsSelectorSave> g_glsServerStack,g_glsClientStack;
 static GLint g_glsServerStackLimit=0,g_glsClientStackLimit=0;
+#endif
 static void gls_server_snap_take(size_t depth, GLbitfield mask);
 static inline void gls_push_attrib(GLbitfield mask)
 {
@@ -766,7 +858,11 @@ struct GlsPolygonState {
     GLint cull=GL_BACK,front=GL_CCW;
     GLfloat factor=0.0f,units=0.0f;
 };
+#ifdef OPENCNC3D_EYES_PARTS
+extern GlsPolygonState g_glsPolygon;
+#else
 static GlsPolygonState g_glsPolygon;
+#endif
 static inline void gls_forget_polygon() {
     g_glsPolygon.cullKnown=g_glsPolygon.frontKnown=g_glsPolygon.offsetKnown=false;
 }
@@ -836,8 +932,13 @@ struct GlsServerSnap {
     GlsCap other[sizeof g_glsOtherCaps / sizeof g_glsOtherCaps[0]];
 };
 enum { GLS_SERVER_SNAPS = 64 };
+#ifdef OPENCNC3D_EYES_PARTS
+extern GlsServerSnap g_glsServerSnap[GLS_SERVER_SNAPS];
+extern bool g_glsServerSnapValid[GLS_SERVER_SNAPS];
+#else
 static GlsServerSnap g_glsServerSnap[GLS_SERVER_SNAPS];
 static bool g_glsServerSnapValid[GLS_SERVER_SNAPS];
+#endif
 static void gls_server_snap_take(size_t depth, GLbitfield m)
 {
     if (depth >= GLS_SERVER_SNAPS) return;
@@ -919,8 +1020,13 @@ static inline void gls_pop_attrib(void)
 }
 
 /* ---- the array buffer binding ---- */
+#ifdef OPENCNC3D_EYES_PARTS
+extern bool   g_glsArrayKnown;
+extern GLuint g_glsArray;
+#else
 static bool   g_glsArrayKnown = false;
 static GLuint g_glsArray = 0;
+#endif
 
 #ifndef GL_ARRAY_BUFFER
 #define GL_ARRAY_BUFFER          0x8892
@@ -955,8 +1061,12 @@ static inline GLuint gls_array_binding(void)
    The last two are answered only while one of those passes runs (GlsAuxScope), and are
    forgotten as it begins and ends, so nothing drawn between them can leave a stale
    answer. OPENCNC3D_AUX_STATE_ELIDE=0 sends every one of these calls, as before. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern int g_glsAuxDepth;
+#else
 static int g_glsAuxDepth = 0;
-static bool gls_aux_elide(void) {
+#endif
+inline bool gls_aux_elide(void) {
     static const bool on=[](){const char* p=getenv("OPENCNC3D_AUX_STATE_ELIDE");return !p||strcmp(p,"0");}();
     return on && gls_reduce_calls();
 }
@@ -967,7 +1077,11 @@ static bool gls_aux_elide(void) {
    both buffer bindings as the cache knew them, and its pop puts them back: the pop
    restores exactly those (with the client texture unit), and nothing else. */
 struct GlsClientCaps { bool valid, buffers; GlsCap vertex, color, normal, tex[32]; bool arrayKnown; GLuint array; GlsKnown element; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern std::vector<GlsClientCaps> g_glsClientCaps;
+#else
 static std::vector<GlsClientCaps> g_glsClientCaps;
+#endif
 static inline void gls_push_client_attrib(GLbitfield mask)
 {
     if(!g_glsClientStackLimit)glGetIntegerv(GL_MAX_CLIENT_ATTRIB_STACK_DEPTH,&g_glsClientStackLimit);
@@ -1037,16 +1151,23 @@ static inline void gls_pop_client_attrib(void)
 #ifndef GL_CURRENT_PROGRAM
 #define GL_CURRENT_PROGRAM 0x8B8D
 #endif
+#ifdef OPENCNC3D_EYES_PARTS
+extern bool     g_glsProgramKnown;
+extern GLuint   g_glsProgram;
+extern unsigned g_glsProgramEpoch;
+extern unsigned long g_glsProgramBindsSkipped, g_glsProgramQueriesSkipped, g_glsProgramMismatches;
+#else
 static bool     g_glsProgramKnown = false;
 static GLuint   g_glsProgram = 0;
 static unsigned g_glsProgramEpoch = 1;
 static unsigned long g_glsProgramBindsSkipped = 0, g_glsProgramQueriesSkipped = 0, g_glsProgramMismatches = 0;
-static bool gls_program_shadow(void)
+#endif
+inline bool gls_program_shadow(void)
 {
     static const bool on = mesh_perf_switch("OPENCNC3D_PROGRAM_SHADOW");
     return on;
 }
-static bool gls_program_verify(void)
+inline bool gls_program_verify(void)
 {
     static const bool on = [](){ const char* p = getenv("OPENCNC3D_PROGRAM_SHADOW_VERIFY"); return p && !strcmp(p, "1"); }();
     return on;
@@ -1294,9 +1415,15 @@ static inline void gls_bind_texture_on(GLenum unit, GLuint name, GLenum after)
    that finds no place within a few probes is simply not remembered, and its call is sent. */
 struct GlsUniformValue { uint64_t key; unsigned stamp; unsigned char kind, bytes; unsigned char v[64]; };
 enum { GLS_UNIFORM_SLOTS = 1024, GLS_UNIFORM_PROBES = 8 };
+#ifdef OPENCNC3D_EYES_PARTS
+extern GlsUniformValue g_glsUniforms[GLS_UNIFORM_SLOTS];
+extern unsigned g_glsUniformStamp;
+extern unsigned g_glsUniformEpoch;
+#else
 static GlsUniformValue g_glsUniforms[GLS_UNIFORM_SLOTS];
 static unsigned g_glsUniformStamp = 1;   /* a slot holds a value only while its stamp matches */
 static unsigned g_glsUniformEpoch = 0;
+#endif
 static inline void gls_uniforms_forget(void)
 {
     if (++g_glsUniformStamp == 0) {
@@ -1342,7 +1469,11 @@ static inline bool gls_uniform_held(GLint loc, unsigned char kind, const void* v
    When the bound program is not known, or a program was linked or deleted since the table
    was filled, everything is forgotten as before. Counted: the full forgets an array set
    still made inside the passes, and the ranged ones. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern unsigned g_glsUniformArrayFull, g_glsUniformArrayRange;
+#else
 static unsigned g_glsUniformArrayFull = 0, g_glsUniformArrayRange = 0;
+#endif
 static const uint64_t GLS_UNIFORM_GONE = ~(uint64_t)0;   /* location -1: never held */
 static inline void gls_uniforms_forget_range(GLint loc, GLsizei n)
 {
@@ -1498,13 +1629,23 @@ static inline void gls_draw_elements(GLenum mode, GLsizei count, GLenum type, co
    what is attached where, and how often each texture has been specified anew. The
    answer the driver gave for one such arrangement is the answer for it again. */
 struct GlsFboInfo { bool known; std::vector<GLuint> att; GLenum draw, read; };
+#ifdef OPENCNC3D_EYES_PARTS
+extern std::unordered_map<GLuint, GlsFboInfo> g_glsFbo;
+extern std::unordered_map<GLuint, unsigned> g_glsTexGen;
+extern std::unordered_map<std::string, GLenum> g_glsFboStatus;
+#else
 static std::unordered_map<GLuint, GlsFboInfo> g_glsFbo;
 static std::unordered_map<GLuint, unsigned> g_glsTexGen;
 static std::unordered_map<std::string, GLenum> g_glsFboStatus;
+#endif
 static void gls_fbo_forget_all(void) { for (auto& f : g_glsFbo) f.second.known = false; }
 /* Every answer kept across frames belongs to one GL context; a new context starts
    without them. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern SDL_GLContext g_glsMatAnswerContext;
+#else
 static SDL_GLContext g_glsMatAnswerContext = NULL;
+#endif
 static void gls_fbo_context(void)
 {
     const SDL_GLContext context = SDL_GL_GetCurrentContext();
@@ -1684,9 +1825,15 @@ static void gls_server_forget_all(void)
    the 3D emblems, a movie) is followed by gls_forget_foreign, and leaving a loop drops
    the mark, so any frame that follows foreign drawing starts by forgetting, as every
    frame did before. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern bool g_glsKeep;
+extern bool g_glsFrameClean;
+extern unsigned long g_glsFramesKept, g_glsFramesForgot;
+#else
 static bool g_glsKeep = false;        /* the last frame ended in an own loop, nothing foreign since */
 static bool g_glsFrameClean = false;  /* nothing foreign has drawn since this frame began */
 static unsigned long g_glsFramesKept = 0, g_glsFramesForgot = 0;
+#endif
 static inline void gls_frame_end(void) { g_glsKeep = g_glsFrameClean && gls_query_elide(); }
 static inline void gls_loop_left(void) { g_glsKeep = false; }
 /* One of this file's loops, from entry to exit: nothing is kept into or out of it. */
@@ -1702,15 +1849,20 @@ struct GlsLoopScope { GlsLoopScope() { gls_loop_left(); } ~GlsLoopScope() { gls_
    is checked against the driver right before the call and again right after the forget,
    so a stale answer on either side is a reported mismatch. */
 static void gls_verify_known_all(const char* where);
+#ifdef OPENCNC3D_EYES_PARTS
+extern unsigned long g_glsVerifyForeign;
+extern std::vector<const char*> g_glsForeignSeen;
+#else
 static unsigned long g_glsVerifyForeign = 0;
+static std::vector<const char*> g_glsForeignSeen;   /* the kinds gls_foreign_begin has named */
+#endif
 static void gls_foreign_begin(const char* what)
 {
     if (!gls_query_verify()) return;
     g_glsVerifyForeign++;
     /* Each kind named once, so a run can show which foreign drawing it went through. */
-    static std::vector<const char*> seen;
-    if (std::find(seen.begin(), seen.end(), what) == seen.end()) {
-        seen.push_back(what);
+    if (std::find(g_glsForeignSeen.begin(), g_glsForeignSeen.end(), what) == g_glsForeignSeen.end()) {
+        g_glsForeignSeen.push_back(what);
         printf("GLQUERYVERIFY|foreign|%s\n", what);
     }
     gls_verify_known_all("before foreign drawing");
@@ -1733,11 +1885,23 @@ static void gls_forget_foreign(void)
 }
 /* Set at the top of the frame by command: the two buffer bindings (grass_bake.h, where
    the buffer entry points are). */
+#ifdef OPENCNC3D_EYES_PARTS
+void gls_frame_buffers_zero(void);
+#else
 static void gls_frame_buffers_zero(void);
+#endif
 /* And the blend equation (grass_field.h, where its entry point is), and the framebuffer
    binding (fx_gl.h). */
+#ifdef OPENCNC3D_EYES_PARTS
+void gls_frame_blend_equation(void);
+#else
 static void gls_frame_blend_equation(void);
+#endif
+#ifdef OPENCNC3D_EYES_PARTS
+void gls_frame_framebuffer_zero(void);
+#else
 static void gls_frame_framebuffer_zero(void);
+#endif
 
 /* The top of every frame: forget everything, so nothing drawn outside this file between
    two frames can leave a stale answer behind; then, under OPENCNC3D_QUERY_ELIDE, set the
@@ -1745,7 +1909,11 @@ static void gls_frame_framebuffer_zero(void);
 /* OPENCNC3D_QUERY_ELIDE=verify at the top of a frame that kept the last frame's
    knowledge, and around foreign drawing: every value the cache holds is read back from
    the driver and compared, so a writer the cache does not see shows up as a mismatch. */
+#ifdef OPENCNC3D_EYES_PARTS
+extern const char* g_glsVerifyWhere;
+#else
 static const char* g_glsVerifyWhere = "frame start (kept)";
+#endif
 static void gls_verify_one_i(const char* what, GLenum pname, GLint known, GLint driver)
 {
     g_glsVerifyChecked++;

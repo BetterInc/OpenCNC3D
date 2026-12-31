@@ -63,61 +63,22 @@ static bool ground_mem_switch(const char* name)
     const char* v = getenv(name);
     return v && *v && strcmp(v, "0") != 0;
 }
-static bool ra3d_sheet_legacy(void)
+inline bool ra3d_sheet_legacy(void)
 {
     static const bool on = ground_mem_switch("OPENCNC3D_RA_SHEET_LEGACY");
     return on;
 }
-static bool ground_pack_whole_read(void)
+inline bool ground_pack_whole_read(void)
 {
     static const bool on = ground_mem_switch("OPENCNC3D_PACK_WHOLE_READ");
     return on;
 }
 
-/* The process's memory as this platform measures it (see above), or -1 for none. */
-static long long ground_mem_now(void)
-{
-#if defined(__APPLE__)
-    malloc_statistics_t st;
-    memset(&st, 0, sizeof st);
-    malloc_zone_statistics(NULL, &st);
-    return (long long)st.size_in_use;
-#elif defined(_WIN32)
-    typedef BOOL (WINAPI *ProcMem)(HANDLE, PROCESS_MEMORY_COUNTERS*, DWORD);
-    static ProcMem procMem = NULL;
-    static bool looked = false;
-    if (!looked) {
-        looked = true;
-        const HMODULE k32 = GetModuleHandleA("kernel32.dll");
-        procMem = k32 ? (ProcMem)(void*)GetProcAddress(k32, "K32GetProcessMemoryInfo") : NULL;
-    }
-    PROCESS_MEMORY_COUNTERS_EX pm;
-    memset(&pm, 0, sizeof pm);
-    pm.cb = sizeof pm;
-    if (!procMem || !procMem(GetCurrentProcess(), (PROCESS_MEMORY_COUNTERS*)&pm, sizeof pm)) return -1;
-    return (long long)pm.PrivateUsage;
-#else
-    return -1;
-#endif
-}
+long long ground_mem_now(void);
 
 struct GroundMemScope { const char* key; long long start, peak; };
-static std::vector<GroundMemScope*>& ground_mem_scopes(void)
-{
-    static std::vector<GroundMemScope*> open;
-    return open;
-}
-/* After a large allocation inside a measured build: one reading, every open scope's
-   high-water mark raised to it. */
-static void ground_mem_note(void)
-{
-    std::vector<GroundMemScope*>& open = ground_mem_scopes();
-    if (open.empty()) return;
-    const long long now = ground_mem_now();
-    if (now < 0) return;
-    for (size_t i = 0; i < open.size(); i++)
-        if (now - open[i]->start > open[i]->peak) open[i]->peak = now - open[i]->start;
-}
+std::vector<GroundMemScope*>& ground_mem_scopes(void);
+void ground_mem_note(void);
 struct GroundMemPeak {
     GroundMemScope scope;
     explicit GroundMemPeak(const char* key)
@@ -143,6 +104,6 @@ private:
 
 /* The scenario whose Enhanced Red Alert ground was refused for want of memory (empty
    for none): that mission draws the 1995 tiles to its end. */
-static std::string g_ra3dRefusedScene;
+extern std::string g_ra3dRefusedScene;
 
 #endif

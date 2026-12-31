@@ -13,33 +13,7 @@ static uint64_t ebld_texture_bit(const EbldModel& model, int texture)
          ? uint64_t(1) << texture : 0;
 }
 
-static void ebld_derive_texture_masks(EbldModel& model)
-{
-    for (int stage = EB_INTACT; stage <= EB_WRECKED; stage++)
-        model.stageTextures[stage] = model.nset < 2 ? ebld_all_texture_mask(model) : 0;
-    if (model.nset < 2) return;
-    for (size_t index = 0; index < model.set[EBS_INTACT].tri.size(); index++)
-        model.stageTextures[EB_INTACT] |= ebld_texture_bit(model, model.set[EBS_INTACT].tri[index].tex);
-    for (size_t index = 0; index < model.set[EBS_CUT].tri.size(); index++) {
-        const EbldTri& triangle = model.set[EBS_CUT].tri[index];
-        model.stageTextures[EB_HELD] |= ebld_texture_bit(model, triangle.tex);
-        if (triangle.kind == 0 && triangle.texOver >= 0 && triangle.mode != MODE_XLU)
-            model.stageTextures[EB_HELD] |= ebld_texture_bit(model, triangle.texOver);
-        model.stageTextures[EB_DAMAGED] |= ebld_texture_bit(model, triangle.texDmg)
-                                         | ebld_texture_bit(model, triangle.texGlow);
-    }
-    if (model.nset == EBS_N) {
-        for (size_t index = 0; index < model.set[EBS_DESTROYED].tri.size(); index++) {
-            const EbldTri& triangle = model.set[EBS_DESTROYED].tri[index];
-            model.stageTextures[EB_WRECKED] |= ebld_texture_bit(model, triangle.tex)
-                                             | ebld_texture_bit(model, triangle.texGlow);
-        }
-    } else {
-        model.stageTextures[EB_WRECKED] = model.stageTextures[EB_DAMAGED];
-    }
-    if (model.param.size() > EBP_SCORCH_TEX && model.param[EBP_SCORCH_TEX] >= 0.0f)
-        model.stageTextures[EB_WRECKED] |= ebld_texture_bit(model, (int)model.param[EBP_SCORCH_TEX]);
-}
+void ebld_derive_texture_masks(EbldModel& model);
 
 static bool ebld_stage_residency_enabled(const EbldModel& model)
 {

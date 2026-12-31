@@ -30,31 +30,10 @@
 #ifndef OPENCNC3D_BOOT_ART_H
 #define OPENCNC3D_BOOT_ART_H
 
-static bool boot_art_switch(const char* name, int* cache)
-{
-    if (*cache < 0) {
-        const char* v = getenv(name);
-        *cache = (v && *v && *v != '0') ? 1 : 0;
-        if (*cache) {
-            printf("BOOTART|switch|%s=1\n", name);
-            fflush(stdout);
-        }
-    }
-    return *cache != 0;
-}
+bool boot_art_switch(const char* name, int* cache);
 
-/* The Unity explosions and the experimental models' textures loaded at the start. */
-static bool boot_art_retired_at_start(void)
-{
-    static int on = -1;
-    return boot_art_switch("OPENCNC3D_RETIRED_ART", &on);
-}
+bool boot_art_retired_at_start(void);
 
-/* Every theater's mottle and decal sheets loaded, whatever the mission's theater. */
-static bool boot_art_all_theaters(void)
-{
-    static int on = -1;
-    return boot_art_switch("OPENCNC3D_THEATER_ART_ALL", &on);
-}
+bool boot_art_all_theaters(void);
 
 #endif /* OPENCNC3D_BOOT_ART_H */

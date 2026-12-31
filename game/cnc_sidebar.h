@@ -125,7 +125,7 @@ static void sb_set_hud_new(int on);
    calls it: the Enhanced path, the Visuals dialog and the F5 panel -- never --gfx, never
    a preset a gate loads -- so every pixel gate keeps the picture it pins. */
 static void sb_set_ui_scale(int div);
-static int g_sbUiDiv = 1;
+extern int g_sbUiDiv;
 
 /* The 640x480 replacement HUD. Both paths are compiled; g_hudNew picks one at runtime so
  * the old DOS bar stays available for comparison until the new one is signed off. */
@@ -154,7 +154,7 @@ static int g_sbUiDiv = 1;
  * brain's own OpenCNC3D_ABI_Facts export rather than assumed. 128 remains the default for a
  * brain that does not export it, which is every classic build.
  */
-static int g_sbStride = 128;
+extern int g_sbStride;
 #define SB_STRIDE g_sbStride
 
 static void sb_set_brain_stride(int stride)
@@ -315,76 +315,14 @@ struct SbTex {
     GLuint gl;
 };
 
-static std::vector<SbTex> g_sbCameo;
-static SbTex g_sbFont;
-static int g_sbFontCellW = 8, g_sbFontCellH = 11, g_sbFontCols = 47, g_sbFontFirst = 33;
-static bool g_sbHaveFont = false;
+extern std::vector<SbTex> g_sbCameo;
+extern SbTex g_sbFont;
+extern int g_sbFontCellW, g_sbFontCellH, g_sbFontCols, g_sbFontFirst;
+extern bool g_sbHaveFont;
 
-static GLuint sb_upload(int w, int h, const unsigned char* rgba)
-{
-    GLuint id = 0;
-    glGenTextures(1, &id);
-    glBindTexture(GL_TEXTURE_2D, id);
-    /* GL_NEAREST everywhere: this is pixel art and the Voodoo2 path will want point
-       sampling too. No mipmaps, no anisotropy, no extensions. */
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    /* NOT registered: UI art is never bilinear. See fx_filter.h. */
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-    return id;
-}
+GLuint sb_upload(int w, int h, const unsigned char* rgba);
 
-static bool sb_load_cameos(const char* path)
-{
-    FILE* f = fopen(path, "rb");
-    if (!f) {
-        fprintf(stderr, "sidebar: no cameo pack at %s (run bake_cameos.py); "
-                        "falling back to text-only buttons\n", path);
-        return false;
-    }
-    char magic[8];
-    unsigned ver = 0, count = 0;
-    if (fread(magic, 1, 8, f) != 8 || memcmp(magic, "CNC3DCAM", 8) != 0) {
-        fprintf(stderr, "sidebar: %s is not a cameo pack\n", path);
-        fclose(f);
-        return false;
-    }
-    if (fread(&ver, 4, 1, f) != 1 || fread(&count, 4, 1, f) != 1) { fclose(f); return false; }
-    std::vector<unsigned char> buf;
-    for (unsigned i = 0; i < count; i++) {
-        SbTex t;
-        memset(&t, 0, sizeof(t));
-        unsigned d[4];
-        if (fread(t.name, 1, 8, f) != 8 || fread(d, 4, 4, f) != 4) { fclose(f); return false; }
-        t.name[8] = 0;
-        t.w = (int)d[0]; t.h = (int)d[1]; t.uw = (int)d[2]; t.uh = (int)d[3];
-        buf.resize((size_t)t.w * t.h * 4);
-        if (fread(&buf[0], 1, buf.size(), f) != buf.size()) { fclose(f); return false; }
-        t.gl = sb_upload(t.w, t.h, &buf[0]);
-        g_sbCameo.push_back(t);
-    }
-    if (ver >= 2) {
-        unsigned d[8];
-        if (fread(d, 4, 8, f) == 8) {
-            memset(&g_sbFont, 0, sizeof(g_sbFont));
-            g_sbFont.w = (int)d[0]; g_sbFont.h = (int)d[1];
-            g_sbFont.uw = (int)d[2]; g_sbFont.uh = (int)d[3];
-            g_sbFontCellW = (int)d[4]; g_sbFontCellH = (int)d[5];
-            g_sbFontCols = (int)d[6]; g_sbFontFirst = (int)d[7];
-            buf.resize((size_t)g_sbFont.w * g_sbFont.h * 4);
-            if (fread(&buf[0], 1, buf.size(), f) == buf.size()) {
-                g_sbFont.gl = sb_upload(g_sbFont.w, g_sbFont.h, &buf[0]);
-                g_sbHaveFont = true;
-            }
-        }
-    }
-    fclose(f);
-    fprintf(stderr, "sidebar: %u cameos%s from %s\n", count,
-            g_sbHaveFont ? " + FONT.SHP" : " (no font)", path);
-    return true;
-}
+bool sb_load_cameos(const char* path);
 
 static const SbTex* sb_cameo(const char* name)
 {
@@ -411,60 +349,11 @@ static void sb_rect(float x0, float y0, float x1, float y1,
     glBegin(GL_QUADS); sb_quad(x0, y0, x1, y1); glEnd();
 }
 
-static void sb_frame(float x0, float y0, float x1, float y1,
-                     float r, float g, float b, float a)
-{
-    glDisable(GL_TEXTURE_2D);
-    glColor4f(r, g, b, a);
-    glBegin(GL_LINE_LOOP);
-    glVertex2f(x0 + 0.5f, y0 + 0.5f); glVertex2f(x1 - 0.5f, y0 + 0.5f);
-    glVertex2f(x1 - 0.5f, y1 - 0.5f); glVertex2f(x0 + 0.5f, y1 - 0.5f);
-    glEnd();
-}
+void sb_frame(float x0, float y0, float x1, float y1,
+                     float r, float g, float b, float a);
 
-/* C&C's own FONT.SHP, baked to white ink + black outline. GL_MODULATE keeps the outline
-   black whatever the tint, because 0 * anything is 0.
-   TWO THINGS THAT ARE NOT COSMETIC:
-   the scale is snapped to a whole number and the quad corners to whole pixels, and the
-   UVs are pulled in by a quarter texel. Without either, a 1.6x glyph sampled GL_NEAREST
-   picks up the neighbouring cell of the atlas at its edges and "BUILD" comes out as
-   "DLILD". Same hazard on the Voodoo2, where point sampling is the only option. */
-static float sb_text(float x, float y, const char* s, float scale,
-                     float r, float g, float b)
-{
-    if (!g_sbHaveFont) return x;
-    if (scale < 1.0f) scale = 1.0f;
-    scale = floorf(scale + 0.5f);
-    x = floorf(x); y = floorf(y);
-    const float cw = (float)g_sbFontCellW * scale, ch = (float)g_sbFontCellH * scale;
-    const float us = 1.0f / (float)g_sbFont.w, vs = 1.0f / (float)g_sbFont.h;
-    const float eu = us * 0.25f, ev = vs * 0.25f;
-    glEnable(GL_TEXTURE_2D);
-    glBindTexture(GL_TEXTURE_2D, g_sbFont.gl);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(r, g, b, 1.0f);
-    glBegin(GL_QUADS);
-    for (const char* p = s; *p; p++) {
-        unsigned char c = (unsigned char)*p;
-        if (c >= 'a' && c <= 'z') c = (unsigned char)(c - 'a' + 'A');
-        if (c > ' ' && c >= g_sbFontFirst) {
-            int idx = c - g_sbFontFirst;
-            int col = idx % g_sbFontCols, row = idx / g_sbFontCols;
-            float u0 = (float)(col * g_sbFontCellW) * us + eu;
-            float v0 = (float)(row * g_sbFontCellH) * vs + ev;
-            float u1 = u0 + (float)g_sbFontCellW * us - 2.0f * eu;
-            float v1 = v0 + (float)g_sbFontCellH * vs - 2.0f * ev;
-            glTexCoord2f(u0, v0); glVertex2f(x,      y);
-            glTexCoord2f(u1, v0); glVertex2f(x + cw, y);
-            glTexCoord2f(u1, v1); glVertex2f(x + cw, y + ch);
-            glTexCoord2f(u0, v1); glVertex2f(x,      y + ch);
-        }
-        x += cw;
-    }
-    glEnd();
-    glDisable(GL_TEXTURE_2D);
-    return x;
-}
+float sb_text(float x, float y, const char* s, float scale,
+                     float r, float g, float b);
 
 static float sb_text_w(const char* s, float scale)
 {
@@ -501,14 +390,14 @@ struct SbState {
     std::vector<std::string> potential;
 };
 
-static SbHooks g_sb;
-static SbState g_sbState;
-static bool g_sbOn = true;
-static bool g_sbReady = false;
+extern SbHooks g_sb;
+extern SbState g_sbState;
+extern bool g_sbOn;
+extern bool g_sbReady;
 
 /* placement mirror */
-static bool g_sbPlacing = false;
-static int g_sbPlaceIdx = -1;                 /* which entry is pending */
+extern bool g_sbPlacing;
+extern int g_sbPlaceIdx;                 /* which entry is pending */
 /* THE PENDING BUILDING'S OWN IDENTITY, not its position in the strip.
    An index alone is not enough. If the Construction Yard dies or is sold while a
    finished building is waiting to be placed, GAME_STATE_PLACEMENT keeps answering, so
@@ -522,13 +411,13 @@ static int g_sbPlaceIdx = -1;                 /* which entry is pending */
    also reading a std::vector whose destructor had already run.
    Keeping (btype, bid) lets the cancel still reach the engine when the strip is empty,
    and lets the index be re-resolved every poll instead of trusted. */
-static int g_sbPlaceBType = -1, g_sbPlaceBId = -1;
-static std::vector<unsigned char> g_sbPlaceProx, g_sbPlaceClear;
-static int g_sbHoverX = -1, g_sbHoverY = -1;
+extern int g_sbPlaceBType, g_sbPlaceBId;
+extern std::vector<unsigned char> g_sbPlaceProx, g_sbPlaceClear;
+extern int g_sbHoverX, g_sbHoverY;
 /* THE LAST PLACEMENT SENT, the origin cell of the last SIDEBAR_REQUEST_PLACE this side
    made, or -1. The host reads it to know which new wall piece the player put down, so a
    wall line can rise outward from it; it clears it once used. */
-static int g_sbLastPlaceX = -1, g_sbLastPlaceY = -1;
+extern int g_sbLastPlaceX, g_sbLastPlaceY;
 
 /* ---- the DOS sidebar ---------------------------------------------------------------
    One 8-bit 320x200 screen, drawn by dosbar.c, converted once, uploaded once per frame
@@ -538,9 +427,9 @@ static int g_sbLastPlaceX = -1, g_sbLastPlaceY = -1;
 /* ---- the 640x480 HUD ---------------------------------------------------------------
    Same idea as the block below it, one step further along: hud640.c composes straight
    into RGBA, so there is no palette conversion between rasterise and upload. */
-static H6_Pack*   g_h6Pack = NULL;
-static bool       g_hudNew = false;          /* see sb_set_hud_new */
-static bool       g_sbRa = false;            /* original Red Alert sidebar pack */
+extern H6_Pack*   g_h6Pack;
+extern bool       g_hudNew;          /* see sb_set_hud_new */
+extern bool       g_sbRa;            /* original Red Alert sidebar pack */
 
 /* IS THERE A DATABASE PLATE. Defined in codex_mod.h, which is included thousands of
    lines below this because it draws through the renderer's own camera helpers. It is
@@ -555,7 +444,7 @@ static bool codex_available(void);
 static bool codex_holds_the_world(void);
 /* -1 = nobody has asked, so the OPENCNC3D_HUD environment variable still decides. 0/1 = the
    Visuals dialog or the Enhanced path has an opinion and it wins. */
-static int        g_hudNewWish = -1;
+extern int        g_hudNewWish;
 /* Each module's validated HUD pack is independent. RA never needs TD chrome
    merely to enter the shared layout, radar and input controllers. */
 static bool sb_hud_active(void)
@@ -598,14 +487,14 @@ static int sb_hud_is_new(void) { return sb_hud_active() ? 1 : 0; }
 /* Sized for the TALLEST bar, not the authored one: the number of build rows follows the
    screen height now (hud640.h, "MORE ROWS ON A TALLER SCREEN"). g_h6Rows is what it came
    out at this frame and every reader below asks it rather than assuming H6_ROWS. */
-static unsigned char g_h6Bar[H6_BAR_W * H6_MAX_BAR_H * 4];
-static int g_h6Rows = H6_ROWS;
+extern unsigned char g_h6Bar[H6_BAR_W * H6_MAX_BAR_H * 4];
+extern int g_h6Rows;
 /* One cameo per visible slot, converted from the pack's 8-bit art. Sized to the CAMEO
    box (64x48), NOT the well (61x45): the cameo deliberately overhangs the opening, see
    hud640_layout.h. Leaving this at the well size overruns each slot into the next by
    1308 bytes and the last one past the end of the array. */
-static unsigned char g_h6Cameo[H6_COLUMNS * H6_MAX_ROWS][H6_CAMEO_W * H6_CAMEO_H * 4];
-static unsigned char g_h6Radar[160 * 160 * 4];
+extern unsigned char g_h6Cameo[H6_COLUMNS * H6_MAX_ROWS][H6_CAMEO_W * H6_CAMEO_H * 4];
+extern unsigned char g_h6Radar[160 * 160 * 4];
 
 /* THE TRUE-COLOUR CAMEOS. 64x48 RGBA, one per buildable, baked by
    tools/sidebar_redesign/cameos_tdr.py from the 128x96 source art in art/cameos-tdr.
@@ -624,37 +513,10 @@ static unsigned char g_h6Radar[160 * 160 * 4];
    yet at that point. Making the cameos follow the theater therefore takes a format change,
    a re-bake and a different load point; the art is the part that does not exist. */
 typedef struct { char key[9]; unsigned char* rgba; } H6_TdrCam;
-static H6_TdrCam* g_tdrCam = NULL;
-static int        g_tdrCamN = -1;   /* -1 = not tried yet, 0 = none */
+extern H6_TdrCam* g_tdrCam;
+extern int        g_tdrCamN;   /* -1 = not tried yet, 0 = none */
 
-static void h6_tdr_load(const char* path)
-{
-    FILE* f;
-    char magic[8];
-    unsigned int n, i;
-    if (g_tdrCamN >= 0) return;
-    g_tdrCamN = 0;
-    f = fopen(path, "rb");
-    if (!f) return;
-    if (fread(magic, 1, 8, f) != 8 || memcmp(magic, "CNC3DTDR", 8) != 0
-        || fread(&n, 4, 1, f) != 1 || n == 0 || n > 512) { fclose(f); return; }
-    g_tdrCam = (H6_TdrCam*)calloc(n, sizeof(H6_TdrCam));
-    if (!g_tdrCam) { fclose(f); return; }
-    for (i = 0; i < n; i++) {
-        unsigned int w, h;
-        size_t bytes;
-        if (fread(g_tdrCam[i].key, 1, 8, f) != 8
-            || fread(&w, 4, 1, f) != 1 || fread(&h, 4, 1, f) != 1
-            || w != H6_CAMEO_W || h != H6_CAMEO_H) break;
-        bytes = (size_t)w * h * 4;
-        g_tdrCam[i].rgba = (unsigned char*)malloc(bytes);
-        if (!g_tdrCam[i].rgba || fread(g_tdrCam[i].rgba, 1, bytes, f) != bytes) break;
-        g_tdrCam[i].key[8] = 0;
-        g_tdrCamN++;
-    }
-    fclose(f);
-    fprintf(stderr, "sidebar: %d true-colour cameos loaded from %s\n", g_tdrCamN, path);
-}
+void h6_tdr_load(const char* path);
 
 /* THIS SET IS NOT THE CARTRIDGE'S, and that has to be said at the point of substitution.
    art/cameos-tdr is 54 generated 128x96 PNGs, 49 of them made from the
@@ -679,49 +541,7 @@ static const unsigned char* h6_tdr_find(const char* key)
     return NULL;
 }
 
-/* THE SAME ART AS A TEXTURE, for the one caller that wants it that way.
- *
- * The cartridge cameo set is what the ROM's SIDEBAR carried, which is not the same thing as
- * what the console could build: it holds UI plates like BLNK and SLCT too, and MLRS, SSM and
- * CONC. Five of the true-colour keys have no record in it at all: A10, BARB, BOAT, LST and
- * WOOD. Four of those five
- * are types the map editor can place, and their palette tiles drew a captioned plate rather
- * than a picture only because the lookup asked one pack. Nothing here changes a tile that
- * already has cartridge art; this answers only where that set is silent.
- *
- * The upload is deferred to the first ask rather than done at load, because this set exists
- * for the HUD, which composites it in system memory and never needs a texture out of it. A
- * handful of keys are ever requested, so uploading fifty-three to serve four is waste.
- *
- * 64x48 art goes into a 64x64 texture with the used region declared, exactly as the
- * cartridge bake pads 32x25 into 32x32: a fixed-function 3dfx part wants power-of-two
- * dimensions, and a texture that only works on desktop GL is one the Win98 build cannot
- * draw. The 16 padding rows are cleared and never sampled, since v stops at 48/64.
- *
- * The cache is reserved to the pack's own count BEFORE anything goes into it, because a
- * caller holds the returned record while it draws and a reallocation would move it. A key
- * with no art is not cached: the walk it repeats is the same length as the one sb_cameo
- * already does per tile, and not caching it is what keeps the reserve a hard bound. */
-static const SbTex* sb_cameo_true(const char* name)
-{
-    static std::vector<SbTex> cache;
-    if (!name || !name[0] || g_tdrCamN <= 0) return NULL;
-    cache.reserve((size_t)g_tdrCamN);
-    for (size_t i = 0; i < cache.size(); i++)
-        if (!strcasecmp(cache[i].name, name)) return &cache[i];
-    const unsigned char* px = h6_tdr_find(name);
-    if (!px) return NULL;
-    std::vector<unsigned char> pot((size_t)H6_CAMEO_W * H6_CAMEO_W * 4, 0);
-    memcpy(&pot[0], px, (size_t)H6_CAMEO_W * H6_CAMEO_H * 4);
-    SbTex t;
-    memset(&t, 0, sizeof t);
-    snprintf(t.name, sizeof t.name, "%s", name);
-    t.w  = H6_CAMEO_W; t.h  = H6_CAMEO_W;
-    t.uw = H6_CAMEO_W; t.uh = H6_CAMEO_H;
-    t.gl = sb_upload(t.w, t.h, &pot[0]);
-    cache.push_back(t);
-    return &cache.back();
-}
+const SbTex* sb_cameo_true(const char* name);
 
 /* THE BUILD CLOCK, IN RGB. The DOS engine fades the cell under the clock wedge with
    `TLucentType ClockCols = {GREEN, LTGREY, 180, 0}` -- 180/256 of the way from the pixel
@@ -746,23 +566,23 @@ static void h6_clock_fade(unsigned char* px)
    window is exactly 1.5, which fills the height and puts the bar at 240 wide, the same
    footprint the DOS bar gets at 3x. A half step is still a regular 2-1-2-1 pixel
    pattern under NEAREST, not a resample. */
-static float g_h6Scale = 1.5f;
-static unsigned char g_h6Tab[H6_BAR_W * H6_TAB_H * 4];
-static GLuint     g_h6TexBar = 0, g_h6TexCred = 0, g_h6TexOpt = 0, g_h6TexSide = 0;
-static GLuint     g_h6TexDb = 0;   /* the DATABASE plate */
-static GLuint     g_gunClockTex = 0, g_gunRewardTex = 0;
+extern float g_h6Scale;
+extern unsigned char g_h6Tab[H6_BAR_W * H6_TAB_H * 4];
+extern GLuint     g_h6TexBar, g_h6TexCred, g_h6TexOpt, g_h6TexSide;
+extern GLuint     g_h6TexDb;   /* the DATABASE plate */
+extern GLuint     g_gunClockTex, g_gunRewardTex;
 #define H6_POT_W 512 /* RA selection card is272px; UVs/uploads share this allocation. */
 /* 1024, not 512: a twelve-row bar is 816 tall. The power-of-two upload is one texture
    for every bar height, so the atlas is sized once for the maximum and the quad's v
    range does the rest. */
 #define H6_POT_H 1024
 
-static DB_Pack*   g_dbPack = NULL;
-static DB_Pack*   g_ra95Pack = NULL;
-static DB_Pack*   g_h6CamPack = NULL;      /* C&C95 cameos at 61x45, optional */
-static DB_State   g_dbState;
-static DB_Surface g_dbSurf;
-static unsigned char g_dbScreen[DB_SCREEN_W * DB_SCREEN_H];
+extern DB_Pack*   g_dbPack;
+extern DB_Pack*   g_ra95Pack;
+extern DB_Pack*   g_h6CamPack;      /* C&C95 cameos at 61x45, optional */
+extern DB_State   g_dbState;
+extern DB_Surface g_dbSurf;
+extern unsigned char g_dbScreen[DB_SCREEN_W * DB_SCREEN_H];
 
 /* The strip of the DOS screen we actually put on the GPU: x 160..319, which is the
    credits plate plus the whole sidebar column. */
@@ -770,31 +590,31 @@ static unsigned char g_dbScreen[DB_SCREEN_W * DB_SCREEN_H];
 #define SB_TEX_W   (DB_SCREEN_W - SB_TEX_X)     /* 160 */
 #define SB_TEX_H   DB_SCREEN_H                  /* 200 */
 #define SB_TEX_POT 256                          /* GL 1.1 and Glide both want POT */
-static unsigned char g_dbCrop[SB_TEX_W * SB_TEX_H];
-static unsigned char g_dbRGBA[SB_TEX_W * SB_TEX_H * 4];
-static GLuint g_dbTex = 0;
+extern unsigned char g_dbCrop[SB_TEX_W * SB_TEX_H];
+extern unsigned char g_dbRGBA[SB_TEX_W * SB_TEX_H * 4];
+extern GLuint g_dbTex;
 /* The RA Win95 sidebar is split into 160x200 halves, plus its 160x14 credits
    tab and, while a mission timer runs, the 160x14 timer tab left of it. Each GL
    texture stays within the original 256x256 hardware limit. */
 #define RA95_MAX_H (400 + 48 * DB_RA95_MAX_EXTRA_ROWS)
 #define RA95_CHUNKS ((RA95_MAX_H + 199) / 200)
-static unsigned char g_ra95Screen[640 * RA95_MAX_H];
-static unsigned char g_ra95Crop[160 * 200];
-static unsigned char g_ra95RGBA[160 * 200 * 4];
-static GLuint g_ra95Tex[RA95_CHUNKS + 2] = {0};
-static int g_ra95ExtraRows = 0;
-static int g_ra95Pad = 0;
-static int g_ra95Height = 400;
-static int g_ra95ViewW = 480;
-static int g_ra95ViewH = 400;
-static int g_ra95WorldScale = 1;
-static float g_ra95UiScale = 1.0f;
+extern unsigned char g_ra95Screen[640 * RA95_MAX_H];
+extern unsigned char g_ra95Crop[160 * 200];
+extern unsigned char g_ra95RGBA[160 * 200 * 4];
+extern GLuint g_ra95Tex[RA95_CHUNKS + 2];
+extern int g_ra95ExtraRows;
+extern int g_ra95Pad;
+extern int g_ra95Height;
+extern int g_ra95ViewW;
+extern int g_ra95ViewH;
+extern int g_ra95WorldScale;
+extern float g_ra95UiScale;
 
 /* Layout, recomputed every frame. The DOS sidebar is a fixed 80x200 pixel column, so the
    only free parameter is a WHOLE-number magnification; anything else would resample
    1995 pixel art. g_dbY0 is where DOS row 0 lands. */
-static int   g_dbScale = 3;
-static float g_dbX0 = 240.0f, g_dbY0 = 0.0f, g_dbW = 240.0f, g_dbH = 600.0f;
+extern int   g_dbScale;
+extern float g_dbX0, g_dbY0, g_dbW, g_dbH;
 enum SbHit {
     SBH_NONE = 0, SBH_ITEM, SBH_UP, SBH_DOWN,
     SBH_REPAIR, SBH_SELL, SBH_MAP, SBH_RADAR,
@@ -815,18 +635,18 @@ enum SbHit {
    this renderer already had to rip SDL_GetTicks out of the order markers for exactly that
    reason, and a wall-clock slide would make every --shot gate non-reproducible. */
 #define H6_SLIDE_STEP 10          /* bar px per drawn frame; 160/10 = 16 frames */
-static int g_h6SlideX = 0;        /* 0 = shown, H6_BAR_W = fully hidden */
-static int g_h6SlideTarget = 0;
+extern int g_h6SlideX;        /* 0 = shown, H6_BAR_W = fully hidden */
+extern int g_h6SlideTarget;
 
 /* The framebuffer the layout above was computed for. The window-pinned plates are tested
    in SCREEN space and some callers reach that test without an fbw of their own. */
-static int g_dbFbw = 0, g_dbFbh = 0;
+extern int g_dbFbw, g_dbFbh;
 
 /* TopIndex per column, exactly StripClass::TopIndex. */
-static int g_sbTop[DB_COLUMNS] = {0, 0};
+extern int g_sbTop[DB_COLUMNS];
 /* The Repair and Sell toggles. TextButtonClass IsToggleType: the caption goes RED while
    the mode is on (textbtn.cpp:336 via the ButtonColorsClassic table). */
-static bool g_sbRepairOn = false, g_sbSellOn = false, g_sbPowerOn = false;
+extern bool g_sbRepairOn, g_sbSellOn, g_sbPowerOn;
 /* The MAP button. In DOS this is the radar Zoom toggle; here it turns the radar plot on
    and off, which is also what the M key does.
    The ENGINE decides whether there is a radar at all: RadarMapActive is
@@ -835,19 +655,19 @@ static bool g_sbRepairOn = false, g_sbSellOn = false, g_sbPowerOn = false;
    faithful and it is also useless for a renderer whose whole job is looking at the map,
    so the OVERRIDE IS THE DEFAULT here and --dosradar restores the 1995 rule. This is the
    one place the sidebar deliberately shows more than the DOS build would. */
-static bool g_sbRadarShown = true;
+extern bool g_sbRadarShown;
 /* FALSE by default since v0.6.0. It used to default to TRUE, which made
    sb_radar_shown() ignore RadarMapActive entirely, so the minimap was on from the first
    frame of every mission whether or not the player had built a Communications Center.
    Players reported exactly that. The faithful behaviour is now the default and forcing
    is opt-in through --forceradar, which is the way round it should always have been: a
    diagnostic override that ships enabled is not an override, it is the behaviour. */
-static bool g_sbRadarForce = false;
+extern bool g_sbRadarForce;
 /* THE MAP BUTTON'S THIRD STATE. It exists only when SbHooks::Roster does, which is only
    in a skirmish; see that hook for the 1995 cycle this reproduces. */
-static bool g_sbRoster = false;
-static SbRosterRow g_sbRosterRow[SB_ROSTER_MAX];
-static int  g_sbRosterN = 0;
+extern bool g_sbRoster;
+extern SbRosterRow g_sbRosterRow[SB_ROSTER_MAX];
+extern int  g_sbRosterN;
 
 /* THIS PLAYER IS OUT OF THE MATCH AND IS WATCHING. A commander who has surrendered or
    been defeated keeps the screen -- that is the point of staying to watch -- but owns
@@ -858,14 +678,14 @@ static int  g_sbRosterN = 0;
    One flag, read in two places: sb_poll drops the build list and the two building buttons
    on the way in, so nothing is drawn and nothing is hittable, and sb_click refuses the
    same three by name in case a rectangle outlives its contents. */
-static int g_sbSpectator = 0;
+extern int g_sbSpectator;
 
 static void sb_set_spectator(int on)
 {
     g_sbSpectator = on ? 1 : 0;
 }
 
-static std::vector<unsigned char> g_sbBuf;
+extern std::vector<unsigned char> g_sbBuf;
 
 /* A FORCED POWER READING, for a gate script and nothing else (the `powerforce` verb).
    No shipped scenario starts with drain above twice production, so the one state where
@@ -874,8 +694,8 @@ static std::vector<unsigned char> g_sbBuf;
    the one place the sidebar receives them, so everything downstream -- the Power_Height
    conversion, both colour decisions and both rasterisers -- runs exactly as it would on
    a real base in that state. */
-static bool g_sbPowerForce = false;
-static int  g_sbPowerForceP = 0, g_sbPowerForceD = 0;
+extern bool g_sbPowerForce;
+extern int  g_sbPowerForceP, g_sbPowerForceD;
 
 /* THE POWER COLOUR EACH SIDEBAR PUT ON SCREEN, read back out of the pixels it rasterised
    on its last frame rather than recomputed from the numbers it was handed, so a sidebar
@@ -883,165 +703,25 @@ static int  g_sbPowerForceP = 0, g_sbPowerForceD = 0;
    drew. 0 green, 1 yellow, 2 red; -1 a frame was drawn with no known power colour in the
    sampled pixels; -2 that sidebar has not drawn since start-up or since the last
    `powerforce`. The `powerdrawn` verb prints them. */
-static int g_sbDrawnDosPower = -2, g_sbDrawnDosIndex = -1;
-static int g_sbDrawnHudPower = -2;
-static int g_sbDrawnHudCount[3] = { 0, 0, 0 };
+extern int g_sbDrawnDosPower, g_sbDrawnDosIndex;
+extern int g_sbDrawnHudPower;
+extern int g_sbDrawnHudCount[3];
 
 /* THE MISSION TIMER THE LAST FRAME PUT ON SCREEN, for the `timerdump` verb: the seconds
    and the text drawn, and whether the plate was the lit one; -1 when the last panel drawn
    showed no timer, -2 before any panel has been drawn. */
-static int  g_sbDrawnTimer = -2, g_sbDrawnTimerLight = 0;
-static char g_sbDrawnTimerText[24] = "";
+extern int  g_sbDrawnTimer, g_sbDrawnTimerLight;
+extern char g_sbDrawnTimerText[24];
 /* The engine time the countdown last passed a spoken reminder, and the reading before
    this one, so the crossing can be seen. Mission latches: sb_free resets both. */
-static float g_sbTimerFlashAt = -1.0f;
-static int   g_sbTimerLast = -1;
+extern float g_sbTimerFlashAt;
+extern int   g_sbTimerLast;
 
-/* THE TEXT AND THE PLATE OF RED ALERT'S MISSION TIMER, or false while none runs.
-   credits.cpp:118-176 prints TXT_TIME_FORMAT_HOURS "Time:%02d:%02d:%02d" when there are
-   hours and TXT_TIME_FORMAT_NO_HOURS "Time:%02d:%02d" otherwise. tab.cpp:154-159 draws
-   the plate LIT while Scen.MissionTimer < TICKS_PER_MINUTE * Rule.TimerWarning
-   (RULES.INI [General] TimerWarning=2, so under two minutes: the brain's whole seconds
-   are its ticks / 15, which makes "under 120 seconds" the same test exactly) or while
-   Map.FlasherTimer runs. logic.cpp:263-296 sets that timer to 7 frames each time a
-   spoken reminder plays, at 40, 30, 20, 10, 5, 4, 3, 2 and 1 minutes left. The brain
-   exports no FlasherTimer, so the crossing is seen here, one tick after the brain saw
-   it, and the plate lights for the same 7 frames on the engine's own clock. */
-static bool sb_mission_timer(char* text, size_t n, bool* light)
-{
-    static const int marks[] = { 1, 2, 3, 4, 5, 10, 20, 30, 40 };
-    const int t = g_sbState.valid ? g_sbState.missionTimer : -1;
-    const float now = g_sb.EffectTime ? g_sb.EffectTime() : 0.0f;
-    if (t < 0) { g_sbTimerLast = -1; return false; }
-    for (size_t k = 0; k < sizeof marks / sizeof marks[0]; k++)
-        if (g_sbTimerLast >= marks[k] * 60 && t < marks[k] * 60)
-            g_sbTimerFlashAt = now;
-    g_sbTimerLast = t;
-    if (t >= 3600)
-        snprintf(text, n, "Time:%02d:%02d:%02d", t / 3600, (t / 60) % 60, t % 60);
-    else
-        snprintf(text, n, "Time:%02d:%02d", (t / 60) % 60, t % 60);
-    *light = t < 2 * 60
-          || (g_sbTimerFlashAt >= 0.0f && now >= g_sbTimerFlashAt
-              && now - g_sbTimerFlashAt < 7.0f / 15.0f);
-    return true;
-}
+bool sb_mission_timer(char* text, size_t n, bool* light);
 
-static void sb_super_settle(void);   /* the armed special, read against this poll */
+void sb_super_settle(void);   /* the armed special, read against this poll */
 
-static void sb_poll(void)
-{
-    if (g_sbBuf.size() < (1u << 20)) g_sbBuf.resize(1u << 20);
-    g_sbState.valid = false;
-    g_sbState.missionTimer = -1;
-    g_sbState.entry.clear();
-    g_sbState.potential.clear();
-    memset(&g_sbBuf[0], 0, 4096);
-    if (!g_sb.GetState || !g_sb.GetState(GAME_STATE_SIDEBAR, 0, &g_sbBuf[0],
-                                         (unsigned)g_sbBuf.size()))
-        return;
-    const CNCSidebarStruct* s = (const CNCSidebarStruct*)&g_sbBuf[0];
-    g_sbState.valid = true;
-    g_sbState.credits = s->Credits;
-    g_sbState.creditsCounter = s->CreditsCounter;
-    g_sbState.tiberium = s->Tiberium;
-    g_sbState.maxTiberium = s->MaxTiberium;
-    g_sbState.powerProduced = s->PowerProduced;
-    g_sbState.powerDrained = s->PowerDrained;
-    if (g_sbPowerForce) {                 /* a gate's forced reading; see its declaration */
-        g_sbState.powerProduced = g_sbPowerForceP;
-        g_sbState.powerDrained = g_sbPowerForceD;
-    }
-    g_sbState.repairEnabled = s->RepairBtnEnabled;
-    g_sbState.sellEnabled = s->SellBtnEnabled;
-    g_sbState.radarActive = s->RadarMapActive;
-    g_sbState.missionTimer = s->MissionTimer;
-    /* A SPECTATOR BUILDS NOTHING. Emptied here rather than at the draw, so the strip, the
-       scroll clamp, the hit test and the click path all agree without any of them needing
-       to know why: there is simply nothing in the list. */
-    if (g_sbSpectator) {
-        g_sbState.repairEnabled = 0;
-        g_sbState.sellEnabled = 0;
-        /* AND THE RADAR STAYS ON. It is the engine's answer to "does this house own a
-           radar", and a house that has just resigned owns nothing -- so the map went
-           dark at the exact moment watching the rest of it became the whole point. The
-           shroud is already lifted for the same reason. */
-        g_sbState.radarActive = 1;
-        return;
-    }
-    if (g_sb.BuildPotential) {
-        OpenCNC3D_BuildPotentialEntry potential[OPENCNC3D_BUILD_POTENTIAL_MAX];
-        const int count = g_sb.BuildPotential(0, potential, OPENCNC3D_BUILD_POTENTIAL_MAX);
-        for (int i = 0; i < count && i < OPENCNC3D_BUILD_POTENTIAL_MAX; ++i) {
-            potential[i].name[sizeof potential[i].name - 1] = 0;
-            g_sbState.potential.push_back(potential[i].name);
-        }
-    }
-    int n = s->EntryCount[0] + s->EntryCount[1];
-    for (int i = 0; i < n; i++) {
-        const CNCSidebarEntryStruct& e = s->Entries[i];
-        SbEntry x;
-        memset(x.name, 0, sizeof(x.name));
-        strncpy(x.name, e.AssetName, sizeof(x.name) - 1);
-        x.btype = e.BuildableType;
-        x.bid = e.BuildableID;
-        x.type = (int)e.Type;
-        x.cost = e.Cost;
-        x.buildTime = e.BuildTime;
-        x.power = e.PowerProvided;
-        x.progress = e.Progress;
-        x.completed = e.Completed;
-        x.constructing = e.Constructing;
-        x.onHold = e.ConstructionOnHold;
-        x.busy = e.Busy;
-        x.column = (i < s->EntryCount[0]) ? 0 : 1;
-        for (int k = 0; k < e.PlacementListLength && k < MAX_OCCUPY_CELLS; k++)
-            x.occupy.push_back(e.PlacementList[k]);
-        g_sbState.entry.push_back(x);
-    }
-
-    /* placement mirror: GAME_STATE_PLACEMENT answering at all IS placement mode */
-    const int gw = g_sb.mapW, gh = g_sb.mapH;
-    g_sbPlacing = false;
-    if (g_sb.GetState(GAME_STATE_PLACEMENT, 0, &g_sbBuf[0], (unsigned)g_sbBuf.size())) {
-        const CNCPlacementInfoStruct* p = (const CNCPlacementInfoStruct*)&g_sbBuf[0];
-        if (p->Count == gw * gh) {
-            g_sbPlaceProx.assign((size_t)gw * gh, 0);
-            g_sbPlaceClear.assign((size_t)gw * gh, 0);
-            for (int i = 0; i < p->Count; i++) {
-                g_sbPlaceProx[i] = p->CellInfo[i].PassesProximityCheck ? 1 : 0;
-                g_sbPlaceClear[i] = p->CellInfo[i].GenerallyClear ? 1 : 0;
-            }
-            g_sbPlacing = true;
-        } else {
-            fprintf(stderr, "sidebar: placement grid is %d cells, static map says %d "
-                            "(%dx%d) -- refusing to guess\n", p->Count, gw * gh, gw, gh);
-        }
-    }
-    if (!g_sbPlacing) { g_sbPlaceIdx = -1; g_sbPlaceBType = g_sbPlaceBId = -1; }
-    if (g_sbPlacing) {
-        /* Re-resolve the index EVERY poll rather than trusting a stored one: the strip
-           is rebuilt from scratch on each poll and entries move and disappear. Identity
-           first, then the old completed-building heuristic as the fallback. */
-        g_sbPlaceIdx = -1;
-        if (g_sbPlaceBType >= 0) {
-            for (size_t i = 0; i < g_sbState.entry.size(); i++)
-                if (g_sbState.entry[i].btype == g_sbPlaceBType
-                    && g_sbState.entry[i].bid == g_sbPlaceBId)
-                    { g_sbPlaceIdx = (int)i; break; }
-        }
-    }
-    if (g_sbPlacing && g_sbPlaceIdx < 0) {
-        /* recover which entry is pending: the one that is completed and a building */
-        for (size_t i = 0; i < g_sbState.entry.size(); i++)
-            if (g_sbState.entry[i].completed && g_sbState.entry[i].type == BUILDING_TYPE)
-                { g_sbPlaceIdx = (int)i;
-                  g_sbPlaceBType = g_sbState.entry[i].btype;
-                  g_sbPlaceBId   = g_sbState.entry[i].bid; break; }
-    }
-    g_sbReady = true;
-    sb_super_settle();
-}
+void sb_poll(void);
 
 static int sb_find(const char* name)
 {
@@ -1053,37 +733,7 @@ static int sb_find(const char* name)
 
 /* ---- requests ---------------------------------------------------------------------- */
 
-/* ---- THE SUPERWEAPON NAME COLLISION -------------------------------------------------
- *  The Remaster DLL names the three specials by its own asset strings, "SW_Ion",
- *  "SW_Nuke" and "SW_AirStrike" (dllinterface.cpp:4183-4199). Every cameo pack in this
- *  project is keyed by the 1995 stems, and 1995 names them in one line:
- *
- *      sidebar.cpp:1146   static const char* _file[3] = {"ION", "ATOM", "BOMB"};
- *
- *  in SPC_ION_CANNON / SPC_NUCLEAR_BOMB / SPC_AIR_STRIKE order. So the art was never
- *  missing, the lookup was asking for a name nothing is filed under, and all three
- *  specials drew an empty cell. Translated here, at the one place the art lookup is
- *  handed a name, rather than in the brain: the brain is never forked.
- *
- *  (BOMB really is the A-10 picture in the cartridge's own cameos.pack, so the Air
- *  Strike gets the right art rather than a stand-in.) */
-static const char* sb_art_name(const char* n)
-{
-    if (!n) return "";
-    if (g_sbRa) {
-        if (!strcmp(n, "SW_SonarPulse"))    return "SONR";
-        if (!strcmp(n, "SW_Chrono") || !strcmp(n, "SW_Chrono2")) return "WARP";
-        if (!strcmp(n, "SW_ParaBomb"))      return "PBMB";
-        if (!strcmp(n, "SW_ParaInfantry"))  return "PINF";
-        if (!strcmp(n, "SW_SpyMission"))    return "CAM";
-        if (!strcmp(n, "SW_IronCurtain"))   return "INFX";
-        if (!strcmp(n, "SW_GPS"))           return "GPSS";
-    }
-    if (!strcmp(n, "SW_Ion"))       return "ION";
-    if (!strcmp(n, "SW_Nuke"))      return "ATOM";
-    if (!strcmp(n, "SW_AirStrike")) return "BOMB";
-    return n;
-}
+const char* sb_art_name(const char* n);
 
 /* ---- SUPERWEAPON TARGETING ---------------------------------------------------------
  *  A special is not built and placed, it is FIRED at a cell, so it needs a mode of its
@@ -1104,16 +754,16 @@ static const char* sb_art_name(const char* n)
  *  cases read to the player as the reported symptom: no targeting cursor, and a click
  *  that launches nothing while the log still claims a launch. The buildable type and id
  *  below are the engine's own identifiers for the special and survive any rebuild. */
-static bool g_sbSuperOn = false;
+extern bool g_sbSuperOn;
 /* The last special the player fired, and a count of them (a structure's model plays its own
    part of it: the Iron Curtain's sphere, ebld_mod.h RA_DRIVE) */
-static char g_sbSuperFiredName[16] = {0};
-static int  g_sbSuperFiredSerial = 0;
-static char g_sbSuperName[16] = {0};
-static int  g_sbSuperBType = 0, g_sbSuperBId = 0;
+extern char g_sbSuperFiredName[16];
+extern int  g_sbSuperFiredSerial;
+extern char g_sbSuperName[16];
+extern int  g_sbSuperBType, g_sbSuperBId;
 /* Red Alert's Chronosphere and Iron Curtain can miss and stay armed after a click; see
    sb_super_engine_arm below for the whole of it. */
-static bool g_sbSuperPending = false;   /* a held shot went out; its verdict is not in yet */
+extern bool g_sbSuperPending;   /* a held shot went out; its verdict is not in yet */
 
 static bool sb_super_can_miss(void)
 {
@@ -1142,124 +792,13 @@ static void sb_super_disarm(const char* why)
     fflush(stdout);
 }
 
-/* Arming, transcribed from sidebar.cpp:2304-2307: enter targeting mode, clear the
-   selection, and say "select target". The clear is what makes the targeting cursor
-   reachable at all, because the engine reads IsTargettingMode only in the no-selection
-   arm of its cursor logic (display.cpp:3279-3327) and so do we. */
-static void sb_super_arm(const SbEntry& e)
-{
-    g_sbSuperOn = true;
-    g_sbSuperPending = false;
-    memset(g_sbSuperName, 0, sizeof(g_sbSuperName));
-    strncpy(g_sbSuperName, e.name, sizeof(g_sbSuperName) - 1);
-    g_sbSuperBType = e.btype;
-    g_sbSuperBId = e.bid;
-    printf("SUPER|arm|%s|id=%d\n", g_sbSuperName, g_sbSuperBId);
-    fflush(stdout);
-    if (g_sb.Unselect) g_sb.Unselect();
-    if (g_sb.Speak) g_sb.Speak(33);      /* sfx_vox[33] SELECT1, VOX_SELECT_TARGET */
-}
+void sb_super_arm(const SbEntry& e);
 
-/* Fire at ENGINE PIXELS. The caller owns the pixel conversion because it owns the
-   camera; this only knows which special is armed. */
-static bool sb_super_fire(int px, int py)
-{
-    if (!g_sbSuperOn) return false;
-    if (!g_sb.SuperWeaponReq) {
-        printf("SUPER|fire|%s|NO INPUT EXPORTS\n", g_sbSuperName);
-        fflush(stdout);
-        g_sbSuperOn = false;
-        return false;
-    }
-    g_sb.SuperWeaponReq(SUPERWEAPON_REQUEST_PLACE_SUPER_WEAPON, 0,
-                        g_sbSuperBType, g_sbSuperBId, px, py);
-    printf("SUPER|fire|%s|id=%d|enginepx=%d,%d\n", g_sbSuperName, g_sbSuperBId, px, py);
-    fflush(stdout);
-    if (sb_super_can_miss()) {
-        /* Still armed: the engine's verdict decides (sb_super_settle, sb_super_engine_arm). */
-        g_sbSuperPending = true;
-        return true;
-    }
-    snprintf(g_sbSuperFiredName, sizeof g_sbSuperFiredName, "%s", g_sbSuperName);
-    g_sbSuperFiredSerial++;
-    g_sbSuperOn = false;           /* one shot arms one launch */
-    return true;
-}
+bool sb_super_fire(int px, int py);
 
-/* ---- RED ALERT'S TWO-CLICK CHRONOSPHERE, AND THE SPECIALS THAT CAN MISS --------------
- *  The Chronosphere is fired twice. The first shot names a unit: the engine's
- *  Place_Special_Blast (house.cpp, SPC_CHRONOSPHERE) looks for one of the player's own
- *  units, infantry or ships on the clicked cell, and when it finds one it remembers it as
- *  UnitToTeleport, switches its targeting mode to SPC_CHRONO2 and raises
- *  CALLBACK_EVENT_SPECIAL_WEAPON_TARGETTING, because in this DLL the targeting state lives
- *  on the front end's side. The second shot is SPC_CHRONO2 at the destination cell, which
- *  is what moves the unit and spends the charge. A host that ignores the event therefore
- *  never sends the second shot: the click after the first lands as an ordinary click, the
- *  unit stays where it was and the Chronosphere stays charged. sb_super_engine_arm is the
- *  host's half of that event. The Chrono Tank's own jump (unit.cpp, UNIT_CHRONOTANK)
- *  raises the same event and is answered the same way.
- *
- *  THE FIRST SHOT CAN MISS, AND SO CAN THE IRON CURTAIN. Clicked on bare ground, an
- *  enemy or (for the curtain) a soldier, Place_Special_Blast finds nothing to act on and
- *  leaves the targeting mode as it was, so in the 1996 game the cursor stays up and the
- *  next click tries again; the mode is only cleared by a shot that worked. The other
- *  Red Alert specials act on any cell and never miss, so they keep the one-shot rule.
- *  For these two the click leaves the special armed and the engine's answer settles it:
- *  the targeting event (the Chronosphere found its unit), or the sidebar entry no longer
- *  ready (the Iron Curtain was spent). Tiberian Dawn's three always fire and are never
- *  held. */
-/* The engine has entered a targeting mode on its own and wants the next click aimed. No
-   selection clear and no "select target": the 1996 game says nothing between the
-   Chronosphere's two clicks, and its selection is already empty, because arming the
-   first one cleared it. Called from the event callback, inside the engine's tick, so it
-   only sets state; nothing here calls back into the engine. */
-static void sb_super_engine_arm(const char* name, int btype, int bid)
-{
-    g_sbSuperOn = true;
-    g_sbSuperPending = false;
-    memset(g_sbSuperName, 0, sizeof(g_sbSuperName));
-    strncpy(g_sbSuperName, name, sizeof(g_sbSuperName) - 1);
-    g_sbSuperBType = btype;
-    g_sbSuperBId = bid;
-    printf("SUPER|arm|%s|id=%d|by=engine\n", g_sbSuperName, g_sbSuperBId);
-    fflush(stdout);
-}
+void sb_super_engine_arm(const char* name, int btype, int bid);
 
-/* Read once per sidebar poll. A held special is disarmed when its sidebar entry is no
-   longer ready (the shot spent it, which is when the Iron Curtain's sphere plays) or is
-   gone (the building that gives it was lost, which also ends the 1996 targeting mode,
-   house.cpp Super_Weapon_Handler). SW_Chrono2 has no sidebar entry of its own, and the
-   Chrono Tank raises it with no Chronosphere at all, so it is left to its one shot. */
-static void sb_super_settle(void)
-{
-    if (!g_sbRa || !g_sbSuperOn || !sb_super_can_miss()) return;
-    const int i = sb_find(g_sbSuperName);
-    const char* why = i < 0 ? "gone" : (!g_sbState.entry[i].completed ? "spent" : NULL);
-    if (!why) return;
-    if (g_sbSuperPending && i >= 0) {
-        snprintf(g_sbSuperFiredName, sizeof g_sbSuperFiredName, "%s", g_sbSuperName);
-        g_sbSuperFiredSerial++;
-    }
-    g_sbSuperPending = false;
-    sb_super_disarm(why);
-}
-
-static void sb_request(SidebarRequestEnum r, int idx, short cx, short cy)
-{
-    if (idx < 0 || idx >= (int)g_sbState.entry.size() || !g_sb.SidebarReq) return;
-    const SbEntry& e = g_sbState.entry[idx];
-    /* EVERY PLACEMENT THAT LEAVES FOR THE ENGINE IS SAID, HERE, where it leaves. The
-       SIDEBAR-PLACE line in sb_place_at is printed before the placement is judged, so it
-       reads the same whether a placement was refused on this side or sent anyway; this
-       line is the only one that tells the two apart. The absolute cell is printed beside
-       the grid cell the request carries. */
-    if (r == SIDEBAR_REQUEST_PLACE) {
-        printf("SIDEBAR-REQUEST|PLACE|%s|cell=%d,%d|grid=%d,%d\n", e.name,
-               cx + g_sb.mapX, cy + g_sb.mapY, cx, cy);
-        fflush(stdout);
-    }
-    g_sb.SidebarReq(r, 0, e.btype, e.bid, cx, cy);
-}
+void sb_request(SidebarRequestEnum r, int idx, short cx, short cy);
 
 /* THE LAST THING THE SIDEBAR WAS ASKED TO BUILD, remembered here and nowhere else
    because this is the single funnel every start goes through: the cameo click, the
@@ -1269,7 +808,7 @@ static void sb_request(SidebarRequestEnum r, int idx, short cx, short cy)
    A NAME AND NOT AN INDEX, for the reason the build queue already gives: the strip is
    rebuilt from scratch on every poll and entries move and vanish, so a stored index would
    point at whatever slid into that slot. */
-static char g_sbLastBuilt[16] = "";
+extern char g_sbLastBuilt[16];
 
 static void sb_start(int idx)
 {
@@ -1303,33 +842,9 @@ static void sb_start(int idx)
  *  Called BEFORE the request leaves, so it reads the state the player clicked on. Speech
  *  only: nothing here touches the engine, so a lockstep match cannot drift on it. */
 #define SB_FUNDS_LOW 100     /* house.cpp: Available_Money() < 100 is the engine's own test */
-static bool sb_funds_short(const SbEntry& e, long long* money_out, int* owed_out)
-{
-    if (g_sbRa || !g_sbState.valid || !g_sb.NoFunds) return false;
-    if (e.type == SPECIAL || e.completed || e.constructing) return false;
-    if (e.busy && !e.onHold) return false;
-    const long long money = (long long)g_sbState.credits + (long long)g_sbState.tiberium;
-    float left = e.onHold ? 1.0f - e.progress : 1.0f;
-    if (left < 0.0f) left = 0.0f;
-    const int owed = (int)((float)e.cost * left + 0.5f);
-    if (money_out) *money_out = money;
-    if (owed_out) *owed_out = owed;
-    return owed > 0 && money < owed && money < SB_FUNDS_LOW;
-}
+bool sb_funds_short(const SbEntry& e, long long* money_out, int* owed_out);
 
-/* A start the player asked for: the cameo click and the repeat-last-build key. The queue
-   pump and the script's build verb call sb_start directly and stay silent. */
-static void sb_start_by_player(int idx)
-{
-    if (idx < 0 || idx >= (int)g_sbState.entry.size()) return;
-    char name[16];
-    snprintf(name, sizeof name, "%s", g_sbState.entry[idx].name);
-    long long money = 0;
-    int owed = 0;
-    const bool short_of_money = sb_funds_short(g_sbState.entry[idx], &money, &owed);
-    sb_start(idx);
-    if (short_of_money) g_sb.NoFunds(name, money, owed);
-}
+void sb_start_by_player(int idx);
 
 /* ================================================================================
  *  BUILD QUEUEING, Red Alert 2 style: click a cameo again and another one is queued.
@@ -1381,12 +896,12 @@ static void sb_start_by_player(int idx)
    own card and keep that card while the run counts down, whichever item of it is in the
    factory. */
 struct SbQItem { std::pair<int,int> key; int run; };
-static std::deque<SbQItem> g_sbQ[SB_QCATS];
+extern std::deque<SbQItem> g_sbQ[SB_QCATS];
 /* The run of the item in each category's factory, as far as the queue knows it. */
 struct SbActiveRun { std::pair<int,int> key; int run; };
-static SbActiveRun g_sbActiveRun[SB_QCATS];
-static int g_sbRunSerial = 0;
-static bool g_sbQueueOn = true;            /* --noqueue is the A/B */
+extern SbActiveRun g_sbActiveRun[SB_QCATS];
+extern int g_sbRunSerial;
+extern bool g_sbQueueOn;            /* --noqueue is the A/B */
 #define SB_QUEUE_MAX 9                     /* per unit type: one digit is what fits the cameo */
 
 static int eh_category(const SbEntry& e);   /* the category numbering, defined with the HUD */
@@ -1475,8 +990,8 @@ struct SbOpenStart {
     std::pair<int,int> key;
     int tick;                     /* the pump tick it was sent on */
 };
-static SbOpenStart g_sbOpen[SB_QCATS];
-static int g_sbPumpTick = 0;                              /* one per pump call, one per engine frame */
+extern SbOpenStart g_sbOpen[SB_QCATS];
+extern int g_sbPumpTick;                              /* one per pump call, one per engine frame */
 #define SB_QUEUE_WAIT 60
 
 static void sb_queue_clear(void)
@@ -1494,119 +1009,16 @@ static bool sb_cat_occupied(const SbEntry& e)
     return e.busy || !g_sbQ[c].empty() || g_sbOpen[c].on;
 }
 
-static void sb_queue_pump(void)
-{
-    g_sbPumpTick++;
-    if (!g_sbQueueOn || !g_sbState.valid) return;
-    bool fired = false;
-    for (int c = 0; c < SB_QCATS; c++) {
-        std::deque<SbQItem>& q = g_sbQ[c];
-        SbOpenStart& o = g_sbOpen[c];
-        /* The entry left the strip entirely -- the last building that could make it
-           died. Drop every one of it and SAY SO; a silent drop looks like the queue
-           quietly not working. */
-        for (size_t k = 0; k < q.size(); ) {
-            const std::pair<int,int> key = q[k].key;
-            if (sb_find_key(key) >= 0) { k++; continue; }
-            const int n = sb_qcount(c, key);
-            printf("SBQUEUE|drop|btype=%d|bid=%d|n=%d|reason=gone\n", key.first, key.second, n);
-            fflush(stdout);
-            for (size_t j = 0; j < q.size(); ) { if (q[j].key == key) q.erase(q.begin() + j); else j++; }
-            if (o.on && o.key == key) o.on = false;
-        }
-        if (o.on) {
-            const int idx = sb_find_key(o.key);
-            if (idx < 0) {
-                o.on = false;
-            } else {
-                const SbEntry& e = g_sbState.entry[idx];
-                if (e.constructing || e.onHold || e.completed) {
-                    /* The factory took it: now it counts. */
-                    o.on = false;
-                    if (o.queued && !q.empty() && q.front().key == o.key) {
-                        g_sbActiveRun[c].key = o.key; g_sbActiveRun[c].run = q.front().run;
-                        q.pop_front();
-                        printf("SBQUEUE|took|%s|btype=%d|bid=%d|left=%d\n",
-                               e.name, e.btype, e.bid, sb_qcount(c, o.key));
-                        fflush(stdout);
-                    }
-                    continue;          /* it is building now, so the category is busy */
-                }
-                if (g_sbPumpTick - o.tick < SB_QUEUE_WAIT) continue;
-                o.on = false;
-                if (o.queued) {
-                    printf("SBQUEUE|lost|%s|btype=%d|bid=%d|after=%d|retrying\n",
-                           e.name, e.btype, e.bid, g_sbPumpTick - o.tick);
-                } else {
-                    printf("SBQUEUE|untaken|%s|btype=%d|bid=%d|after=%d\n",
-                           e.name, e.btype, e.bid, g_sbPumpTick - o.tick);
-                }
-                fflush(stdout);
-            }
-        }
-        if (fired || q.empty()) continue;
-        /* THE FRONT MAY WAIT WITHOUT HOLDING UP THE REST. Busy is category-wide while the
-           factory works, so then nothing in the category is startable and the loop below
-           finds nothing. But one type can be refused on its own while the factory is idle:
-           Red Alert's Yak and MiG read busy while every Airfield already has its plane
-           (HouseClass::Is_Hack_Prevented, which the 1996 sidebar darkened the cameo for).
-           Such an item keeps its place and costs nothing until an Airfield is free; the
-           first startable item behind it goes to the front and is built instead, so a
-           waiting Yak does not stop the helicopters queued after it. */
-        int k = 0, idx = -1;
-        for (; k < (int)q.size(); k++) {
-            const int i = sb_find_key(q[k].key);
-            if (i < 0) continue;
-            const SbEntry& x = g_sbState.entry[i];
-            if (!x.busy && !x.constructing && !x.completed && !x.onHold) { idx = i; break; }
-        }
-        if (idx < 0) continue;
-        if (k > 0) {
-            const SbQItem moved = q[k];
-            const int fi = sb_find_key(q.front().key);
-            printf("SBQUEUE|wait|%s|btype=%d|bid=%d|behind=%s\n",
-                   fi >= 0 ? g_sbState.entry[fi].name : "-", q.front().key.first,
-                   q.front().key.second, g_sbState.entry[idx].name);
-            q.erase(q.begin() + k);
-            q.push_front(moved);
-        }
-        const SbEntry& e = g_sbState.entry[idx];
-        {
-            sb_start(idx);
-            o.on = true; o.queued = true; o.key = q.front().key; o.tick = g_sbPumpTick;
-            printf("SBQUEUE|pump|%s|btype=%d|bid=%d|left=%d\n",
-                   e.name, e.btype, e.bid, sb_qcount(c, o.key) - 1);
-            fflush(stdout);
-            fired = true;                  /* one per engine frame, maximum */
-        }
-    }
-}
+void sb_queue_pump(void);
 
-static bool sb_queueable(const SbEntry& e)
-{
-    /* Infantry, vehicles, aircraft and Red Alert's ships. BUILDINGS are excluded on
-       purpose and it is not a dodge: a finished building does not auto-exit its factory
-       (sidebar.cpp:1704-1709 has no PLACE event for RTTI_BUILDING), so it sits completed
-       and busy until a human places it. A building queue needs a "hold the next one until
-       this one is placed" rung and deserves its own decision. */
-    return e.type == INFANTRY_TYPE || e.type == UNIT_TYPE || e.type == AIRCRAFT_TYPE || (g_sbRa && e.type == VESSEL_TYPE);
-}
+bool sb_queueable(const SbEntry& e);
 
 static int sb_queued(const SbEntry& e)
 {
     return sb_qcount(sb_qcat(e), std::make_pair(e.btype, e.bid));
 }
 
-/* The entry in a category's factory: building or held, not yet finished. */
-static int sb_active_index(int cat)
-{
-    for (size_t i = 0; i < g_sbState.entry.size(); i++) {
-        const SbEntry& e = g_sbState.entry[i];
-        if (e.type == SPECIAL || sb_qcat(e) != cat) continue;
-        if ((e.constructing || e.onHold) && !e.completed) return (int)i;
-    }
-    return -1;
-}
+int sb_active_index(int cat);
 
 /* The run of the item in a category's factory. One started some other way (the script's
    build verb, a loaded game) gets a run of its own the first time it is asked about. */
@@ -1619,72 +1031,9 @@ static int sb_active_run(int cat, std::pair<int,int> key)
     return g_sbActiveRun[cat].run;
 }
 
-/* Add one to the back of the entry's category, unless that unit type already has
-   SB_QUEUE_MAX waiting. Returns how many of it are queued afterwards. */
-static int sb_queue_add(const SbEntry& e)
-{
-    const int c = sb_qcat(e);
-    const std::pair<int,int> key(e.btype, e.bid);
-    int n = sb_qcount(c, key);
-    if (n >= SB_QUEUE_MAX) return n;
-    /* The same type straight after the last item, or after the one in the factory,
-       continues that run; anything else starts a new one. */
-    std::deque<SbQItem>& q = g_sbQ[c];
-    SbQItem it; it.key = key; it.run = 0;
-    if (!q.empty()) {
-        if (q.back().key == key) it.run = q.back().run;
-    } else {
-        const int a = sb_active_index(c);
-        if (a >= 0 && g_sbState.entry[a].btype == key.first && g_sbState.entry[a].bid == key.second)
-            it.run = sb_active_run(c, key);
-        else if (g_sbOpen[c].on && g_sbOpen[c].key == key && g_sbActiveRun[c].key == key)
-            it.run = g_sbActiveRun[c].run;      /* a start not yet taken */
-    }
-    if (!it.run) it.run = ++g_sbRunSerial;
-    q.push_back(it);
-    return n + 1;
-}
+int sb_queue_add(const SbEntry& e);
 
-/* Take the LAST queued one of this unit type off (the one that would have been built
-   last). Returns how many are left. A start already sent for the front of the queue is
-   in the engine's hands: the item is no longer counted, but the category stays occupied
-   until the factory takes or drops it, so nothing is fired alongside it. */
-static int sb_queue_sub(const SbEntry& e)
-{
-    const int c = sb_qcat(e);
-    const std::pair<int,int> key(e.btype, e.bid);
-    std::deque<SbQItem>& q = g_sbQ[c];
-    for (size_t k = q.size(); k-- > 0; ) {
-        if (q[k].key != key) continue;
-        if (k == 0 && g_sbOpen[c].on && g_sbOpen[c].queued && g_sbOpen[c].key == key)
-            g_sbOpen[c].queued = false;
-        q.erase(q.begin() + k);
-        /* Taking an item out can close a gap between two runs of one type: Medium Tank,
-           Jeep, Medium Tank with the Jeep removed is one unbroken run of tanks again. The
-           later run joins the earlier one, so the strip keeps ONE card for it and that
-           card does not swap for another when the first tank leaves the factory. The
-           earlier run is the item before the gap, or the item in the factory when the gap
-           was at the front. */
-        if (k < q.size()) {
-            int joinRun = 0;
-            if (k > 0) {
-                if (q[k - 1].key == q[k].key) joinRun = q[k - 1].run;
-            } else {
-                const int a = sb_active_index(c);
-                if (a >= 0 && g_sbState.entry[a].btype == q[0].key.first &&
-                    g_sbState.entry[a].bid == q[0].key.second &&
-                    g_sbActiveRun[c].key == q[0].key && g_sbActiveRun[c].run)
-                    joinRun = g_sbActiveRun[c].run;
-            }
-            if (joinRun && joinRun != q[k].run) {
-                const int oldRun = q[k].run;
-                for (size_t j = k; j < q.size() && q[j].run == oldRun; j++) q[j].run = joinRun;
-            }
-        }
-        break;
-    }
-    return sb_qcount(c, key);
-}
+int sb_queue_sub(const SbEntry& e);
 
 /* WHAT A LEFT CLICK ON A BUILDABLE DOES, decided once for the cameo click and the
    rebuild-last hotkey so the two cannot disagree:
@@ -1696,37 +1045,7 @@ static int sb_queue_sub(const SbEntry& e)
    The order matters. A held unit must resume rather than queue another, and a click on a
    different cameo of a busy category must queue rather than be refused. */
 enum SbClickBuild { SBCB_NONE, SBCB_START, SBCB_QUEUED };
-static SbClickBuild sb_click_build(int idx)
-{
-    if (idx < 0 || idx >= (int)g_sbState.entry.size()) return SBCB_NONE;
-    const SbEntry& e = g_sbState.entry[idx];
-    const bool qable = g_sbQueueOn && sb_queueable(e);
-    if (e.onHold || e.completed) { sb_start_by_player(idx); return SBCB_START; }
-    if (qable && (e.constructing || sb_cat_occupied(e))) {
-        const int c = sb_qcat(e);
-        if (!e.constructing) {
-            /* Queued behind something else: say what held the category, so a gate can
-               tell a click caught inside a match's order lookahead (open=1, busy=0)
-               from one behind a factory already at work. */
-            printf("SBQUEUE|behind|%s|busy=%d|waiting=%d|open=%d\n", e.name,
-                   e.busy ? 1 : 0, (int)g_sbQ[c].size(), g_sbOpen[c].on ? 1 : 0);
-        }
-        const int n = sb_queue_add(e);
-        printf("SBQUEUE|add|%s|btype=%d|bid=%d|n=%d\n", e.name, e.btype, e.bid, n);
-        fflush(stdout);
-        return SBCB_QUEUED;
-    }
-    if (e.constructing) return SBCB_NONE;
-    sb_start_by_player(idx);
-    if (qable) {
-        const int c = sb_qcat(e);
-        SbOpenStart& o = g_sbOpen[c];
-        o.on = true; o.queued = false; o.key = std::make_pair(e.btype, e.bid);
-        o.tick = g_sbPumpTick;
-        g_sbActiveRun[c].key = o.key; g_sbActiveRun[c].run = ++g_sbRunSerial;
-    }
-    return SBCB_START;
-}
+SbClickBuild sb_click_build(int idx);
 static void sb_hold(int idx)  { sb_request(SIDEBAR_REQUEST_HOLD_CONSTRUCTION, idx, 0, 0); }
 static void sb_cancel(int idx){ sb_request(SIDEBAR_REQUEST_CANCEL_CONSTRUCTION, idx, 0, 0); }
 
@@ -1734,29 +1053,9 @@ static void sb_cancel(int idx){ sb_request(SIDEBAR_REQUEST_CANCEL_CONSTRUCTION, 
    definition of "a building is pending placement". */
 static bool sb_placing(void) { return g_sbPlacing; }
 
-static void sb_start_placement(int idx)
-{
-    sb_request(SIDEBAR_REQUEST_START_PLACEMENT, idx, 0, 0);
-    g_sbPlaceIdx = idx;
-    if (idx >= 0 && idx < (int)g_sbState.entry.size()) {
-        g_sbPlaceBType = g_sbState.entry[idx].btype;
-        g_sbPlaceBId   = g_sbState.entry[idx].bid;
-    }
-}
+void sb_start_placement(int idx);
 
-static void sb_cancel_placement(void)
-{
-    /* Cancel from the REMEMBERED identity, not from the index, so this still reaches the
-       engine when the strip no longer holds the entry -- which is exactly the case that
-       used to strand the player in placement mode. */
-    if (g_sbPlaceBType >= 0 && g_sb.SidebarReq)
-        g_sb.SidebarReq(SIDEBAR_CANCEL_PLACE, 0, g_sbPlaceBType, g_sbPlaceBId, 0, 0);
-    else if (g_sbPlaceIdx >= 0)
-        sb_request(SIDEBAR_CANCEL_PLACE, g_sbPlaceIdx, 0, 0);
-    g_sbPlacing = false;
-    g_sbPlaceIdx = -1;
-    g_sbPlaceBType = g_sbPlaceBId = -1;
-}
+void sb_cancel_placement(void);
 
 /* Absolute engine cell -> placement grid index, or -1 if off the grid. */
 static int sb_grid_index(int cellx, int celly)
@@ -1787,113 +1086,15 @@ static bool sb_on_play_map(int cellx, int celly)
         && celly >= g_sb.playY && celly < g_sb.playY + g_sb.playH;
 }
 
-/* Every cell the pending building would cover, bib included, is on the playable map. */
-static bool sb_footprint_on_map(int cellx, int celly)
-{
-    if (g_sbPlaceIdx < 0 || g_sbPlaceIdx >= (int)g_sbState.entry.size()) return false;
-    const SbEntry& e = g_sbState.entry[g_sbPlaceIdx];
-    const int origin = celly * SB_STRIDE + cellx;
-    for (size_t k = 0; k < e.occupy.size(); k++) {
-        const int c = origin + e.occupy[k];
-        if (!sb_on_play_map(c % SB_STRIDE, c / SB_STRIDE)) return false;
-    }
-    return true;
-}
+bool sb_footprint_on_map(int cellx, int celly);
 
-/* Would the pending building be legal with its ORIGIN on this absolute cell?
-   Proximity on the origin (the engine folded the footprint into that test, but not the
-   map's edge), every occupied cell generally clear, and every occupied cell on the
-   playable map. */
-static bool sb_legal_origin(int cellx, int celly)
-{
-    if (!g_sbPlacing || g_sbPlaceIdx < 0
-        || g_sbPlaceIdx >= (int)g_sbState.entry.size()) return false;
-    int oi = sb_grid_index(cellx, celly);
-    if (oi < 0 || !g_sbPlaceProx[oi]) return false;
-    if (!sb_footprint_on_map(cellx, celly)) return false;
-    const SbEntry& e = g_sbState.entry[g_sbPlaceIdx];
-    int origin = celly * SB_STRIDE + cellx;
-    for (size_t k = 0; k < e.occupy.size(); k++) {
-        int c = origin + e.occupy[k];
-        int i = sb_grid_index(c % SB_STRIDE, c / SB_STRIDE);
-        if (i < 0 || !g_sbPlaceClear[i]) return false;
-    }
-    return true;
-}
+bool sb_legal_origin(int cellx, int celly);
 
-/* WHY THIS ORIGIN WAS REFUSED, in one word, or NULL when there is no word to give.
+const char* sb_place_blocker(int cellx, int celly);
 
-   The engine's verdict is a bit with no reason attached, so the footprint is walked in
-   the same order sb_legal_origin walks it and the first cell that will not take a
-   foundation is put to the host. Turning "no" into "no, there is a tree here" is the
-   whole difference between a rule and a bug.
+bool sb_place_at(int cellx, int celly);
 
-   OUT OF RANGE IS A DIFFERENT REFUSAL and must not borrow this one's words. The cursor
-   still paints red outside the proximity region, and naming a tree under a footprint
-   that was never going to be allowed there anyway would be a true sentence answering
-   the wrong question, so the proximity test comes first and silences everything else.
-
-   A footprint cell off the grid is left unnamed rather than guessed at: the host has no
-   object out there to name. */
-static const char* sb_place_blocker(int cellx, int celly)
-{
-    if (!g_sb.CellBlocker || !g_sbPlacing || g_sbPlaceIdx < 0
-        || g_sbPlaceIdx >= (int)g_sbState.entry.size()) return 0;
-    int oi = sb_grid_index(cellx, celly);
-    if (oi < 0 || !g_sbPlaceProx[oi]) return 0;
-    const SbEntry& e = g_sbState.entry[g_sbPlaceIdx];
-    int origin = celly * SB_STRIDE + cellx;
-    for (size_t k = 0; k < e.occupy.size(); k++) {
-        int c = origin + e.occupy[k];
-        int cxx = c % SB_STRIDE, cyy = c / SB_STRIDE;
-        int i = sb_grid_index(cxx, cyy);
-        if (i < 0 || g_sbPlaceClear[i]) continue;
-        const char* n = g_sb.CellBlocker(cxx, cyy);
-        if (n && *n) return n;
-    }
-    return 0;
-}
-
-/* Commit. cell_x/cell_y handed to the DLL are GRID indices, not engine cells. */
-static bool sb_place_at(int cellx, int celly)
-{
-    if (!g_sbPlacing || g_sbPlaceIdx < 0) return false;
-    int gx = cellx - g_sb.mapX, gy = celly - g_sb.mapY;
-    if (gx < 0 || gy < 0 || gx >= g_sb.mapW || gy >= g_sb.mapH) return false;
-    const bool onmap = sb_footprint_on_map(cellx, celly);
-    printf("SIDEBAR-PLACE|%s|cell=%d,%d|grid=%d,%d|legal=%d%s\n",
-           g_sbState.entry[g_sbPlaceIdx].name, cellx, celly, gx, gy,
-           sb_legal_origin(cellx, celly) ? 1 : 0,
-           onmap ? "" : "|REFUSED off the map");
-    /* A FOUNDATION OFF THE MAP IS NOT SENT. The engine would refuse it when the order runs
-       (sb_on_play_map), and in a lockstep match placement mode has already ended by then,
-       so the player would lose the cursor with the building still in its factory and
-       nothing said. Refused here, placement mode stays on and the refusal is said in the
-       engine's own words. Every other refusal still goes to the engine, which stays the
-       authority on the ground itself. */
-    if (!onmap) {
-        fflush(stdout);
-        if (g_sb.SayCannotPlace) g_sb.SayCannotPlace();
-        return false;
-    }
-    sb_request(SIDEBAR_REQUEST_PLACE, g_sbPlaceIdx, (short)gx, (short)gy);
-    g_sbLastPlaceX = cellx;
-    g_sbLastPlaceY = celly;
-    return true;
-}
-
-/* First legal origin, scanning the grid in reading order. Used by the script's
-   "place NAME auto" so a headless run needs no hand-picked cell. */
-static bool sb_first_legal(int* cx, int* cy)
-{
-    if (!g_sbPlacing) return false;
-    for (int y = 0; y < g_sb.mapH; y++)
-        for (int x = 0; x < g_sb.mapW; x++)
-            if (sb_legal_origin(g_sb.mapX + x, g_sb.mapY + y)) {
-                *cx = g_sb.mapX + x; *cy = g_sb.mapY + y; return true;
-            }
-    return false;
-}
+bool sb_first_legal(int* cx, int* cy);
 
 /* ==================================================================================== *
  *  Layout and drawing
@@ -1926,161 +1127,14 @@ struct GunHudLayout {
     bool compact;
 };
 
-static GunHudLayout sb_gun_layout(int fbw, int fbh)
-{
-    const int scale = std::max(1, std::min(fbw / 850, fbh / 500));
-    const int width = fbw / scale;
-    const bool compact = width < 570;
-    const int radar_w = compact ? DB_RAD_I_WIDTH + 4 : 184;
-    const int radar_x = fbw - (radar_w + 8) * scale;
-    return {scale, std::max(0, std::min(452, width - radar_w - 24)),
-            36 + 16 * g_sb.GunPlayers, radar_x, radar_w, compact ? DB_RAD_I_HEIGHT + 4 : 187,
-            radar_x + (compact ? 2 : 11) * scale, (compact ? 10 : 21) * scale,
-            compact ? DB_RAD_I_WIDTH : 160, compact ? DB_RAD_I_HEIGHT : 144, compact};
-}
+GunHudLayout sb_gun_layout(int fbw, int fbh);
 
 static int sb_td_classic_view_w()
 {
     return g_sb.GunPlayers ? 320 : 240;
 }
 
-static void sb_layout(int fbw, int fbh)
-{
-    /* Scene fallback and mode switching can change Enabled between draws. Never show TD art in RA. */
-    if(g_sbRa)g_hudNew=sb_hud_active();
-    if (g_sb.Layout) g_sb.Layout(fbw, fbh);
-    /* The magnification is WHOLE-NUMBER for both HUDs, for the same reason: anything else
-       resamples pixel art. The two differ only in how tall one native screen is, 200 rows
-       for the DOS bar and 480 for the 640x480 one.
-
-       This branch used to allow HALF steps, so a 720-row window drew the bar at 1.5x to
-       fill the height exactly. GL_NEAREST does not save you there: at 1.5x one source
-       pixel in every two is doubled and the other is not, so glyph stems come out
-       alternately 1 and 2 screen pixels wide. the project owner read that off the screen as the cameo
-       captions being "slightly scrambled, not 1:1", and he was right - it was never the
-       cameo art, it was this line.
-
-       It also shrank the cursor: g_dbScale took the whole part of 1.5, so the pointer
-       drew at 1x over a 1.5x panel.
-
-       The cost of insisting on whole numbers is letterboxing: 720 rows now draw the bar
-       at 1x and centre it. Run the window at a multiple of 480 - 960 is 2x - to fill the
-       height AND stay pixel-exact. The launchers do that. */
-    if (sb_hud_active()) {
-        /* ON A RETINA WINDOW the zoom is chosen in window POINTS and then multiplied by the
-           whole pixels per point (g_fxHidpi, 1 on any other window), so the bar stays the
-           physical size it has on a 1x window: chosen straight from the doubled pixel
-           height, the rounding could land one whole step larger. */
-        const int hp = g_fxHidpi > 1 ? g_fxHidpi : 1;
-        int s = (fbh / hp) / (eh_enabled()?EH_MAX_H:H6_BAR_H);
-        if (s < 1) s = 1;
-        /* ONE ZOOM UP WHEN THE FULL HOUSING LEAVES A QUARTER OF THE WINDOW EMPTY. The tabbed
-           HUD grows into spare height by adding build rows, so its "largest zoom that
-           fits" need not be the one at which all of its rows fit. Taken literally that
-           rule drew it at 1x, 693 rows tall, on any window between 693 and 1385 rows: a
-           1080-row screen (or a window just short of 1440) showed the bar over the top two
-           thirds or the top half with the rest empty, and since -2x of 1x is still 1x the
-           UI scale row changed nothing either. The next zoom is taken when the 1x housing
-           covers less than three quarters of the height and the next zoom still leaves
-           room for four build rows (TD: 309 + 4 x 48 = 501 native rows; RA's taller rows
-           need only three for the same 501). The width rule below still has the last
-           word. */
-        if (eh_enabled()) {
-            const int pts = fbh / hp;
-            if (EH_MAX_H * s * 4 < pts * 3 && pts / (s + 1) >= 501) s++;
-        }
-        while (s > 1 && H6_BAR_W * s * 3 > fbw / hp) s--;
-        /* THE UI SCALE: the largest zoom divided by the player's divisor and
-           ROUNDED to a whole number, never below 1. Whole numbers only, for the reason
-           the comment above gives: at 1692 rows the largest is 3, so -2x is 3/2 rounded
-           to 2 and -3x and -4x are both 1. The rows and the width follow the zoom below,
-           so a smaller bar shows more build rows, which is the point of it. */
-        if (g_sbUiDiv > 1) {
-            const int t = (s + g_sbUiDiv / 2) / g_sbUiDiv;
-            s = t < 1 ? 1 : t;
-        }
-        s *= hp;
-        g_h6Scale = (float)s;
-        g_dbScale = s;                                   /* same scale: the cursor matches */
-        /* THE LETTERBOX IS SPENT ON BUILD ROWS INSTEAD OF BLACK. The whole-number zoom
-           above is kept exactly as it was -- pixel-exactness is not negotiable, and the
-           comment over it explains why -- so what is left over is height the bar can
-           GROW into rather than height it has to be centred in. At 1692 rows the zoom is
-           3, that leaves 564 bar-pixels against an authored 480, and 84 of those buy one
-           more row of two cameos. See hud640.h. */
-        g_h6Rows = hud640_rows_for(fbh / s);
-        g_dbW = (float)H6_BAR_W * g_h6Scale;
-        g_dbH = (float)hud640_bar_h(g_h6Rows) * g_h6Scale;
-        if(rah_enabled()) {
-            while(s>hp && (216+320)*s>fbw)s-=hp;
-            g_h6Scale=(float)s;g_dbScale=s;g_h6Rows=std::max(2,std::min(6,(fbh/s-309)/64));g_dbW=RAH_W*s;g_dbH=rah_height(g_h6Rows)*s;
-        }else if(eh_enabled()) {
-            g_h6Rows=(fbh/s-309)/48;
-            if(g_h6Rows<3)g_h6Rows=3;if(g_h6Rows>8)g_h6Rows=8;
-            g_dbW=172.0f*s;g_dbH=(float)hud_enhanced_height(g_h6Rows)*s;
-        }
-    } else {
-        /* Keep the tactical map's whole-pixel zoom independent of the Win95
-           sidebar. Five build rows need 448 native pixels, so a 16:9 window
-           uses a smaller sidebar while its units keep their existing size. */
-        int s = fbh / DB_SCREEN_H;
-        if (g_sbRa && g_fx.dos_classic) {
-            int unit = fbw / 640;
-            const int heightUnit = fbh / 352;
-            if (unit > heightUnit) unit = heightUnit;
-            if (unit < 1) unit = 1;
-            g_ra95WorldScale = unit;
-            g_ra95UiScale = (float)fbh / 480.0f;
-            if (g_ra95UiScale > (float)unit) g_ra95UiScale = (float)unit;
-            if (g_ra95UiScale < 1.0f) g_ra95UiScale = 1.0f;
-            s = (int)floorf(2.0f * g_ra95UiScale + 0.5f);
-            g_ra95Height = (int)floorf((float)fbh / g_ra95UiScale + 0.01f);
-            if (g_ra95Height > RA95_MAX_H) g_ra95Height = RA95_MAX_H;
-            g_ra95ExtraRows = g_ra95Height < 400 ? -1 : (g_ra95Height - 400) / 48;
-            if (g_ra95ExtraRows > DB_RA95_MAX_EXTRA_ROWS)
-                g_ra95ExtraRows = DB_RA95_MAX_EXTRA_ROWS;
-            g_ra95Pad = g_ra95Height - (400 + 48 * g_ra95ExtraRows);
-            g_ra95ViewW = (int)floorf(((float)fbw - 160.0f * g_ra95UiScale)
-                                          / (float)unit);
-            g_ra95ViewH = fbh / unit;
-        } else if (s < 1) s = 1;
-        if (g_fx.dos_classic && !g_sbRa) {
-            while (s > 1 && DB_SCREEN_W * s > fbw) s--;
-        } else if (!g_fx.dos_classic) {
-            while (s > 1 && DB_SIDEBARWIDTH * s * 3 > fbw) s--;
-        }
-        g_dbScale = s;
-        g_dbW = g_sbRa && g_fx.dos_classic
-              ? 160.0f * g_ra95UiScale : (float)(DB_SIDEBARWIDTH * s);
-        g_dbH = g_sbRa && g_fx.dos_classic
-              ? (float)g_ra95Height * g_ra95UiScale : (float)DB_SCREEN_H * s;
-    }
-    g_dbX0 = (float)fbw - g_dbW;
-    if (g_fx.dos_classic && !(sb_hud_active()) && !g_sbRa)
-        g_dbX0 = floorf(((float)fbw - 320.0f * g_dbScale) * 0.5f) + sb_td_classic_view_w() * g_dbScale;
-    /* THE DRAWER OFFSET, applied in exactly ONE place so the hit test, the item rects,
-       the minimap hotspot, the wheel and the edge-scroll suppression all follow for free
-       -- every one of them reads g_dbX0. Gated on the new HUD: the DOS bar shares g_dbX0
-       and is not part of this. */
-    if (sb_hud_active())
-        g_dbX0 += (float)g_h6SlideX * g_h6Scale;
-    /* Enhanced chrome starts at the viewport top. Any spare height stays below
-       the panel; drawing and hit tests share this origin. */
-    g_dbY0 = eh_enabled() ? 0.0f : floorf(((float)fbh - g_dbH) * 0.5f);
-    g_dbFbw = fbw;
-    g_dbFbh = fbh;
-    /* A new layout starts every composed HUD surface afresh (hud_compose.h). */
-    {
-        static int lastW = -1, lastH = -1, lastRows = -1, lastDbScale = -1;
-        static float lastScale = -1.0f;
-        if (fbw != lastW || fbh != lastH || g_h6Rows != lastRows || g_h6Scale != lastScale
-            || g_dbScale != lastDbScale) {
-            lastW = fbw; lastH = fbh; lastRows = g_h6Rows; lastScale = g_h6Scale;
-            lastDbScale = g_dbScale;
-            hud_gen_bump();
-        }
-    }
-}
+void sb_layout(int fbw, int fbh);
 
 static int sb_scale(void) { return g_dbScale; }
 
@@ -2126,50 +1180,9 @@ static float sb_chrome_bottom(void)
    it by the HUD zoom alone would halve that and read as a second, smaller UI standing
    next to this one. */
 #define SB_HUD640_DOS_ZOOM 2.0f
-static float sb_dos_px(void)
-{
-    /* The same predicate sb_layout, sb_item_rect and the 640 hit test branch on, so a
-       plate can never pick a scale the geometry around it disagrees with. Both values are
-       written by sb_layout, which the draw path runs before either of these overlays. */
-    if (sb_hud_active()) return g_h6Scale * SB_HUD640_DOS_ZOOM;
-    if (g_sbRa && g_fx.dos_classic) return 2.0f * g_ra95UiScale;
-    return (float)g_dbScale;
-}
+float sb_dos_px(void);
 
-/* HALF THAT, IN WHOLE STEPS.
-
-   The two plates that ask sb_dos_px -- the hover tooltip and the queue count -- were both
-   coming out at twice the size they want. Measured at the default 1280x720 window: the
-   640 HUD put the 44x22 "Med. Tank" plate on screen at 88x44 and the 9x9 queue plate at
-   18x18 on a 61x45 cameo, and the DOS bar put the same two at 132x66 and 27x27 on a 96x72
-   cameo. The longest name in the table is 114 DOS pixels wide, which ran 228 across next
-   to a bar 160 wide.
-
-   HALVING THE PLATE IS NOT HALVING THE SCALE. A magnification that is not a whole number
-   is the exact fault this pair was corrected for once already: under GL_NEAREST one source
-   row in two is doubled and the other is not, so the 6-point font grows seams and the
-   plate changes shape from one window size to the next instead of growing with the
-   interface around it. So the half is taken in WHOLE STEPS, and never below one.
-
-   ON THE 640 HUD IT IS EXACTLY HALF AT EVERY WINDOW SIZE, because a DOS pixel there is two
-   HUD pixels of a whole-number zoom. Half of an even number is whole, so the halved plate
-   lands on the HUD's own pixel grid, which is the grid its chrome art is drawn on.
-
-   AN ODD DOS-BAR ZOOM HAS NO HALF, and 3 is what a 720-row window gives. The step is taken
-   UPWARDS there, 3 to 2 and 5 to 3, which is a little over half. The step below is one
-   screen pixel per DOS pixel, and a digit 7 pixels tall next to captions the same bar
-   draws 21 pixels tall is not an improvement. Even zooms are exactly half, so the two
-   answers differ only where they must. */
-static float sb_dos_px_half(void)
-{
-    /* Derived from sb_dos_px rather than from g_dbScale and g_h6Scale directly, so the
-       plate and the interface can never disagree about which zoom they are on. That
-       function is a whole number in both of its arms, so recovering the integer and
-       halving it cannot land between steps. */
-    const int s = (int)(sb_dos_px() + 0.5f);
-    const int h = (s + 1) / 2;
-    return (float)(h < 1 ? 1 : h);
-}
+float sb_dos_px_half(void);
 
 /* WHERE THE MAP STOPS. The window's right-hand column belongs to the sidebar, so the
    tactical view ends at the bar's left edge rather than at the window edge. Returns the
@@ -2217,105 +1230,17 @@ static void sb_screen_to_h6(float col, float row, int* hx, int* hy)
     *hy = (int)floorf((row - g_dbY0) / g_h6Scale);
 }
 
-/* THE THREE PLATES THAT ARE PINNED TO THE WINDOW, NOT TO THE BAR.
-   sb_over_panel asks "is this in the right-hand column", which is the bar. The OPTIONS
-   plate sits at the far LEFT of the window and was in no test at all: the click fell
-   through to the map, and update_cursor never took its panel branch, so the 1995 pointer
-   was suppressed and the cartridge's 3-D cursor drew in the WORLD -- underneath the
-   sidebar overlay. That is literally "the mouse cursor goes behind it".
-
-   Deliberately expressed against fbw rather than g_dbX0: the two right-hand plates stay
-   pinned to the window edge while the bar slides out from under them. */
-static SbHit sb_chrome_hit(float col, float row, int fbw, int fbh)
-{
-    if (!g_sbOn) return SBH_NONE;
-    if (g_sb.GunPlayers) {
-        const int scale = sb_gun_layout(fbw, fbh).scale;
-        return col >= 0 && col < H6_BAR_W * scale && row >= 0 && row < H6_TAB_H * scale
-            ? SBH_OPTIONS : SBH_NONE;
-    }
-    if (!sb_hud_active()) return SBH_NONE;
-    sb_layout(fbw, fbh);
-    {
-        const float th = (float)H6_TAB_H * g_h6Scale;
-        if(rah_enabled()){
-            if(row<0||row>=th)return SBH_NONE;
-            const int left=fbw<696*g_h6Scale?132:160;
-            if(col>=0&&col<left*g_h6Scale)return SBH_OPTIONS;
-            if(codex_available()&&col>=left*g_h6Scale&&col<2*left*g_h6Scale)return SBH_DATABASE;
-            if(col>=fbw-376*g_h6Scale&&col<fbw-216*g_h6Scale)return SBH_CREDITS;
-            if(col>=fbw-216*g_h6Scale&&col<fbw)return SBH_SIDEBAR;
-            return SBH_NONE;
-        }
-        if(eh_enabled()) {
-            float w=(fbw<664*g_h6Scale?148:160)*g_h6Scale,side=184*g_h6Scale;
-            if(row<g_dbY0||row>=g_dbY0+th)return SBH_NONE;
-            if(col>=0&&col<w)return SBH_OPTIONS;
-            if(codex_available()&&col>=w&&col<2*w)return SBH_DATABASE;
-            if(col>=fbw-side-160*g_h6Scale&&col<fbw-side)return SBH_CREDITS;
-            if(col>=fbw-side&&col<fbw)return SBH_SIDEBAR;
-            return SBH_NONE;
-        }
-        if (row < g_dbY0 || row >= g_dbY0 + th) return SBH_NONE;
-        if (col >= 0.0f && col < g_dbW)                            return SBH_OPTIONS;
-        if (codex_available() && col >= g_dbW && col < 2.0f * g_dbW) return SBH_DATABASE;
-        if (col >= (float)fbw - 2.0f * g_dbW && col < (float)fbw - g_dbW) return SBH_CREDITS;
-        if (col >= (float)fbw - g_dbW && col < (float)fbw)          return SBH_SIDEBAR;
-    }
-    return SBH_NONE;
-}
+SbHit sb_chrome_hit(float col, float row, int fbw, int fbh);
 
 static bool gun_game_reward_over(float col, float row, int fbw, int fbh);
 
-static bool sb_over_panel(float col, float row, int fbw, int fbh)
-{
-    if (!g_sbOn) return false;
-    if (g_sb.GunPlayers) {
-        const GunHudLayout layout = sb_gun_layout(fbw, fbh);
-        const int s = layout.scale;
-        return sb_chrome_hit(col, row, fbw, fbh) != SBH_NONE
-            || gun_game_reward_over(col, row, fbw, fbh)
-            || (col >= 8 * s && col < (8 + layout.score_w) * s
-                && row >= 28 * s && row < (28 + layout.score_h) * s)
-            || (col >= layout.radar_x && col < layout.radar_x + layout.radar_w * s
-                && row >= 8 * s && row < (8 + layout.radar_h) * s);
-    }
-    sb_layout(fbw, fbh);
-    if(rah_enabled()){
-        if(sb_chrome_hit(col,row,fbw,fbh)!=SBH_NONE)return true;
-        int x,y;sb_screen_to_h6(col,row,&x,&y);
-        if(x>=0&&x<216&&y>=18&&y<rah_height(g_h6Rows))return true;
-        if(x>=-63&&x<0&&y>=27&&y<192){const H6_Asset *a=hud640_asset(g_raHudPack,"wing");return a&&a->rgba[((y-27)*85+x+63)*4+3]!=0;}
-        return false;
-    }
-    if(eh_enabled()) {
-        int x,y;sb_screen_to_h6(col,row,&x,&y);
-        if(sb_chrome_hit(col,row,fbw,fbh)!=SBH_NONE)return true;
-        if(x>=-12&&x<172&&y>=18&&y<205){
-            const H6_Asset *a=hud640_asset(g_h6Pack,"eh_map");int lx=x+12,ly=y-18;
-            if(lx<12||lx>=172||ly<12||ly>=175)return a->rgba[(ly*184+lx)*4+3]!=0;
-            return true;
-        }
-        if(x>=-12&&x<172&&y>=205&&y<hud_enhanced_height(g_h6Rows)){
-            const H6_Asset *a=hud640_asset(g_h6Pack,"eh_body");int lx=x+12,ly=y-205,h=hud_enhanced_height(g_h6Rows)-205;
-            if(ly>=h-48)ly=440+ly-(h-48);
-            if(lx<12||lx>=172||ly<24||ly>=440)return a->rgba[(ly*184+lx)*4+3]!=0;
-            return true;
-        }
-        if(x>=-73&&x< -12&&y>=32&&y<191){const H6_Asset *a=hud640_asset(g_h6Pack,"eh_wing");return a->rgba[((y-32)*85+x+73)*4+3]!=0;}
-        return false;
-    }
-    /* The whole right-hand column, letterbox bands included: those bands are the panel's
-       own bezel, not tactical view, and a click or an edge-scroll there is not the map's. */
-    return (col >= g_dbX0 && col < (float)fbw && row >= 0 && row < (float)fbh)
-           || sb_chrome_hit(col, row, fbw, fbh) != SBH_NONE;
-}
+bool sb_over_panel(float col, float row, int fbw, int fbh);
 
 static int sb_col_base(int column);
 /* Enhanced tabs map display slots to unchanged engine identities. */
-static int g_ehCategory=0, g_ehTop[5]={0,0,0,0,0};
+extern int g_ehCategory, g_ehTop[5];
 struct EH_Display { int engine; const EH_Catalog *catalog; const char *name; };
-static std::vector<EH_Display> g_ehItems;
+extern std::vector<EH_Display> g_ehItems;
 static bool rah_enabled(void) { return g_sbRa && sb_hud_active(); }
 static bool eh_enabled(void) { return rah_enabled() || (!g_sbRa && sb_hud_active() && hud_enhanced_ok(g_h6Pack)); }
 static int eh_travel(void) { return rah_enabled()?279:eh_enabled()?EH_TRAVEL:H6_BAR_W; }
@@ -2327,33 +1252,7 @@ static bool eh_potential(const char* name) {
         if (!strcasecmp(name,g_sbState.potential[i].c_str())) return true;
     return false;
 }
-static void eh_refresh(void) {
-    g_ehItems.clear();
-    if(g_sbSpectator) return;
-    for(int pass=0;pass<2;++pass)
-    for(size_t k=0;k<(g_sbRa?sizeof(rah_catalog)/sizeof(rah_catalog[0]):sizeof(eh_catalog)/sizeof(eh_catalog[0]));k++) {
-        const EH_Catalog& a=g_sbRa?rah_catalog[k]:eh_catalog[k];
-        if(a.category!=g_ehCategory || (a.faction==g_sb.nod ? 0 : 1)!=pass) continue;
-        EH_Display d={-1,&a,a.name};
-        for(size_t i=0;i<g_sbState.entry.size();i++) if(!strcasecmp(a.name,g_sbState.entry[i].name)) {d.engine=(int)i;break;}
-        /* Live entries remain authoritative, including captured-faction builds.
-           Locked entries need the brain's mission/match potential, not a guessed
-           comparison with the catalog's multiplayer tech level. */
-        if (a.faction!=g_sb.nod && (d.engine>=0 || !eh_potential(a.name))) continue;
-        if (d.engine<0 && !eh_potential(a.name)) continue;
-        bool duplicate=false;
-        for(size_t i=0;i<g_ehItems.size();++i) if(!strcasecmp(a.name,g_ehItems[i].name)) duplicate=true;
-        if(!duplicate)g_ehItems.push_back(d);
-    }
-    for(size_t i=0;i<g_sbState.entry.size();i++) {
-        const SbEntry& e=g_sbState.entry[i];if(eh_category(e)!=g_ehCategory)continue;
-        bool found=false;for(size_t k=0;k<g_ehItems.size();k++)if(g_ehItems[k].engine==(int)i)found=true;
-        if(!found){EH_Display d={(int)i,0,e.name};g_ehItems.push_back(d);}
-    }
-    int maximum=((int)g_ehItems.size()+1)/2-g_h6Rows;if(maximum<0)maximum=0;
-    if(g_ehTop[g_ehCategory]>maximum)g_ehTop[g_ehCategory]=maximum;
-    if(g_ehTop[g_ehCategory]<0)g_ehTop[g_ehCategory]=0;
-}
+void eh_refresh(void);
 
 static const EH_Display* eh_display(int c,int row) {
     eh_refresh();int i=2*(g_ehTop[g_ehCategory]+row)+c;
@@ -2407,64 +1306,11 @@ static int sb_partial_row_pixels(void)
     return g_sbRa && g_fx.dos_classic && g_ra95Pack ? g_ra95Pad / 2 : 0;
 }
 
-static void sb_clamp_top(void)
-{
-    for (int c = 0; c < DB_COLUMNS; c++) {
-        int maxtop = sb_col_count(c) - sb_visible_rows();
-        if (maxtop < 0) maxtop = 0;
-        if (g_sbTop[c] > maxtop) g_sbTop[c] = maxtop;
-        if (g_sbTop[c] < 0) g_sbTop[c] = 0;
-    }
-}
+void sb_clamp_top(void);
 
-/* Where the Map button was drawn, in screen pixels, off the same two rectangles
-   sb_hit_dos and sb_hit_h6 test -- so what a script clicks and what the click path
-   resolves are one description, exactly as sb_item_rect does it for the cameos. */
-static void sb_map_button_centre(float* col, float* row)
-{
-    if (sb_hud_active()) {
-        *col = g_dbX0 + ((float)H6_BTN_MAP_X + (float)H6_BTN_MAP_W * 0.5f) * g_h6Scale;
-        *row = g_dbY0 + ((float)H6_BTN_MAP_Y + (float)H6_BTN_MAP_H * 0.5f) * g_h6Scale;
-        return;
-    }
-    sb_dos_to_screen(g_sbRa ? 294 : DB_MAP_X, g_sbRa ? 75 : DB_REPAIR_Y, col, row);
-    *col += (float)(g_sbRa ? 17 : DB_MAP_W) * sb_dos_px() * 0.5f;
-    *row += (float)(g_sbRa ? 14 : DB_BUTTON_HEIGHT) * sb_dos_px() * 0.5f;
-}
+void sb_map_button_centre(float* col, float* row);
 
-/* item index -> screen rect; false when it is scrolled out of the four visible slots */
-static bool sb_item_rect(int idx, float* x0, float* y0, float* x1, float* y1)
-{
-    if (idx < 0 || idx >= (int)g_sbState.entry.size()) return false;
-    const SbEntry& e = g_sbState.entry[idx];
-    if(eh_enabled()) {
-        eh_refresh();int at=-1;
-        for(size_t k=0;k<g_ehItems.size();k++)if(g_ehItems[k].engine==idx){at=(int)k;break;}
-        int r=at/2-g_ehTop[g_ehCategory];
-        if(at<0||r<0||r>=g_h6Rows)return false;
-        if(rah_enabled()){*x0=g_dbX0+(RAH_GRID_X+(at%2)*RAH_DX)*g_h6Scale;*y0=g_dbY0+(RAH_GRID_Y+r*RAH_DY)*g_h6Scale;*x1=*x0+RAH_CW*g_h6Scale;*y1=*y0+RAH_CH*g_h6Scale;return true;}
-        *x0=g_dbX0+H6_COL_X[at%2]*g_h6Scale;
-        *y0=g_dbY0+(hud640_row_y(r)+66)*g_h6Scale;
-        *x1=*x0+61*g_h6Scale;*y1=*y0+45*g_h6Scale;return true;
-    }
-    sb_clamp_top();
-    int rowInCol = idx - sb_col_base(e.column) - g_sbTop[e.column];
-    if (rowInCol < 0 || rowInCol >= sb_visible_rows() + (sb_partial_row_pixels() > 0)) return false;
-    if (sb_hud_active()) {
-        /* the same rectangles sb_hit_h6 tests, so what sbitem reports and what a click
-           lands on are one description, not two */
-        *x0 = g_dbX0 + (float)H6_COL_X[e.column] * g_h6Scale;
-        *y0 = g_dbY0 + (float)hud640_row_y(rowInCol) * g_h6Scale;
-        *x1 = *x0 + (float)H6_CELL_W * g_h6Scale;
-        *y1 = *y0 + (float)H6_CELL_H * g_h6Scale;
-        return true;
-    }
-    sb_dos_to_screen(sb_strip_x(e.column), (g_sbRa ? 90 : DB_COLUMN_Y) + rowInCol * DB_OBJECT_HEIGHT, x0, y0);
-    *x1 = *x0 + (float)DB_OBJECT_WIDTH * sb_dos_px();
-    *y1 = *y0 + (float)(rowInCol == sb_visible_rows()
-        ? sb_partial_row_pixels() : DB_OBJECT_HEIGHT) * sb_dos_px();
-    return true;
-}
+bool sb_item_rect(int idx, float* x0, float* y0, float* x1, float* y1);
 
 /* ==================================================================================== *
  *  THE PLAYER LIST -- the Map button's third state
@@ -2554,180 +1400,16 @@ static void sb_roster_refresh(void)
     if (g_sbRosterN > SB_ROSTER_MAX) g_sbRosterN = SB_ROSTER_MAX;
 }
 
-/* Draw_Names into an 8-bit surface. ox,oy is the interior origin and iw,ih its size, so
-   one function serves the DOS bar's 72x69 hole and the art HUD's 136x120 box. The bezel
-   and the black fill are NOT drawn here: both HUDs have already put them down off
-   radar_active, which is where 1995's two unconditional opening calls landed. */
-static void sb_roster_draw(DB_Surface* s, const DB_Pack* p, int ox, int oy, int iw, int ih)
-{
-    const DB_Font* f = db_font(p, "GRAD6FNT");
-    unsigned char fp[16];
-    const int step = 7;                  /* 6 * factor + 1, factor 1   radar.cpp:1886 */
-    const int rightx = ox + iw - 2;      /* radar.cpp:1880 */
-    int y = oy, i;
-
-    if (!f) f = db_font(p, "6POINT");
-    if (!f) return;
-    sb_roster_refresh();
-
-    db_font_palette_grad(fp, g_sbRa ? SB_ROSTER_HEADER_RA : (unsigned char)DB_LTGREY, DB_TBLACK);
-    db_print(s, f, "Name:", ox, y, fp, DB_FONT6_XSPACING);
-    {
-        const char* k = "Kills:";
-        db_print(s, f, k, rightx - db_string_width(f, k, DB_FONT6_XSPACING), y, fp,
-                 DB_FONT6_XSPACING);
-    }
-    y += step;
-    db_line_h(s, ox, ox + iw - 1, y, DB_LTGREY);   /* radar.cpp:1888 */
-    y += 2;
-
-    for (i = 0; i < g_sbRosterN && y + 6 <= oy + ih; i++) {
-        const SbRosterRow& r = g_sbRosterRow[i];
-        const unsigned char col = r.defeated ? sb_roster_defeated_ink() : sb_roster_ink(r.colour);
-        char txt[16];
-        snprintf(txt, sizeof txt, "%s", r.name);
-        if (!txt[0]) continue;           /* radar.cpp:1940: a nameless seat draws nothing */
-        if (strlen(txt) > 9) { txt[9] = '.'; txt[10] = 0; }
-        db_font_palette_grad(fp, col, DB_TBLACK);
-        db_print(s, f, txt, ox, y, fp, DB_FONT6_XSPACING);
-        /* THE RIGHT HAND COLUMN SAYS WHAT HAPPENED TO THEM. A living commander shows
-           their kills; one who has been defeated or has surrendered shows that they are
-           watching instead, because a kill count stops meaning anything the moment it
-           stops changing. The row was ALREADY dimmed to grey for a defeated player and
-           nothing else said so -- and seat colour 6 IS grey, so for that one seat a
-           defeat was invisible.
-
-           TWO WORDS, PICKED BY WHAT FITS. This list lives in the radar hole, which is
-           70px wide on the DOS bar and 130px on the 640 art HUD, and it has to share
-           that line with the name: SPECTATOR is 54px, which fits beside a name on the
-           big HUD and cannot on the small one. So the long word is used when there is
-           room for it and the short one when there is not, rather than truncating a
-           player's name to three letters to make a label fit. */
-        {
-            char right[16];
-            if (r.defeated) {
-                const int used = ox + db_string_width(f, txt, DB_FONT6_XSPACING) + 3;
-                snprintf(right, sizeof right, "SPECTATOR");
-                if (rightx - db_string_width(f, right, DB_FONT6_XSPACING) < used)
-                    snprintf(right, sizeof right, "SPEC");
-            } else {
-                snprintf(right, sizeof right, "%2d", r.kills);
-            }
-            db_print(s, f, right,
-                     rightx - db_string_width(f, right, DB_FONT6_XSPACING), y, fp,
-                     DB_FONT6_XSPACING);
-        }
-        y += step;
-    }
-}
+void sb_roster_draw(DB_Surface* s, const DB_Pack* p, int ox, int oy, int iw, int ih);
 
 /* The same list for the art HUD, which wants RGBA. Rasterised through the 8-bit surface
    and resolved once at the end, for the reason the radar states in its own note: one
    description of the picture rather than two that drift. DB_BLACK is the OPAQUE black,
    so the box under the names is the same black the DOS hole gets. */
-static unsigned char g_sbRosterPx[160 * 160];
-static void sb_roster_rgba(unsigned char* rgba, int w, int h, const DB_Pack* p)
-{
-    DB_Surface s;
-    if (!rgba || !p || w<=0 || h<=0 || w>160 || h>160) return;
-    memset(g_sbRosterPx, DB_BLACK, sizeof g_sbRosterPx);
-    db_surface_init(&s, w, h, g_sbRosterPx);
-    db_clip_reset(&s);
-    sb_roster_draw(&s, p, 2, 2, w - 4, h - 4);
-    db_surface_to_rgba(&s, p->pal8, rgba, 0);
-}
+extern unsigned char g_sbRosterPx[160 * 160];
+void sb_roster_rgba(unsigned char* rgba, int w, int h, const DB_Pack* p);
 
-/* ---- engine state -> DB_State ------------------------------------------------------ *
- * Straight transcription, no interpretation. The one judgement call is `darken`, and
- * sidebar.cpp:1855-1868 makes it for us: an item WITH a factory never darkens, an item
- * without one darkens exactly when a factory of its own RTTI is busy, which is what the
- * DLL reports as Busy.
- * ------------------------------------------------------------------------------------ */
-static void sb_fill_dos_state(void)
-{
-    db_state_clear(&g_dbState);
-    g_dbState.nod = g_sb.nod ? 1 : 0;
-
-    for (size_t i = 0; i < g_sbState.entry.size(); i++) {
-        const SbEntry& e = g_sbState.entry[i];
-        const int col = (e.column && DB_COLUMNS > 1) ? 1 : 0;
-        const int slot = db_state_add(&g_dbState, col, sb_art_name(e.name));
-        if (slot < 0) continue;
-        DB_Slot* s = &g_dbState.items[col][slot];
-        /* Buildables[].Factory != -1 is the union of the three states the DLL splits it
-           into; SPECIALs (the superweapons) always report as producing. */
-        const bool factory = e.constructing || e.onHold || e.completed || (e.type == SPECIAL);
-        s->producing = factory ? 1 : 0;
-        s->ready = e.completed ? 1 : 0;
-        s->onhold = e.onHold ? 1 : 0;
-        /* Progress is Completion()/STEP_COUNT, a float in 0..1 (dllinterface.cpp:4205),
-           so the wedge stage is Progress * 108 bounded to the 0..107 the engine uses;
-           dosbar.c then draws CLOCK.SHP frame stage+1 (sidebar.cpp:1977). */
-        const int steps = g_sbRa ? 54 : DB_STEP_COUNT;
-        int stage = (int)(e.progress * (float)steps + 0.5f);
-        if (stage < 0) stage = 0;
-        if (stage > steps - 1) stage = steps - 1;
-        s->completion = stage;
-        s->darken = (!factory && e.busy) ? 1 : 0;
-        if (getenv("OPENCNC3D_CLOCKDBG"))
-            fprintf(stderr, "CLOCKDBG|%s|prog=%.3f|producing=%d|ready=%d|stage=%d|darken=%d\n",
-                    e.name, e.progress, s->producing, s->ready, stage, s->darken);
-    }
-
-    sb_clamp_top();
-    g_dbState.top[0] = g_sbTop[0];
-    g_dbState.top[1] = g_sbTop[1];
-
-    g_dbState.repair_on = g_sbRepairOn ? 1 : 0;
-    g_dbState.sell_on = g_sbSellOn ? 1 : 0;
-    g_dbState.repair_disabled = g_sbState.repairEnabled ? 0 : 1;
-    g_dbState.sell_disabled = g_sbState.sellEnabled ? 0 : 1;
-    /* sidebar.cpp:401-405 is one test: `if (IsRadarActive || GameToPlay != GAME_NORMAL)
-       Zoom->Enable(); else Zoom->Disable();`. In a multiplayer game the Map button is
-       LIVE whether or not the player has a radar, because its other job -- the player
-       list -- does not need one. The Roster hook is exactly "this is not a campaign". */
-    g_dbState.map_disabled =
-        (g_sbState.radarActive || g_sbRadarForce || g_sb.Roster) ? 0 : 1;
-    /* AND THE PLAYER LIST RAISES IT TOO. That is not a special case, it is Draw_Names'
-       own first two statements: CC_Draw_Shape(RadarAnim, RADAR_ACTIVATED_FRAME, ...) and
-       a Fill_Rect of the interior in BLACK, run with no test in front of them at all
-       (radar.cpp:1871-1873). This flag is what db_draw_sidebar draws the ACTIVATED frame
-       and fills black on, and what it otherwise leaves the full house-logo plate up for
-       (dosbar.c:641-648); it is also what hud640_draw_bar swaps for the faction emblem
-       (hud640.c:345-353). Without the term a radarless skirmish -- which is every
-       skirmish until somebody builds a Communications Center -- printed the roster
-       straight onto the emblem, on both HUDs. */
-    g_dbState.radar_active =
-        (sb_roster_shown()
-         || ((g_sbState.radarActive || g_sbRadarForce) && g_sbRadarShown)) ? 1 : 0;
-
-    /* power.cpp:425 Power_Height turns watts into bar pixels: six equal fractions of the
-       remaining bar per 100 units, so the gauge is logarithmic and never runs off the
-       top. Reproduced here because the DLL hands us the raw watts. */
-    {
-        const int lim = DB_POW_HEIGHT - 2;
-        int v[2] = { g_sbState.powerProduced, g_sbState.powerDrained };
-        for (int k = 0; k < 2; k++) {
-            int value = v[k] < 0 ? 0 : v[k];
-            int num = value / 100;                      /* POWER_STEP_LEVEL  power.h:101 */
-            int ret = 0;
-            for (int lp = 0; lp < num; lp++) {
-                ret = ret + ((lim - ret) / 6);          /* POWER_STEP_FACTOR power.h:102 */
-                value -= 100;
-            }
-            if (value) ret = ret + ((((lim - ret) / 6) * value) / 100);
-            if (ret < 0) ret = 0;
-            if (ret > lim) ret = lim;
-            v[k] = ret;
-        }
-        g_dbState.power_total = v[0];
-        g_dbState.power_drain = v[1];
-        /* The RAW watts travel alongside the pixels, because the colour rule is a watt
-           test and the geometry is a pixel one. See DB_State's own note. */
-        g_dbState.power_watts = g_sbState.powerProduced;
-        g_dbState.drain_watts = g_sbState.powerDrained;
-    }
-}
+void sb_fill_dos_state(void);
 
 /* ---- pointer state, for the art HUD's hover and pressed frames --------------------
  *
@@ -2736,8 +1418,7 @@ static void sb_fill_dos_state(void)
  * Every writer of it - the SDL motion handler, push_motion, the script's mouse verbs -
  * sits below the include, so a scripted run drives hover exactly as a hand does.
  */
-static float g_mouseScrC = -1.0f, g_mouseScrR = -1.0f;
-
+extern float g_mouseScrC, g_mouseScrR;
 
 /* What the pointer is over, and what a held button started on. A control only draws
    pressed while the press that began on it is still over it, which is the behaviour
@@ -2746,11 +1427,11 @@ static float g_mouseScrC = -1.0f, g_mouseScrR = -1.0f;
 /* OPTIONS cannot call the pause dialog directly: dosopt_gl.h is included hundreds of
    lines after this header. So the click raises a request and the two places that call
    sb_click drain it. */
-static bool g_sbOptionsReq = false;
+extern bool g_sbOptionsReq;
 
 /* DATABASE is the same arrangement for the same reason: codex_mod.h is included after
    the camera helpers it needs, which is thousands of lines below this. */
-static bool g_sbDatabaseReq = false;
+extern bool g_sbDatabaseReq;
 static bool sb_take_database_request(void)
 {
     const bool v = g_sbDatabaseReq;
@@ -2759,7 +1440,7 @@ static bool sb_take_database_request(void)
 }
 /* Set while the codex holds the screen: the drawer is folded away and its handle is
    drawn dimmed, because a handle that looks live but is not is worse than a dim one. */
-static bool g_sbCodexUp = false;
+extern bool g_sbCodexUp;
 static bool sb_take_options_request(void)
 {
     const bool v = g_sbOptionsReq;
@@ -2767,18 +1448,18 @@ static bool sb_take_options_request(void)
     return v;
 }
 
-static SbHit g_sbHover = SBH_NONE;
-static int   g_sbHoverCol = -1;
+extern SbHit g_sbHover;
+extern int   g_sbHoverCol;
 /* The SLOT under the pointer, which sb_pointer_refresh has always computed and thrown
    away. The tooltip is the first thing that needs it. -1 when the pointer is off the
    panel or over no control. */
-static int   g_sbHoverSlot = -1;
-static SbHit g_sbPress = SBH_NONE;
-static int   g_sbPressCol = -1;
+extern int   g_sbHoverSlot;
+extern SbHit g_sbPress;
+extern int   g_sbPressCol;
 
 /* Defined after the hit tests, called at the top of the panel draw. */
-static void sb_pointer_refresh(int fbw, int fbh);
-static int  sb_frame_for(SbHit which, int column, int engaged);
+void sb_pointer_refresh(int fbw, int fbh);
+int  sb_frame_for(SbHit which, int column, int engaged);
 
 /* Frame indices in the baked strips. states.py owns the art for these; the order is a
    contract between that script and this file. */
@@ -2790,286 +1471,12 @@ static int  sb_frame_for(SbHit which, int column, int engaged);
 /* The whole panel: rasterise on the CPU, one conversion, one upload, two quads.
    The host has already called begin_overlay(), so we are in y-down pixel space with the
    depth test off. */
-static void sb_draw_panel_640(int fbw, int fbh);
-static void sb_draw_panel_ra95(int fbw, int fbh)
-{
-    DB_Surface surf;
-    sb_layout(fbw, fbh);
-    const float unit = g_ra95UiScale;
-    sb_pointer_refresh(fbw, fbh);
-    sb_fill_dos_state();
-    const int ra95Height = g_ra95Height;
-    /* The authored 400-row chrome is composed before the 360-row variant
-       removes one cameo row. Keep the temporary surface at least 400 high. */
-    const int composeHeight = ra95Height < 400 ? 400 : ra95Height;
-    db_surface_init(&surf, 640, composeHeight, g_ra95Screen);
-    memset(g_ra95Screen, DB_BLACK, (size_t)640 * composeHeight);
-    db_draw_ra_sidebar_win95(&surf, g_ra95Pack, &g_dbState,
-                              g_sbState.valid ? g_sbState.creditsCounter : 0,
-                              g_ra95ExtraRows, g_ra95Pad);
-    /* THE MISSION TIMER PLATE (tab.cpp:154-159, credits.cpp:153-176), in the arrangement
-       the credits and Sidebar plates above already use, Options.ToggleSidebar's: TABS
-       frame 4 (lit) or 2 at (320 - EVA_WIDTH * 3) * RESFACTOR = 160, directly left of
-       the credits plate, with the time centred on 120 * RESFACTOR = 240 in the credits'
-       own font. It goes up below as a third 160x14 strip, left of the credits strip. */
-    char timerText[24];
-    bool timerLight = false;
-    const bool timer = sb_mission_timer(timerText, sizeof timerText, &timerLight);
-    if (timer)
-        db_draw_ra_timer_tab(&surf, g_ra95Pack, timerText, timerLight ? 4 : 2, 160, 240);
-    g_sbDrawnTimer = timer ? g_sbState.missionTimer : -1;
-    g_sbDrawnTimerLight = timer && timerLight ? 1 : 0;
-    snprintf(g_sbDrawnTimerText, sizeof g_sbDrawnTimerText, "%s", timer ? timerText : "");
+void sb_draw_panel_640(int fbw, int fbh);
+void sb_draw_panel_ra95(int fbw, int fbh);
 
-    /* RadarPlot still writes the engine's indexed map at DOS coordinates. The
-       Win95 radar opening is exactly twice the source rectangle in each axis. */
-    if (g_dbState.radar_active && (sb_roster_shown() || g_sb.RadarPlot)) {
-        DB_Surface radar;
-        db_surface_init(&radar, DB_SCREEN_W, DB_SCREEN_H, g_dbScreen);
-        memset(g_dbScreen, DB_BLACK, sizeof g_dbScreen);
-        if (sb_roster_shown())
-            sb_roster_draw(&radar, g_dbPack, 246, 14, 73, 65);
-        else
-            g_sb.RadarPlot(&radar, g_dbPack, 1);
-        for (int y = 0; y < 130; y++)
-            for (int x = 0; x < 146; x++)
-                g_ra95Screen[(28+y)*640+492+x] =
-                    g_dbScreen[(14+y/2)*DB_SCREEN_W+246+x/2];
-    }
-    {
-        const unsigned char ix = g_ra95Screen[(351+48*g_ra95ExtraRows+g_ra95Pad)*640+492];
-        g_sbDrawnDosIndex = ix;
-        g_sbDrawnDosPower = ix == 3 || ix == 4 ? 0
-                          : ix == 214 || ix == 211 ? 1
-                          : ix == 235 || ix == 230 ? 2 : -1;
-    }
+void sb_draw_gun_hud(int fbw, int fbh);
 
-    glEnable(GL_TEXTURE_2D);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glDisable(GL_BLEND);
-    glColor4f(1,1,1,1);
-    const int chunks = (ra95Height + 199) / 200;
-    for (int part = 0; part <= chunks + (timer ? 1 : 0); part++) {
-        const bool credit = part == chunks;
-        const bool timerPlate = part == chunks + 1;
-        const int xsrc = timerPlate ? 160 : credit ? 320 : 480;
-        const int ysrc = credit || timerPlate ? 0 : part * 200;
-        const int height = credit || timerPlate ? 14
-                         : ra95Height - ysrc < 200 ? ra95Height - ysrc : 200;
-        DB_Surface crop;
-        for (int y = 0; y < height; y++)
-            memcpy(g_ra95Crop+y*160,
-                   g_ra95Screen+(ysrc+y)*640+xsrc, 160);
-        crop.w = 160; crop.h = height; crop.px = g_ra95Crop;
-        db_clip_reset(&crop);
-        /* A part whose indexed pixels and palette are the ones its texture was last
-           converted from keeps the texture as it is (hud_compose.h). */
-        static HudIndexed parts[RA95_CHUNKS + 2];
-        const size_t cropBytes = (size_t)160 * height;
-        if (hud_indexed_fresh(parts[part], g_ra95Tex[part], g_ra95Crop, cropBytes,
-                              g_ra95Pack->pal8)) {
-            g_hudSkipped++;
-            if (hud_compose_verify()) {
-                db_surface_to_rgba(&crop, g_ra95Pack->pal8, g_ra95RGBA, 0);
-                hud_verify_compare("ra95", parts[part].rgba.data(), g_ra95RGBA, cropBytes * 4);
-            }
-            glBindTexture(GL_TEXTURE_2D, g_ra95Tex[part]);
-        } else {
-        db_surface_to_rgba(&crop, g_ra95Pack->pal8, g_ra95RGBA, 0);
-        if (!g_ra95Tex[part]) {
-            /* static: 256 KB is too much for a stack that commits page by page (a refused
-               page is a stack overflow), and the bytes are the same zeros either way */
-            static unsigned char zero[256*256*4];
-            glGenTextures(1, &g_ra95Tex[part]);
-            glBindTexture(GL_TEXTURE_2D, g_ra95Tex[part]);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 256, 0,
-                         GL_RGBA, GL_UNSIGNED_BYTE, zero);
-        }
-        glBindTexture(GL_TEXTURE_2D, g_ra95Tex[part]);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 160, height,
-                        GL_RGBA, GL_UNSIGNED_BYTE, g_ra95RGBA);
-        g_hudComposed++;
-        hud_indexed_store(parts[part], g_ra95Tex[part], g_ra95Crop, cropBytes,
-                          g_ra95Pack->pal8, g_ra95RGBA);
-        }
-        {
-            const float x0 = timerPlate ? g_dbX0-320*unit
-                           : credit ? g_dbX0-160*unit : g_dbX0;
-            const float x1 = x0 + 160*unit;
-            const float y0 = g_dbY0 + ysrc*unit;
-            const float y1 = y0 + height*unit;
-            const float u = 160.0f/256.0f, v = (float)height/256.0f;
-            glBegin(GL_QUADS);
-            glTexCoord2f(0,0); glVertex2f(x0,y0);
-            glTexCoord2f(u,0); glVertex2f(x1,y0);
-            glTexCoord2f(u,v); glVertex2f(x1,y1);
-            glTexCoord2f(0,v); glVertex2f(x0,y1);
-            glEnd();
-        }
-    }
-    glDisable(GL_TEXTURE_2D);
-}
-
-static void sb_draw_gun_hud(int fbw, int fbh);
-
-static void sb_draw_panel(int fbw, int fbh)
-{
-    if (!g_sbOn) return;
-    /* Only the Classic Red Alert panel draws the mission timer, and it sets this again
-       itself; any other panel drawn this frame showed none. */
-    g_sbDrawnTimer = -1;
-    g_sbDrawnTimerLight = 0;
-    g_sbDrawnTimerText[0] = 0;
-    if (g_sb.GunPlayers) { sb_draw_gun_hud(fbw, fbh); return; }
-    if (sb_hud_active()) { sb_draw_panel_640(fbw, fbh); return; }
-    if (g_sbRa && g_ra95Pack && g_fx.dos_classic) {
-        sb_draw_panel_ra95(fbw, fbh);
-        return;
-    }
-    if (!g_dbPack) return;
-    sb_layout(fbw, fbh);
-    /* THE DOS PATH REFRESHES THE HOVER TOO. Only sb_draw_panel_640 did, so on the DOS bar
-       -- which is what bare cnc_eyes draws, and what every gate that does not set
-       OPENCNC3D_HUD=new sees -- g_sbHover was whatever the last 640 frame or the last script
-       verb left it. Nothing depended on it before the tooltip, which is why it was never
-       noticed. */
-    sb_pointer_refresh(fbw, fbh);
-
-    /* 1. rasterise --------------------------------------------------------------- */
-    db_surface_init(&g_dbSurf, DB_SCREEN_W, DB_SCREEN_H, g_dbScreen);
-    memset(g_dbScreen, DB_BLACK, sizeof(g_dbScreen));
-    sb_fill_dos_state();
-    if (g_sbRa) db_draw_ra_sidebar(&g_dbSurf, g_dbPack, &g_dbState);
-    else db_draw_sidebar(&g_dbSurf, g_dbPack, &g_dbState);
-    /* radar.cpp:356-360: in player-name mode Draw_It draws the names and RETURNS, so the
-       plot never runs. db_draw_sidebar above has already laid down the ACTIVATED bezel
-       and filled its interior black, because sb_fill_dos_state raises radar_active for
-       the list -- which is Draw_Names' own unconditional opening pair (radar.cpp:
-       1871-1873) -- so the names land on the ground 1995 gave them whether or not this
-       player has a radar.
-       RED ALERT'S HOLE IS ITS OWN: RadY 7, RadOffX 6, RadOffY 7, 73x65 (redalert/radar.cpp),
-       six lines below Tiberian Dawn's, which put the header on the frame's top band. The
-       Windows 95 bar below draws the list into the same rectangle. Its buttons stand in
-       the bottom of that hole and Draw_Names draws them again after the names. */
-    if (sb_roster_shown() && g_sbRa) {
-        sb_roster_draw(&g_dbSurf, g_dbPack, 246, 14, 73, 65);
-        db_draw_ra_buttons(&g_dbSurf, g_dbPack, &g_dbState);
-    }
-    else if (sb_roster_shown())
-        sb_roster_draw(&g_dbSurf, g_dbPack,
-                       DB_RAD_X + DB_RAD_OFF_X, DB_RAD_Y + DB_RAD_OFF_Y,
-                       DB_RAD_I_WIDTH, DB_RAD_I_HEIGHT);
-    else if (g_sb.RadarPlot)
-        g_sb.RadarPlot(&g_dbSurf, g_dbPack, g_dbState.radar_active);
-    /* CreditsCounter, not Credits: the engine's own animated display value, which is
-       CreditClass tracking Available_Money() = credits PLUS harvested tiberium in
-       storage, with the 1995 count-up/count-down motion. Plain Credits excludes
-       tiberium, so a harvester unloading never moved the number on screen. */
-    db_draw_credits_tab(&g_dbSurf, g_dbPack,
-                        g_sbState.valid ? g_sbState.creditsCounter : 0);
-
-    /* WHAT THE POWER GAUGE WAS FILLED WITH, read off the rasterised screen. The pixel is
-       the bottom row of the fill (db_draw_power fills bottom - ph + 1 .. bottom - 1 over
-       DB_POW_X + 2 .. DB_POW_X + 5), where neither the tick marks, which the fill covers,
-       nor the drain marker, which sits at bottom - dh, can be. An empty gauge leaves the
-       light grey inside of the bar there and reads -1. */
-    {
-        const unsigned char ix = g_sbRa
-            ? g_dbScreen[175 * DB_SCREEN_W + 246]
-            : g_dbScreen[(DB_POW_Y + DB_POW_HEIGHT - 2) * DB_SCREEN_W + DB_POW_X + 3];
-        g_sbDrawnDosIndex = ix;
-        g_sbDrawnDosPower = g_sbRa
-            ? (ix == 3 || ix == 4 ? 0 : ix == 214 || ix == 211 ? 1 : ix == 235 || ix == 230 ? 2 : -1)
-            : (ix == DB_GREEN ? 0 : ix == DB_YELLOW ? 1 : ix == DB_RED ? 2 : -1);
-    }
-
-    /* 2. one conversion ---------------------------------------------------------- */
-    for (int y = 0; y < SB_TEX_H; y++)
-        memcpy(g_dbCrop + (size_t)y * SB_TEX_W,
-               g_dbScreen + (size_t)y * DB_SCREEN_W + SB_TEX_X, SB_TEX_W);
-    /* The crop and the palette are the conversion's whole input, so a crop equal to the
-       one the texture was last converted from needs neither the conversion nor the
-       upload (hud_compose.h). The 8-bit compose above still runs every frame: the power
-       readout just above is read off it. */
-    static HudIndexed dosCrop;
-    const bool cropFresh = hud_indexed_fresh(dosCrop, g_dbTex, g_dbCrop, sizeof g_dbCrop,
-                                             g_dbPack->pal8);
-    {
-        DB_Surface crop;
-        crop.w = SB_TEX_W; crop.h = SB_TEX_H; crop.px = g_dbCrop;
-        db_clip_reset(&crop);
-        if (!cropFresh || hud_compose_verify())
-            db_surface_to_rgba(&crop, g_dbPack->pal8, g_dbRGBA, 0);
-    }
-    if (cropFresh) {
-        g_hudSkipped++;
-        if (hud_compose_verify())
-            hud_verify_compare("dosbar", dosCrop.rgba.data(), g_dbRGBA, sizeof g_dbRGBA);
-        glBindTexture(GL_TEXTURE_2D, g_dbTex);
-    } else {
-
-    /* 3. one upload -------------------------------------------------------------- */
-    if (!g_dbTex) {
-        std::vector<unsigned char> zero((size_t)SB_TEX_POT * SB_TEX_POT * 4, 0);
-        glGenTextures(1, &g_dbTex);
-        glBindTexture(GL_TEXTURE_2D, g_dbTex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        /* NOT registered: UI art is never bilinear. See fx_filter.h. */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SB_TEX_POT, SB_TEX_POT, 0,
-                     GL_RGBA, GL_UNSIGNED_BYTE, &zero[0]);
-    }
-    glBindTexture(GL_TEXTURE_2D, g_dbTex);
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, SB_TEX_W, SB_TEX_H,
-                    GL_RGBA, GL_UNSIGNED_BYTE, g_dbRGBA);
-    g_hudComposed++;
-    hud_indexed_store(dosCrop, g_dbTex, g_dbCrop, sizeof g_dbCrop, g_dbPack->pal8, g_dbRGBA);
-    }
-
-    /* 4. the letterbox, in the DOS screen's own opaque black ---------------------- */
-    glDisable(GL_BLEND);
-    glDisable(GL_TEXTURE_2D);
-    glColor3ub(g_dbPack->pal8[DB_BLACK * 3 + 0], g_dbPack->pal8[DB_BLACK * 3 + 1],
-               g_dbPack->pal8[DB_BLACK * 3 + 2]);
-    glBegin(GL_QUADS);
-    sb_quad(g_dbX0, 0.0f, (float)fbw, (float)fbh);
-    glEnd();
-
-    /* 5. two quads --------------------------------------------------------------- */
-    const float u = 1.0f / (float)SB_TEX_POT, v = 1.0f / (float)SB_TEX_POT;
-    glEnable(GL_TEXTURE_2D);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glBegin(GL_QUADS);
-    {   /* the sidebar column: DOS x 240..319, the full 200 rows */
-        const float su0 = (float)(DB_SIDE_X - SB_TEX_X) * u, su1 = (float)SB_TEX_W * u;
-        const float sv0 = 0.0f, sv1 = (float)SB_TEX_H * v;
-        const float x0 = g_dbX0, y0 = g_dbY0, x1 = g_dbX0 + g_dbW, y1 = g_dbY0 + g_dbH;
-        glTexCoord2f(su0, sv0); glVertex2f(x0, y0);
-        glTexCoord2f(su1, sv0); glVertex2f(x1, y0);
-        glTexCoord2f(su1, sv1); glVertex2f(x1, y1);
-        glTexCoord2f(su0, sv1); glVertex2f(x0, y1);
-    }
-    {   /* the credits plate: DOS x 160..239, rows 0..7. In DOS it butts up against the
-           left edge of the sidebar tab, and that is where it goes here too. */
-        const float cu0 = 0.0f, cu1 = (float)(DB_SIDE_X - SB_TEX_X) * u;
-        const float cv0 = 0.0f, cv1 = (float)DB_TAB_HEIGHT * v;
-        const float x1 = g_dbX0, x0 = g_dbX0 - (float)(DB_EVA_WIDTH * g_dbScale);
-        const float y0 = g_dbY0, y1 = g_dbY0 + (float)(DB_TAB_HEIGHT * g_dbScale);
-        glTexCoord2f(cu0, cv0); glVertex2f(x0, y0);
-        glTexCoord2f(cu1, cv0); glVertex2f(x1, y0);
-        glTexCoord2f(cu1, cv1); glVertex2f(x1, y1);
-        glTexCoord2f(cu0, cv1); glVertex2f(x0, y1);
-    }
-    glEnd();
-    glDisable(GL_TEXTURE_2D);
-}
+void sb_draw_panel(int fbw, int fbh);
 
 /* ---- the 640x480 HUD draw path -----------------------------------------------------
    Three quads instead of two: the sidebar column, the credits tab immediately left of
@@ -3081,356 +1488,24 @@ static void sb_draw_panel(int fbw, int fbh)
    step of 1 makes the bar 160 wide, NARROWER on screen than the 240 the DOS bar gets at
    3x. That is a consequence of the art being native at the Tier 1 size, not a bug, but
    it is a real look change and is flagged in engineering notes. */
-static bool mesh_perf_switch(const char* name);
+bool mesh_perf_switch(const char* name);
 struct H6UploadMirror { GLuint name=0; int w=0,h=0; std::vector<unsigned char> pixels; };
-static std::map<GLuint*,H6UploadMirror> g_h6UploadMirror;
-static unsigned long g_h6Uploads=0, g_h6UploadSkips=0, g_h6UploadBytes=0;
+extern std::map<GLuint*,H6UploadMirror> g_h6UploadMirror;
+extern unsigned long g_h6Uploads, g_h6UploadSkips, g_h6UploadBytes;
 static bool h6_mirror_usable(size_t bytes)
 {
     return bytes<=4u*1024u*1024u && g_h6UploadMirror.size()<64
         && mesh_perf_switch("OPENCNC3D_HUD_DIRTY");
 }
-static void h6_upload(GLuint* tex, const unsigned char* rgba, int w, int h)
-{
-    /* Whatever wrote these pixels, a composed surface's key no longer describes them;
-       a path that keeps a key stores it again after this returns (hud_compose.h). */
-    hud_forget_tex(tex);
-    const bool fresh=!*tex;
-    if (!*tex) {
-        std::vector<unsigned char> zero((size_t)H6_POT_W * H6_POT_H * 4, 0);
-        glGenTextures(1, tex);
-        glBindTexture(GL_TEXTURE_2D, *tex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        /* NOT registered: UI art is never bilinear. See fx_filter.h. */
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, H6_POT_W, H6_POT_H, 0,
-                     GL_RGBA, GL_UNSIGNED_BYTE, &zero[0]);
-    }
-    glBindTexture(GL_TEXTURE_2D, *tex);
-    int first=0,last=h;
-    const size_t row=(size_t)w*4, bytes=row*(size_t)h;
-    if (w>0 && h>0 && h6_mirror_usable(bytes)) {
-        H6UploadMirror& m=g_h6UploadMirror[tex];
-        if (!fresh && m.name==*tex && m.w==w && m.h==h && m.pixels.size()==bytes) {
-            if (!memcmp(m.pixels.data(),rgba,bytes)) { g_h6UploadSkips++; return; }
-            while (first<h && !memcmp(m.pixels.data()+(size_t)first*row,rgba+(size_t)first*row,row)) first++;
-            while (last>first && !memcmp(m.pixels.data()+(size_t)(last-1)*row,rgba+(size_t)(last-1)*row,row)) last--;
-        }
-        m.name=*tex; m.w=w; m.h=h; m.pixels.assign(rgba,rgba+bytes);
-    }
-    /* Whole rows remain tightly packed, preserving the original unpack contract. */
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, first, w, last-first, GL_RGBA, GL_UNSIGNED_BYTE,
-                   rgba+(size_t)first*row);
-    g_h6Uploads++; g_h6UploadBytes+=(unsigned long)(row*(size_t)(last-first));
-}
+void h6_upload(GLuint* tex, const unsigned char* rgba, int w, int h);
 
-/* THE ROWS y0..y1 OF A SURFACE WHOSE TEXTURE ALREADY HOLDS EVERY OTHER ROW, after a patch
-   that changed only those rows. Only they are compared with the mirror (instead of the
-   whole surface) and only the changed ones among them are sent, and the mirror is kept
-   equal to the texture, so a later h6_upload of the whole surface stays exact. The
-   texture must exist: the caller composes the whole surface through h6_upload when it
-   does not. */
-static void h6_upload_rows(GLuint* tex, const unsigned char* rgba, int w, int h, int y0, int y1)
-{
-    hud_forget_tex(tex);
-    if (y0<0) y0=0;
-    if (y1>h) y1=h;
-    if (!*tex || w<=0 || y0>=y1) return;
-    glBindTexture(GL_TEXTURE_2D, *tex);
-    const size_t row=(size_t)w*4, bytes=row*(size_t)h;
-    int first=y0,last=y1;
-    if (h6_mirror_usable(bytes)) {
-        std::map<GLuint*,H6UploadMirror>::iterator it=g_h6UploadMirror.find(tex);
-        if (it!=g_h6UploadMirror.end() && it->second.name==*tex && it->second.w==w
-            && it->second.h==h && it->second.pixels.size()==bytes) {
-            unsigned char* m=it->second.pixels.data();
-            while (first<last && !memcmp(m+(size_t)first*row,rgba+(size_t)first*row,row)) first++;
-            while (last>first && !memcmp(m+(size_t)(last-1)*row,rgba+(size_t)(last-1)*row,row)) last--;
-            if (first==last) { g_h6UploadSkips++; return; }
-            memcpy(m+(size_t)first*row,rgba+(size_t)first*row,row*(size_t)(last-first));
-        }
-    }
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, first, w, last-first, GL_RGBA, GL_UNSIGNED_BYTE,
-                   rgba+(size_t)first*row);
-    g_h6Uploads++; g_h6UploadBytes+=(unsigned long)(row*(size_t)(last-first));
-}
+void h6_upload_rows(GLuint* tex, const unsigned char* rgba, int w, int h, int y0, int y1);
 
-static void h6_tex_quad(GLuint tex, int tw, int th, float x0, float y0, float x1, float y1)
-{
-    const float u = (float)tw / (float)H6_POT_W, v = (float)th / (float)H6_POT_H;
-    glBindTexture(GL_TEXTURE_2D, tex);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0.0f, 0.0f); glVertex2f(x0, y0);
-    glTexCoord2f(u,    0.0f); glVertex2f(x1, y0);
-    glTexCoord2f(u,    v);    glVertex2f(x1, y1);
-    glTexCoord2f(0.0f, v);    glVertex2f(x0, y1);
-    glEnd();
-}
+void h6_tex_quad(GLuint tex, int tw, int th, float x0, float y0, float x1, float y1);
 
-/* Fill H6_State from the same engine snapshot the DOS path uses, so the two never
-   disagree about what is on. */
-static void h6_fill_state(H6_State* st)
-{
-    memset(st, 0, sizeof *st);
-    /* How tall the bar is this frame. sb_layout has already decided it from the screen
-       height; the module is told rather than left to work it out, so the composite, the
-       hit test and the upload are all reading one number. */
-    st->rows = g_h6Rows;
-    /* The meter shows OUTPUT against the WHOLE BAR, on the scale the DOS bar already
-       computed into g_dbState (power.cpp:425 Power_Height, six equal fractions of what
-       is left per 100 watts), so the two sidebars agree on what "full" means instead of
-       each inventing a scale.
-       IT USED TO NORMALISE AGAINST ITSELF -- span = max(total, drain), level =
-       total/span -- which meant that the moment output equalled or beat drain the meter
-       read 100%, whatever the numbers were. A base with two power plants and almost no
-       draw showed a completely full bar, which is the "far too much power in the meter"
-       players reported. That was the ORIGINAL defect on the board ("power_level is 100
-       whenever output >= drain, so the meter is pinned full") and v0.5.9 only added the
-       overdraw colour beside it without ever fixing the fill. Against the full bar,
-       two power plants read about a third, which is what the DOS gauge shows. */
-    {
-        const int lim = DB_POW_HEIGHT - 2;          /* the same ceiling Power_Height uses */
-        int total = g_dbState.power_total;
-        st->power_level = lim > 0 ? (total * 100) / lim : 0;
-        if (st->power_level < 0)   st->power_level = 0;
-        if (st->power_level > 100) st->power_level = 100;
-        /* AND THE DRAIN, in the same bar pixels against the same ceiling, which is what
-           the meter was missing: output alone cannot tell a base with two idle plants
-           from a base overdrawing them. g_dbState.power_drain is the very number the DOS
-           bar puts its own POWER marker at, so the two sidebars mark one level rather
-           than each computing a level of its own. */
-        const int drain = g_dbState.power_drain;
-        st->power_drain_level = lim > 0 ? (drain * 100) / lim : 0;
-        if (st->power_drain_level < 0)   st->power_drain_level = 0;
-        if (st->power_drain_level > 100) st->power_drain_level = 100;
-        /* The overdraw warning, on the SAME watt rule the DOS bar uses (power.cpp:
-           475-482), so the two sidebars cannot disagree about whether the base is in
-           trouble. Until v0.5.9 the art HUD had no warning at all: one green meter
-           whatever the drain was doing.
-           The colour was the half of this that needed no new asset. The other half, a
-           distinct DRAIN THRESHOLD tick, was owed for a while and now exists as art:
-           meter_drain in the HUD pack, the DOS gauge's own POWER mark redrawn at the
-           art HUD's scale, placed against this same level by hud640.c. */
-        const int pw = g_dbState.power_watts, dw = g_dbState.drain_watts;
-        st->power_color = (dw > pw * 2) ? 2 : (dw > pw ? 1 : 0);
-    }
-    st->credits      = g_sbState.valid ? g_sbState.creditsCounter : 0;
-    st->radar_active = g_dbState.radar_active;
-    /* The pixels, without which radar_active means nothing: hud640_draw_bar tests BOTH
-       and falls back to the emblem if either is missing. */
-    if (sb_roster_shown() && g_dbPack) {
-        /* The list, not the plot, and in the same box on both HUDs because it is the same
-           1995 control: the DOS hole is 72x69, this one is 136x120, and the only thing
-           that changes is how many rows fit. radar_active was raised for the list by
-           sb_fill_dos_state just above -- Draw_Names' unconditional ACTIVATED bezel,
-           radar.cpp:1871-1873 -- so hud640_draw_bar blits these pixels instead of the
-           faction emblem (hud640.c:345-353) with or without a radar. */
-        sb_roster_rgba(g_h6Radar, rah_enabled()?156:eh_enabled()?160:H6_RADAR_W, rah_enabled()?151:eh_enabled()?144:H6_RADAR_H, g_dbPack);
-        st->radar_rgba = g_h6Radar;
-    } else if (st->radar_active && g_sb.RadarPlotRGBA && g_dbPack) {
-        g_sb.RadarPlotRGBA(g_h6Radar, rah_enabled()?156:eh_enabled()?160:H6_RADAR_W, rah_enabled()?151:eh_enabled()?144:H6_RADAR_H, g_dbPack, 1);
-        st->radar_rgba = g_h6Radar;
-    }
-    st->nod          = g_dbState.nod;
-    /* Repair and Sell are IsToggleType, so they have an engaged look on top of the two
-       pointer states; DOS did the same job by turning the caption red
-       (textbtn.cpp:336). Map is momentary, so it never reaches H6_FR_ACTIVE. */
-    /* GONE, NOT GREYED, and that is forced rather than chosen: the button art carries
-       four frames -- resting, hover, pressed, engaged -- and no disabled one, so there is
-       nothing to draw a dead button WITH. An absence is honest; a resting plate that
-       refuses the press is not. */
-    st->repair_frame = g_sbSpectator ? -1
-                     : sb_frame_for(SBH_REPAIR, -1, g_sbRepairOn ? 1 : 0);
-    st->sell_frame   = g_sbSpectator ? -1
-                     : sb_frame_for(SBH_SELL,   -1, g_sbSellOn   ? 1 : 0);
-    st->map_frame    = sb_frame_for(SBH_MAP,    -1, 0);
-    st->options_frame = sb_frame_for(SBH_OPTIONS, -1, 0);
-    /* THE OPEN CODEX LATCHES THE PLATE DOWN. The tab strips carry three frames, not the
-       four the buttons carry, so "latched" is the PRESSED frame rather than a fourth
-       that does not exist -- asking for H6_FR_ACTIVE here would index past the strip. */
-    st->database_frame = g_sbCodexUp ? H6_FR_PRESSED : sb_frame_for(SBH_DATABASE, -1, 0);
-    st->credits_frame = sb_frame_for(SBH_CREDITS, -1, 0);
-    /* The handle reads "engaged" while the drawer is closed, which is the one piece of
-       state a player cannot otherwise see once the bar is off screen. */
-    st->sidebar_frame = sb_frame_for(SBH_SIDEBAR, -1, g_h6SlideTarget ? 1 : 0);
-    /* Four arrows, two per column, laid out up/down/up/down. The arrow strips carry no
-       engaged frame - scrolling is momentary. */
-    {
-        int a;
-        for (a = 0; a < 4; a++)
-            st->arrow_frame[a] = sb_frame_for((a & 1) ? SBH_DOWN : SBH_UP, a / 2, 0);
-    }
+void h6_fill_state(H6_State* st);
 
-    /* The build slots. The engine's own list, scrolled by TopIndex exactly as the DOS
-       strip does, so both HUDs show the same items in the same order.
-
-       THE CELL IS COMPOSED IN 8-BIT FIRST, on a 32x24 surface, with dosbar.c's own
-       routines: db_draw_shape for the cameo, db_draw_shape_ghost for the build clock and
-       the "factory already busy" darken, db_draw_shape_centered for the READY and HOLDING
-       pips. That matters. CLOCK.SHP is a solid GREEN wedge and the wedge is not painted,
-       it is a LOOKUP on the destination pixel through the pack's own translucency table
-       (sidebar.cpp:1307, TLucentType ClockCols = {GREEN, LTGREY, 180, 0}). Rebuilding
-       that as an alpha blend in RGBA would be a guess at the table. Composing in the
-       engine's own colour space and converting once at the end is exact.
-
-       TWO CAMEO SOURCES, ONE COMPOSITOR. If cameos95.pack is loaded and carries this
-       buildable, the cell is composed at the full 61x45 opening from the C&C95 art and
-       written out 1:1. Otherwise it falls back to the DOS 32x24 cameo, composed at 32x24
-       and doubled on the way out. Doubling is whole-number, so no pixel is resampled.
-       The fallback is per-item, not per-run: eight buildables have no C&C95 cameo (see
-       tools/sidebar_redesign/cameos95.py) and they keep their DOS art rather than show
-       something that is not them.
-
-       The 2x pack carries its own CLOCK and PIPS at 2x so the overlays match the bigger
-       cell. Its CLOCK is 64x48 against a 61x45 cell, so it is drawn at (-1,-1) to centre
-       it; db_draw_shape_ghost clips negative coordinates, so that costs nothing. */
-    if(eh_enabled())return;
-    for (int c = 0; c < H6_COLUMNS && c < DB_COLUMNS; c++) {
-        for (int r = 0; r < g_h6Rows; r++) {
-            const int slot = c + r * H6_COLUMNS;
-            const int idx  = g_dbState.top[c] + r;
-            const DB_Slot* it;
-            const DB_Shape *cameo, *clock, *pips;
-            const DB_Pack* cp;
-            static unsigned char cellpx[H6_CAMEO_W * H6_CAMEO_H];
-            static unsigned char refpx[H6_CAMEO_W * H6_CAMEO_H];
-            const unsigned char* tdr;
-            DB_Surface cell;
-            unsigned char* dst;
-            int cw, chh, ox, oy, y, x;
-
-            if (idx >= g_dbState.count[c]) continue;
-            it = &g_dbState.items[c][idx];
-            if (!it->cameo[0]) continue;
-
-            cp = NULL;
-            cameo = NULL;
-            if (g_h6CamPack) {
-                cameo = db_shape(g_h6CamPack, it->cameo);
-                if (cameo) cp = g_h6CamPack;
-            }
-            if (!cameo) {
-                cameo = db_shape(g_dbPack, it->cameo);
-                cp = g_dbPack;
-            }
-            if (!cameo || !cp) continue;
-            /* the project owner's art is keyed by the buildable's own ident, so it is independent of
-               which DOS/C&C95 pack supplied the shape and the overlays. NULL simply means
-               he has not drawn this one and the old path stands. */
-            tdr = h6_tdr_find(it->cameo);
-            clock = db_shape(cp, "CLOCK");
-            pips  = db_shape(cp, "PIPS");
-
-            cw  = cameo->w;
-            chh = cameo->h;
-            if (cw > H6_CAMEO_W)  cw  = H6_CAMEO_W;
-            if (chh > H6_CAMEO_H) chh = H6_CAMEO_H;
-            /* The overlays are cut for the cell, not for the cameo, so centre them on it. */
-            ox = clock ? -((clock->w - cw) / 2) : 0;
-            oy = clock ? -((clock->h - chh) / 2) : 0;
-
-            db_surface_init(&cell, cw, chh, cellpx);
-            memset(cellpx, 0, (size_t)cw * chh);
-            db_draw_shape(&cell, cameo, 0, 0, 0);
-            /* The cameo ALONE, kept so the expansion below can tell an untouched cameo
-               pixel from one an overlay changed. Only needed on the true-colour path,
-               and costs one 64x48 memcpy. */
-            memcpy(refpx, cellpx, (size_t)cw * chh);
-
-            if (it->darken && clock)
-                db_draw_shape_ghost(&cell, clock, 0, ox, oy, cp->clocktab);
-
-            if (it->producing) {
-                if (it->ready) {
-                    if (pips)
-                        db_draw_shape_centered(&cell, pips, DB_PIP_READY,
-                                               cw >> 1, chh - pips->h - 8);
-                } else {
-                    int stage = it->completion;
-                    if (stage < 0) stage = 0;
-                    if (stage > DB_STEP_COUNT - 1) stage = DB_STEP_COUNT - 1;
-                    if (clock)
-                        db_draw_shape_ghost(&cell, clock, stage + 1, ox, oy, cp->clocktab);
-                    if (it->onhold && pips)
-                        db_draw_shape_centered(&cell, pips, DB_PIP_HOLDING,
-                                               cw >> 1, chh - pips->h - 8);
-                }
-            }
-
-            /* 1:1 when the cell art already fills the opening, 2x when it is the DOS
-               cameo. `zoom` is the only difference between the two paths. */
-            {
-            const int zoom = (cw * 2 <= H6_CAMEO_W) ? 2 : 1;
-            /* THE TRUE-COLOUR PATH. If the project owner's art has this buildable, the cameo pixels
-               come from it and only the OVERLAYS come from the palette. Which is which is
-               decided per pixel against the cameo-only reference:
-
-                 cellpx == refpx                -> nothing touched it, use his colour
-                 cellpx == ghost[refpx]         -> the clock wedge faded it, so fade HIS
-                                                   colour by the same rule, in RGB
-                 anything else                  -> a pip or the darken drew real art here,
-                                                   which is the DOS pack's and stays its
-                                                   own palette colour
-
-               The middle case is the whole point: fading the 8-bit cameo and then looking
-               it up would hand back the OLD palette's colours inside the clock wedge, and
-               the cell would change colour as a build progressed. */
-            const unsigned char* ghost = cp->clocktab ? cp->clocktab + 256 : NULL;
-            dst = g_h6Cameo[slot];
-            memset(dst, 0, H6_CAMEO_W * H6_CAMEO_H * 4);
-            for (y = 0; y < H6_CAMEO_H; y++) {
-                const int sy = y / zoom;
-                if (sy >= chh) break;
-                for (x = 0; x < H6_CAMEO_W; x++) {
-                    const int sx = x / zoom;
-                    unsigned char pi, ri;
-                    unsigned char* d;
-                    if (sx >= cw) break;
-                    pi = cellpx[sy * cw + sx];
-                    if (!pi) continue;
-                    ri = refpx[sy * cw + sx];
-                    d = dst + ((size_t)y * H6_CAMEO_W + x) * 4;
-                    if (tdr && ri) {
-                        const unsigned char* sp =
-                            tdr + ((size_t)y * H6_CAMEO_W + x) * 4;
-                        if (pi == ri || (ghost && pi == ghost[ri])) {
-                            d[0] = sp[0]; d[1] = sp[1]; d[2] = sp[2]; d[3] = 255;
-                            if (pi != ri)
-                                h6_clock_fade(d);
-                            continue;
-                        }
-                    }
-                    d[0] = cp->pal8[pi * 3 + 0];
-                    d[1] = cp->pal8[pi * 3 + 1];
-                    d[2] = cp->pal8[pi * 3 + 2];
-                    d[3] = 255;
-                }
-            }
-            }
-            st->slot[slot].used = 1;
-            st->slot[slot].progress = it->producing ? it->completion : -1;
-            st->slot[slot].rgba = dst;
-        }
-    }
-}
-
-/* One step of the drawer, per DRAWN FRAME. Deliberately not in sb_layout: that is called
-   from sb_over_panel, sb_hit_at, minimap_layout, sb_click and several script verbs, so
-   stepping there would advance the animation a variable number of times per frame and make
-   the slide depend on how often the mouse was probed. */
-static void sb_slide_step(void)
-{
-    if (g_h6SlideX == g_h6SlideTarget) return;
-    if (g_h6SlideX < g_h6SlideTarget) {
-        g_h6SlideX += H6_SLIDE_STEP;
-        if (g_h6SlideX > g_h6SlideTarget) g_h6SlideX = g_h6SlideTarget;
-    } else {
-        g_h6SlideX -= H6_SLIDE_STEP;
-        if (g_h6SlideX < g_h6SlideTarget) g_h6SlideX = g_h6SlideTarget;
-    }
-}
+void sb_slide_step(void);
 
 /* ================================================================================
  *  THE TOOLTIP.  Hover a control, read what it is and what it costs.
@@ -3465,76 +1540,26 @@ static void sb_slide_step(void)
  * ============================================================================== */
 #include "dosnames.h"
 
-static bool g_sbTips = true;              /* --notooltips is the A/B */
+extern bool g_sbTips;              /* --notooltips is the A/B */
 #define SBTIP_W 240                        /* DOS px: wider than "Construction Yard" */
 #define SBTIP_H 64
-static unsigned char g_tipPx[SBTIP_W * SBTIP_H];
-static unsigned char g_tipRGBA[SBTIP_W * SBTIP_H * 4];
-static GLuint g_tipTex = 0;
+extern unsigned char g_tipPx[SBTIP_W * SBTIP_H];
+extern unsigned char g_tipRGBA[SBTIP_W * SBTIP_H * 4];
+extern GLuint g_tipTex;
 /* What the last draw resolved, so a script can assert it without reading pixels. */
-static char g_tipName[64] = {0};
-static char g_tipRequires[160]={0};
-static int  g_tipCost = -1;
+extern char g_tipName[64];
+extern char g_tipRequires[160];
+extern int  g_tipCost;
 /* AND WHAT SIZE IT CAME OUT AT: the DOS-pixel box that was rasterised and the whole step
    it was magnified by, both zero when the last frame drew no plate. Same argument as the
    two above. The zoom is kept as well as the box because a plate at the wrong size and a
    plate at a fractional zoom look alike in a photograph and are different faults. */
-static int   g_tipDrawW = 0, g_tipDrawH = 0;
-static float g_tipDrawZoom = 0.0f;
+extern int   g_tipDrawW, g_tipDrawH;
+extern float g_tipDrawZoom;
 
-#include "ra_language_names.h"
-static const char* sb_title_for(const char* asset)
-{
-    if (g_sbRa && asset) for (const RA_LanguageName& name : RA_LANGUAGE_NAMES)
-        if (!strcmp(asset,name.asset)) {
-            const char* localized=lang_txt(name.text);
-            if (localized && *localized) return localized;
-            break;
-        }
-    if(g_sbRa&&asset)for(size_t k=0;k<sizeof(rah_titles)/sizeof(rah_titles[0]);k++)if(!strcmp(asset,rah_titles[k].id))return rah_titles[k].title;
-    /* A Red Alert type the authored HUD titles do not list (the Aftermath units, civilians,
-       fakes) takes the engine's own English for its string number, so a selected Chrono
-       Tank's card reads "Chrono Tank" and not its type code. */
-    if (g_sbRa && asset) for (const RA_LanguageName& name : RA_LANGUAGE_NAMES)
-        if (!strcmp(asset, name.asset)) {
-            if (name.english && *name.english) return name.english;
-            break;
-        }
-    if (!asset || !*asset) return 0;
-    for (int i = 0; i < DOSNAMES_COUNT; i++)
-        if (!strcmp(DOSNAMES[i].asset, asset)) {
-            /* in a language pack's words where one is chosen (the same string number in
-               its own table, lang_mod.h), the 1995 English name otherwise */
-            const char* t = lang_txt(DOSNAMES[i].txt);
-            return t && *t ? t : DOSNAMES[i].title;
-        }
-    return 0;
-}
+const char* sb_title_for(const char* asset);
 
-/* -> the asset key for whatever the pointer is over, and its cost through *cost.
-   cost < 0 means "no price line". */
-static const char* sb_hover_subject(int* cost)
-{
-    *cost = -1;
-    if (g_sbHover == SBH_REPAIR)  return "SB_REPAIR";
-    if (g_sbHover == SBH_SELL)    return "SB_SELL";
-    if (g_sbHover == SBH_MAP)     return "SB_MAP";
-    if (g_sbHover == SBH_OPTIONS)  return "SB_OPTIONS";
-    if (g_sbHover == SBH_DATABASE) return "SB_DATABASE";
-    if (g_sbHover != SBH_ITEM || g_sbHoverCol < 0 || g_sbHoverSlot < 0) return 0;
-    /* THE CLICK PATH'S OWN EXPRESSION, copied rather than re-derived. g_sbTop is the
-       term a second copy gets wrong, and the bug only shows after the player scrolls. */
-    const int idx = sb_display_index(g_sbHoverCol,g_sbHoverSlot);
-    if (idx < 0 || idx >= (int)g_sbState.entry.size()) return 0;
-    if (!eh_enabled() && g_sbState.entry[idx].column != g_sbHoverCol) return 0;
-    const SbEntry& e = g_sbState.entry[idx];
-    /* Cost 0 is not a free unit, it is a SPECIAL: Fetch_Techno_Type yields NULL for
-       RTTI_SPECIAL and the export leaves Cost at 0 (dllinterface.cpp:4131-4139). 1995
-       calls Help_Text with no cost argument for exactly those three
-       (sidebar.cpp:2274-2286), so the price line is omitted rather than shown as $0. */
-    *cost = e.cost > 0 ? e.cost : -1;
-    return sb_art_name(e.name);
-}
+const char* sb_hover_subject(int* cost);
 
 /* ---- WHAT A GREY ITEM'S "Requires:" LINE NAMES ----------------------------------------
  * The catalog's `required` field is display data written in one side's building names,
@@ -3561,234 +1586,13 @@ static const SbPrereqAlias SB_TD_PREREQ_ALIAS[] = {
     {"TMPL","EYE"},  {"AFLD","WEAP"}, {"SAM","HPAD"},
 };
 static bool sb_owns(const char* type) { return g_sb.OwnedBuilding && g_sb.OwnedBuilding(type); }
-static bool sb_prereq_met(const char* req)
-{
-    if (sb_owns(req)) return true;
-    if (!g_sbRa) {
-        for (const SbPrereqAlias& a : SB_TD_PREREQ_ALIAS)
-            if (!strcasecmp(a.meets, req) && sb_owns(a.owned)) return true;
-        return false;
-    }
-    if (!strcasecmp(req, "POWR") && sb_owns("APWR")) return true;
-    if (g_sb.Roster) {
-        if (!strcasecmp(req, "ATEK") && sb_owns("STEK")) return true;
-        if (!strcasecmp(req, "STEK") && sb_owns("ATEK")) return true;
-    }
-    return false;
-}
-/* The building to NAME for a missing requirement: the player's own side's equivalent
-   where the engine accepts one, so a Nod player reads "Airstrip" where the row says
-   WEAP and a Soviet player in a match reads "Soviet Tech Center" where it says ATEK.
-   Only the directions the engine honours: GDI has no building that stands in for an
-   Airstrip, so a GDI player is never told to build a Weapons Factory for one. */
-static const char* sb_prereq_shown(const char* req)
-{
-    if (!g_sbRa) {
-        if (g_sb.nod)
-            for (const SbPrereqAlias& a : SB_TD_PREREQ_ALIAS)
-                if (!strcasecmp(a.meets, req) && strcasecmp(a.owned, "NUK2") && strcasecmp(a.owned, "SAM"))
-                    return a.owned;
-        return req;
-    }
-    if (g_sb.Roster) {
-        if (g_sb.nod && !strcasecmp(req, "ATEK")) return "STEK";
-        if (!g_sb.nod && !strcasecmp(req, "STEK")) return "ATEK";
-    }
-    return req;
-}
-/* WHERE THE ITEM COMES OUT. A category's factory is no part of the catalog's prerequisite
-   text, and Red Alert's rifleman, engineer, medic, walls and landing craft carry none at
-   all, so with no factory standing their grey cameo used to claim "Requires mission
-   unlock". Without one the item stays grey whatever else stands, so a missing factory is
-   always named, first, as the catalog's own rows name it ("WEAP,EYE"): a Soviet Tanya
-   with nothing built reads "Soviet Barracks, Soviet Tech Center", not the Tech Center
-   alone. It is left out only when the requirement list already names the item's own
-   producer (the Kennel trains the dog, the Helipad and the Airfield launch the aircraft). */
-static void sb_factory_need(int category, const char* required, std::string& need)
-{
-    static const char* const tdOwned[4][3] = {
-        {"FACT",0,0}, {"PYLE","HAND",0}, {"WEAP","AFLD",0}, {"HPAD",0,0}};
-    static const char* const raOwned[5][3] = {
-        {"FACT",0,0}, {"TENT","BARR",0}, {"WEAP",0,0}, {"AFLD","HPAD",0}, {"SYRD","SPEN",0}};
-    if (category < 0 || category >= (g_sbRa ? 5 : 4)) return;
-    const char* const* owned = g_sbRa ? raOwned[category] : tdOwned[category];
-    for (int k = 0; k < 3 && owned[k]; k++) if (sb_owns(owned[k])) return;
-    char buf[128]; snprintf(buf, sizeof buf, "%s", required ? required : "");
-    for (char* a = strtok(buf, ","); a; a = strtok(NULL, ",")) {
-        if (!strcasecmp(a, "KENN")) return;
-        for (int k = 0; k < 3 && owned[k]; k++) if (!strcasecmp(a, owned[k])) return;
-    }
-    /* Both sides' factories count as owned above (a captured one trains for its new
-       owner); the one named is the player's own. */
-    const char* name = owned[(g_sb.nod && owned[1]) ? 1 : 0];
-    const char* t = sb_title_for(name);
-    need = std::string(t ? t : name) + (need.empty() ? "" : ", ") + need;
-}
+bool sb_prereq_met(const char* req);
+const char* sb_prereq_shown(const char* req);
+void sb_factory_need(int category, const char* required, std::string& need);
 
-/* Resolve only, no drawing, so the sbtip verb can report the truth right after a cursor
-   move with no shot in between -- the same split sbstate already makes at :2549. */
-static bool sb_tip_resolve(void)
-{
-    g_tipName[0] = 0; g_tipRequires[0]=0; g_tipCost = -1;
-    if(g_sbTips&&eh_enabled()&&(g_sbHover==SBH_LOCKED||g_sbHover==SBH_POWER||g_sbHover==SBH_CATEGORY)){
-        if(g_sbHover==SBH_POWER){snprintf(g_tipName,sizeof g_tipName,"SWITCH BUILDING POWER");return true;}
-        if(g_sbHover==SBH_CATEGORY){static const char *n[]={"STRUCTURES","INFANTRY","VEHICLES","AIRCRAFT","SHIPS"};if(g_sbHoverCol>=0&&g_sbHoverCol<(g_sbRa?5:4))snprintf(g_tipName,sizeof g_tipName,"%s",n[g_sbHoverCol]);return g_tipName[0]!=0;}
-        const EH_Display *d=eh_display(g_sbHoverCol,g_sbHoverSlot);if(!d)return false;
-        const char *title=sb_title_for(d->name);snprintf(g_tipName,sizeof g_tipName,"%s",title?title:d->name);
-        g_tipCost=d->catalog?d->catalog->cost:-1;
-        std::string need;
-        if(d->catalog){
-            char buf[128];snprintf(buf,sizeof buf,"%s",d->catalog->required);
-            for(char *a=strtok(buf,",");a;a=strtok(NULL,",")){
-                if(sb_prereq_met(a))continue;
-                const char *shown=sb_prereq_shown(a),*t=sb_title_for(shown);
-                if(!need.empty())need+=", ";need+=t?t:shown;
-            }
-            sb_factory_need(d->catalog->category,d->catalog->required,need);
-        }
-        const int level=d->catalog?d->catalog->level:0;
-        /* Nothing named is missing. In a match the lobby's tech level is what is left;
-           in the campaign the mission decides, as it always did. */
-        if(!need.empty())snprintf(g_tipRequires,sizeof g_tipRequires,"Requires: %s / tech level %d",need.c_str(),level);
-        else if(g_sb.Roster)snprintf(g_tipRequires,sizeof g_tipRequires,"Requires: tech level %d",level);
-        else snprintf(g_tipRequires,sizeof g_tipRequires,"Requires mission unlock / tech level %d",level);
-        return true;
-    }
-    if (!g_sbTips) return false;
-    int cost = -1;
-    const char* asset = sb_hover_subject(&cost);
-    if (!asset) return false;
-    const char* title = sb_title_for(asset);
-    if (!title) return false;
-    snprintf(g_tipName, sizeof g_tipName, "%s", title);
-    g_tipCost = cost;
-    return true;
-}
+bool sb_tip_resolve(void);
 
-static void sb_draw_tooltip(int fbw, int fbh)
-{
-    if (g_sb.GunPlayers) return;
-    /* Cleared ahead of the first refusal below, so a frame that draws no plate reads as
-       0x0 rather than as whatever the last hover left behind. */
-    g_tipDrawW = g_tipDrawH = 0;
-    g_tipDrawZoom = 0.0f;
-    if (!sb_tip_resolve() || !g_dbPack) return;
-    const int cost = g_tipCost;
-    const char* title = g_tipName;
-
-    const DB_Font* f = db_font(g_dbPack, "6POINT");
-    if (!f) return;
-    char price[16]; price[0] = 0;
-    if (cost > 0) snprintf(price, sizeof price, "$%d", cost);
-
-    const int wName = db_string_width(f, title, DB_FONT6_XSPACING);
-    const int wCost = price[0] ? db_string_width(f, price, DB_FONT6_XSPACING) : 0;
-    const int lh    = 10;
-    std::vector<std::string> requirements;
-    if(g_tipRequires[0]){
-        char text[160];snprintf(text,sizeof text,"%s",g_tipRequires);char *word=strtok(text," ");std::string line;
-        while(word){std::string next=line.empty()?word:line+" "+word;
-            if(!line.empty()&&db_string_width(f,next.c_str(),DB_FONT6_XSPACING)>SBTIP_W-4){requirements.push_back(line);line=word;}else line=next;
-            word=strtok(NULL," ");}
-        if(!line.empty())requirements.push_back(line);
-    }
-    int w=(wName>wCost?wName:wCost)+4;
-    for(size_t k=0;k<requirements.size();k++){int rw=db_string_width(f,requirements[k].c_str(),DB_FONT6_XSPACING)+4;if(rw>w)w=rw;}
-    const int h=(price[0]?lh*2:lh)+(int)requirements.size()*lh+2;
-    if (w > SBTIP_W || h > SBTIP_H) return;
-
-    /* The plate is a function of its lines, its box and the palette, so the texture is
-       specified again only when one of them changed (hud_compose.h). */
-    static HudPlate tipPlate;
-    static HudKey tipKey;
-    tipKey.clear(); tipKey.p(g_dbPack); tipKey.raw(g_dbPack->pal8, 768); tipKey.s(title);
-    tipKey.s(price); tipKey.i(w); tipKey.i(h);
-    for (size_t k = 0; k < requirements.size(); k++) tipKey.s(requirements[k].c_str());
-    const bool tipFresh = hud_plate_fresh(tipPlate, g_tipTex, tipKey);
-    if (!tipFresh || hud_compose_verify()) {
-    DB_Surface surf; surf.w = SBTIP_W; surf.h = SBTIP_H; surf.px = g_tipPx;
-    db_clip_reset(&surf);
-    memset(g_tipPx, DB_BLACK, sizeof g_tipPx);
-    unsigned char fp[16];
-    db_font_palette(fp, DB_GREEN, DB_TBLACK);
-    db_print(&surf, f, title, 2, 1, fp, DB_FONT6_XSPACING);
-    if (price[0]) db_print(&surf, f, price, 2, 1 + lh, fp, DB_FONT6_XSPACING);
-    for(size_t k=0;k<requirements.size();k++)db_print(&surf,f,requirements[k].c_str(),2,1+(price[0]?lh*2:lh)+(int)k*lh,fp,DB_FONT6_XSPACING);
-    /* the 1995 box: one pixel of the text colour around the plate */
-    db_line_h(&surf, 0, w - 1, 0,     DB_GREEN);
-    db_line_h(&surf, 0, w - 1, h - 1, DB_GREEN);
-    db_line_v(&surf, 0,     0, h - 1, DB_GREEN);
-    db_line_v(&surf, w - 1, 0, h - 1, DB_GREEN);
-
-    {   /* one conversion, into the scratch's own top-left w x h */
-        DB_Surface c; c.w = SBTIP_W; c.h = SBTIP_H; c.px = g_tipPx;
-        db_clip_reset(&c);
-        db_surface_to_rgba(&c, g_dbPack->pal8, g_tipRGBA, 0);
-    }
-    }
-    if (!g_tipTex) {
-        glGenTextures(1, &g_tipTex);
-        glBindTexture(GL_TEXTURE_2D, g_tipTex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
-    glBindTexture(GL_TEXTURE_2D, g_tipTex);
-    if (tipFresh) {
-        g_hudSkipped++;
-        if (hud_compose_verify())
-            hud_verify_compare("tooltip", tipPlate.rgba.data(), g_tipRGBA, sizeof g_tipRGBA);
-    } else {
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SBTIP_W, SBTIP_H, 0,
-                 GL_RGBA, GL_UNSIGNED_BYTE, g_tipRGBA);
-    g_hudComposed++;
-    hud_plate_store(tipPlate, g_tipTex, tipKey, g_tipRGBA, sizeof g_tipRGBA);
-    }
-
-    /* WHERE IT SITS. Right-aligned flush to the LEFT of the hovered control, top edges
-       level, which is help.cpp:315-318's own placement. Clamped on screen after, the way
-       help.cpp:325-331 clamps. */
-    float ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0;
-    if (g_sbHover == SBH_ITEM) {
-        const int idx = sb_display_index(g_sbHoverCol,g_sbHoverSlot);
-        if (!sb_item_rect(idx, &ix0, &iy0, &ix1, &iy1)) return;
-    } else {
-        /* The chrome controls have a hit test but no rect helper (the hit test works in
-           DOS/HUD coordinates directly), so anchor to the POINTER for those rather than
-           add a second geometry source that could drift from the first. */
-        ix0 = g_mouseScrC; iy0 = g_mouseScrR;
-        ix1 = ix0; iy1 = iy0;
-    }
-    /* The plate is rasterised in DOS pixels, so it is magnified by whatever a DOS pixel
-       is worth in the HUD that is on screen. This used to be the window height over the
-       200-row DOS screen, which is neither HUD's zoom.
-
-       HALF a DOS pixel, though, not a whole one: at the full zoom the plate came out at
-       twice the size it wants. At 1280x720 the 640 HUD drew "Med. Tank" at 88x44 beside a
-       bar 160 wide and the longest name in the table at 228 across; halved they are 44x22
-       and 114x22. sb_dos_px_half carries why the half is taken in whole steps. */
-    const float sc = sb_dos_px_half();
-    const float tw = (float)w * sc, th = (float)h * sc;
-    g_tipDrawW = w; g_tipDrawH = h; g_tipDrawZoom = sc;
-    float x1 = ix0 - 2.0f, x0 = x1 - tw;
-    float y0 = iy0,        y1 = y0 + th;
-    if (x0 < 0.0f) { x0 = 0.0f; x1 = tw; }
-    if (y1 > (float)fbh) { y1 = (float)fbh; y0 = y1 - th; }
-
-    const float u1 = (float)w / (float)SBTIP_W, v1 = (float)h / (float)SBTIP_H;
-    glEnable(GL_TEXTURE_2D);
-    glDisable(GL_BLEND);          /* begin_overlay leaves blending off; opaque is also
-                                     what 1995 draws -- a black plate, not a wash */
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0.0f, 0.0f); glVertex2f(x0, y0);
-    glTexCoord2f(u1,   0.0f); glVertex2f(x1, y0);
-    glTexCoord2f(u1,   v1);   glVertex2f(x1, y1);
-    glTexCoord2f(0.0f, v1);   glVertex2f(x0, y1);
-    glEnd();
-}
+void sb_draw_tooltip(int fbw, int fbh);
 
 /* THE QUEUE COUNT, drawn on the cameo it belongs to.
  *
@@ -3802,247 +1606,22 @@ static void sb_draw_tooltip(int fbw, int fbh)
  */
 #define SBQD_W 16
 #define SBQD_H 12
-static unsigned char g_qdPx[SBQD_W * SBQD_H];
-static unsigned char g_qdRGBA[SBQD_W * SBQD_H * 4];
-static GLuint g_qdTex = 0;
+extern unsigned char g_qdPx[SBQD_W * SBQD_H];
+extern unsigned char g_qdRGBA[SBQD_W * SBQD_H * 4];
+extern GLuint g_qdTex;
 /* The DOS-pixel box the last draw rasterised and the whole step it was magnified by, kept
    for the same reason the tooltip keeps its own pair: a script can then read the size off
    the renderer instead of counting pixels in a picture. Every queued cameo in a frame
    draws the same one-digit box, so the last one written is the size of all of them. */
-static int   g_qdDrawW = 0, g_qdDrawH = 0;
-static float g_qdDrawZoom = 0.0f;
+extern int   g_qdDrawW, g_qdDrawH;
+extern float g_qdDrawZoom;
 
-static void sb_draw_queue_digits(int fbw, int fbh)
-{
-    if (g_sb.GunPlayers) return;
-    g_qdDrawW = g_qdDrawH = 0;
-    g_qdDrawZoom = 0.0f;
-    if (!g_sbQueueOn || sb_queue_empty() || !g_dbPack || !g_sbState.valid) return;
-    const DB_Font* f = db_font(g_dbPack, "6POINT");
-    if (!f) return;
-    if (!g_qdTex) {
-        glGenTextures(1, &g_qdTex);
-        glBindTexture(GL_TEXTURE_2D, g_qdTex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
-    glEnable(GL_TEXTURE_2D);
-    glDisable(GL_BLEND);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    for (size_t i = 0; i < g_sbState.entry.size(); i++) {
-        const SbEntry& e = g_sbState.entry[i];
-        const int n = sb_queued(e);
-        if (n <= 0) continue;
-        float x0, y0, x1, y1;
-        if (!sb_item_rect((int)i, &x0, &y0, &x1, &y1)) continue;
-        char d[4]; snprintf(d, sizeof d, "%d", n > 9 ? 9 : n);
-        const int w = db_string_width(f, d, DB_FONT6_XSPACING) + 3;
-        const int hh = 9;                     /* hug the glyph; 6POINT is 6 tall */
-        /* One texture serves every badge, so it is specified again only when this badge's
-           digit or palette is not the one it holds already (hud_compose.h). */
-        static HudPlate qdPlate;
-        static HudKey qdKey;
-        qdKey.clear(); qdKey.p(g_dbPack); qdKey.raw(g_dbPack->pal8, 768); qdKey.s(d);
-        const bool qdFresh = hud_plate_fresh(qdPlate, g_qdTex, qdKey);
-        if (!qdFresh || hud_compose_verify()) {
-        DB_Surface surf; surf.w = SBQD_W; surf.h = SBQD_H; surf.px = g_qdPx;
-        db_clip_reset(&surf);
-        memset(g_qdPx, DB_BLACK, sizeof g_qdPx);
-        unsigned char fp[16];
-        db_font_palette(fp, DB_GREEN, DB_TBLACK);
-        db_print(&surf, f, d, 2, 1, fp, DB_FONT6_XSPACING);
-        db_line_h(&surf, 0, w - 1, 0,      DB_GREEN);
-        db_line_h(&surf, 0, w - 1, hh - 1, DB_GREEN);
-        db_line_v(&surf, 0,     0, hh - 1, DB_GREEN);
-        db_line_v(&surf, w - 1, 0, hh - 1, DB_GREEN);
-        {
-            DB_Surface c; c.w = SBQD_W; c.h = SBQD_H; c.px = g_qdPx;
-            db_clip_reset(&c);
-            db_surface_to_rgba(&c, g_dbPack->pal8, g_qdRGBA, 0);
-        }
-        }
-        glBindTexture(GL_TEXTURE_2D, g_qdTex);
-        if (qdFresh) {
-            g_hudSkipped++;
-            if (hud_compose_verify())
-                hud_verify_compare("queue digit", qdPlate.rgba.data(), g_qdRGBA, sizeof g_qdRGBA);
-        } else {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SBQD_W, SBQD_H, 0,
-                     GL_RGBA, GL_UNSIGNED_BYTE, g_qdRGBA);
-        g_hudComposed++;
-        hud_plate_store(qdPlate, g_qdTex, qdKey, g_qdRGBA, sizeof g_qdRGBA);
-        }
-        /* bottom-right of the cameo, the corner the build clock does not use. Same
-           DOS-pixel magnification as the tooltip, and for the same reason: this plate is
-           rasterised in DOS pixels too, so the digit has to keep its size relative to the
-           cameo it is sitting on in either HUD. HALF a DOS pixel, though, not a whole
-           one: at the full zoom the badge came out at twice the size it wants, 18x18 on a
-           61x45 cameo at 1280x720 and 27x27 on the DOS bar's 96x72 one. */
-        const float sc = sb_dos_px_half();
-        const float dw = (float)w * sc, dh = (float)hh * sc;
-        g_qdDrawW = w; g_qdDrawH = hh; g_qdDrawZoom = sc;
-        const float qx1 = x1 - 1.0f, qx0 = qx1 - dw;
-        const float qy1 = y1 - 1.0f, qy0 = qy1 - dh;
-        const float u1 = (float)w / (float)SBQD_W, v1 = (float)hh / (float)SBQD_H;
-        glBegin(GL_QUADS);
-        glTexCoord2f(0.0f, 0.0f); glVertex2f(qx0, qy0);
-        glTexCoord2f(u1,   0.0f); glVertex2f(qx1, qy0);
-        glTexCoord2f(u1,   v1);   glVertex2f(qx1, qy1);
-        glTexCoord2f(0.0f, v1);   glVertex2f(qx0, qy1);
-        glEnd();
-    }
-}
+void sb_draw_queue_digits(int fbw, int fbh);
 
 #include "cnc_sidebar_enhanced.h"
 #include "cnc_sidebar_ra_enhanced.h"
 
-static void sb_draw_panel_640(int fbw, int fbh)
-{
-    H6_State st;
-    if (!sb_hud_active()) return;
-    sb_slide_step();
-    sb_layout(fbw, fbh);
-    sb_pointer_refresh(fbw, fbh);
-    sb_fill_dos_state();
-    h6_fill_state(&st);
-    if(rah_enabled()){rah_draw_panel(st,fbw,fbh);return;}
-    if(eh_enabled()){eh_draw_panel(st,fbw,fbh);return;}
-
-    hud640_draw_bar(g_h6Bar, g_h6Pack, &st);
-    const int barh = hud640_bar_h(g_h6Rows);
-    /* WHAT THE POWER METER WAS DRAWN IN, read off the composed bar. The whole lit fill is
-       read, from its top edge (hud640_meter_y, the same lattice the fill is tiled on) down
-       to the channel floor, and not only its bottom segment: a warning that reached one
-       segment and left the rest green would read as a warning there and show the player a
-       green meter. The delivered segment is green; hud640.c signals overdraw by rotating
-       it (amber lifts red up to the green, red also quarters green and blue), so each lit
-       pixel is sorted by hue, every class is counted and the most common class wins.
-       Chassis greys, the empty channel and the blue drain marker fall in no class. */
-    {
-        const int y1 = H6_METER_Y0 + hud640_meter_h(g_h6Rows);
-        int n[3] = { 0, 0, 0 };
-        for (int py = hud640_meter_y(g_h6Rows, st.power_level); py < y1 && py < barh; py++) {
-            if (py < 0) continue;
-            for (int px = H6_METER_X; px < H6_METER_X + H6_METER_W && px < H6_BAR_W; px++) {
-                const unsigned char* q = g_h6Bar + ((size_t)py * H6_BAR_W + px) * 4;
-                const int r = q[0], g = q[1], b = q[2];
-                if (!q[3]) continue;
-                if (g > r + 24 && g > b + 24)                                n[0]++;
-                else if (r > b + 24 && (r > g ? r - g : g - r) <= 8)         n[1]++;
-                else if (r > g * 2 + 24 && r > b * 2 + 24)                   n[2]++;
-            }
-        }
-        g_sbDrawnHudCount[0] = n[0];
-        g_sbDrawnHudCount[1] = n[1];
-        g_sbDrawnHudCount[2] = n[2];
-        g_sbDrawnHudPower = (n[0] + n[1] + n[2] == 0) ? -1
-                          : (n[2] >= n[1] && n[2] >= n[0]) ? 2
-                          : (n[1] >= n[0]) ? 1 : 0;
-    }
-    h6_upload(&g_h6TexBar, g_h6Bar, H6_BAR_W, barh);
-
-    const float bw = (float)H6_BAR_W * g_h6Scale, bh = (float)barh * g_h6Scale;
-    /* READ THE LAYOUT, do not recompute it: g_dbX0 is where the drawer has slid to, and
-       the hit test, the item rects and the minimap hotspot all read the same value. A
-       local `fbw - bw` would leave the picture behind while the clicks moved. */
-    const float bx = g_dbX0;
-    const float by = g_dbY0;
-    /* The three plates are PINNED to the window edge and do not slide: the bar comes out
-       from under its own handle, and the handle stays in the corner it is clicked in. */
-    const float px = (float)fbw - bw;
-    const float th = (float)H6_TAB_H * g_h6Scale;
-
-    /* the letterbox, in the HUD's own near-black rather than the DOS palette's */
-    glDisable(GL_BLEND);
-    glDisable(GL_TEXTURE_2D);
-    glColor3ub(8, 9, 11);
-    glBegin(GL_QUADS); sb_quad(bx, 0.0f, (float)fbw, (float)fbh); glEnd();
-
-    glEnable(GL_TEXTURE_2D);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    h6_tex_quad(g_h6TexBar, H6_BAR_W, barh, bx, by, bx + bw, by + bh);
-
-    hud640_draw_tab(g_h6Tab, g_h6Pack, NULL, st.credits, st.credits_frame);
-    h6_upload(&g_h6TexCred, g_h6Tab, H6_BAR_W, H6_TAB_H);
-    h6_tex_quad(g_h6TexCred, H6_BAR_W, H6_TAB_H, px - bw, by, px, by + th);
-
-    /* OPTIONS anchors to the LEFT edge of the window, which is where the DOS tab bar
-       puts it (tab.cpp draws the TABS plate at x=0 and again at width-Eva_Width). At
-       640x480 the strip spans the screen; on a wider window the two ends stay pinned to
-       their own edges rather than floating in the middle of the battlefield. */
-    hud640_draw_tab(g_h6Tab, g_h6Pack, "OPTIONS", 0, st.options_frame);
-    h6_upload(&g_h6TexOpt, g_h6Tab, H6_BAR_W, H6_TAB_H);
-    h6_tex_quad(g_h6TexOpt, H6_BAR_W, H6_TAB_H, 0.0f, by, bw, by + th);
-
-    /* DATABASE, in the plate-width slot right of OPTIONS. That slot is where the 1995
-       pre-release strip put this very caption, and it is the slot this HUD has been
-       leaving empty. Enhanced HUD only -- see codex_available(). */
-    if (codex_available()) {
-        hud640_draw_tab(g_h6Tab, g_h6Pack, "DATABASE", 0, st.database_frame);
-        h6_upload(&g_h6TexDb, g_h6Tab, H6_BAR_W, H6_TAB_H);
-        h6_tex_quad(g_h6TexDb, H6_BAR_W, H6_TAB_H, bw, by, bw * 2.0f, by + th);
-    }
-
-    /* THE HANDLE, drawn LAST so it sits over the bar for the whole travel. Its word used
-       to be baked into the chassis art, which meant it could not survive the bar sliding
-       out from under it -- so it is its own quad now, lettered from the game's own
-       GRAD6FNT exactly the way OPTIONS is. */
-    hud640_draw_tab(g_h6Tab, g_h6Pack, "SIDEBAR", 0, st.sidebar_frame);
-    h6_upload(&g_h6TexSide, g_h6Tab, H6_BAR_W, H6_TAB_H);
-    /* GREYED WHILE THE CODEX IS UP. The drawer is folded away and cannot be pulled back
-       out without closing the screen, so the handle says so instead of pretending. */
-    if (g_sbCodexUp) glColor4f(0.42f, 0.42f, 0.44f, 1.0f);
-    h6_tex_quad(g_h6TexSide, H6_BAR_W, H6_TAB_H, px, by, px + bw, by + th);
-    if (g_sbCodexUp) glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-
-    glDisable(GL_TEXTURE_2D);
-}
-
-/* The engine's own placement verdict, painted on the ground. Drawn in the same pixel
-   ortho as the panel by projecting each cell's four corners through the renderer's
-   world_to_screen, so it needs no second copy of the camera maths. */
-/* ONE PLACEMENT CELL, DRAPED ON THE GROUND rather than laid on the y = 0 plane.
- *
- * The overlay used to project every corner at a hard-coded world height of zero, and zero
- * is not the ground: the renderer re-zeroes the world on the median corner height of the
- * playable rect, so y = 0 is the mainland level only and every plateau, ramp and shoreline
- * sits somewhere else. Under a pitched camera a wrong height does not read as "too high",
- * it slides the whole footprint diagonally up-screen off the cells it is naming, which is
- * what "building projection ignores the height of the level" describes.
- *
- * The cell is split into two triangles on the SW-NE diagonal, which is the same split the
- * terrain pass uses (its two triangles are NW,SW,NE and NE,SW,SE, the console's own G_TRI2
- * order). That has to match: on a cell whose four corners are not coplanar the other
- * diagonal is a genuinely different surface, and the overlay would lift off the ground it
- * is meant to be describing. No depth offset is needed, because this pass runs with the
- * depth test off. */
-static void sb_place_cell_tris(int cx, int cz, int fbw, int fbh)
-{
-    /* WorldToScreen IS CHECKED FOR THE SAME REASON TerrainCornerY ALWAYS WAS, and it was
-       the one pointer here that was not. The host wires these hooks when the sidebar comes
-       up and they are absent while it is being rebuilt, which is exactly what opening a
-       different map from inside the editor does. An overlay drawn in that window called
-       straight through a null and the editor died on the spot: EXC_BAD_ACCESS,
-       KERN_INVALID_ADDRESS at 0x0, reported from a map open. Guarding one pointer and not
-       its neighbour is not a guard, it is a coin toss. */
-    if (!g_sb.WorldToScreen) return;
-    const float yNW = g_sb.TerrainCornerY ? g_sb.TerrainCornerY(cx,     cz)     : 0.0f;
-    const float ySW = g_sb.TerrainCornerY ? g_sb.TerrainCornerY(cx,     cz + 1) : 0.0f;
-    const float yNE = g_sb.TerrainCornerY ? g_sb.TerrainCornerY(cx + 1, cz)     : 0.0f;
-    const float ySE = g_sb.TerrainCornerY ? g_sb.TerrainCornerY(cx + 1, cz + 1) : 0.0f;
-    const float x = (float)cx, z = (float)cz;
-    float cNW, rNW, cSW, rSW, cNE, rNE, cSE, rSE;
-    g_sb.WorldToScreen(x,        yNW, z,        fbw, fbh, &cNW, &rNW);
-    g_sb.WorldToScreen(x,        ySW, z + 1.0f, fbw, fbh, &cSW, &rSW);
-    g_sb.WorldToScreen(x + 1.0f, yNE, z,        fbw, fbh, &cNE, &rNE);
-    g_sb.WorldToScreen(x + 1.0f, ySE, z + 1.0f, fbw, fbh, &cSE, &rSE);
-    glVertex2f(cNW, rNW); glVertex2f(cSW, rSW); glVertex2f(cNE, rNE);
-    glVertex2f(cNE, rNE); glVertex2f(cSW, rSW); glVertex2f(cSE, rSE);
-}
+void sb_place_cell_tris(int cx, int cz, int fbw, int fbh);
 
 /* THE CAPTION ON A REFUSED CELL.
  *
@@ -4064,90 +1643,11 @@ static void sb_place_cell_tris(int cx, int cz, int fbw, int fbh)
  */
 #define SBPT_W 96                          /* DOS px: wider than any name this can print */
 #define SBPT_H 12                          /* one 6POINT line inside its box */
-static unsigned char g_ptPx[SBPT_W * SBPT_H];
-static unsigned char g_ptRGBA[SBPT_W * SBPT_H * 4];
-static GLuint g_ptTex = 0;
+extern unsigned char g_ptPx[SBPT_W * SBPT_H];
+extern unsigned char g_ptRGBA[SBPT_W * SBPT_H * 4];
+extern GLuint g_ptTex;
 
-static void sb_draw_place_tip(int fbw, int fbh)
-{
-    if (!g_sbTips || !g_dbPack) return;
-    if (g_mouseScrC < 0.0f || g_mouseScrR < 0.0f) return;
-    const char* what = sb_place_blocker(g_sbHoverX, g_sbHoverY);
-    if (!what) return;
-
-    const DB_Font* f = db_font(g_dbPack, "6POINT");
-    if (!f) return;
-    const int w = db_string_width(f, what, DB_FONT6_XSPACING) + 4;
-    const int h = SBPT_H;
-    if (w > SBPT_W) return;
-
-    /* The name plate is specified again only when the name or the palette changed, not
-       on every frame of a placement (hud_compose.h). */
-    static HudPlate ptPlate;
-    static HudKey ptKey;
-    ptKey.clear(); ptKey.p(g_dbPack); ptKey.raw(g_dbPack->pal8, 768); ptKey.s(what); ptKey.i(w);
-    const bool ptFresh = hud_plate_fresh(ptPlate, g_ptTex, ptKey);
-    if (!ptFresh || hud_compose_verify()) {
-    DB_Surface surf; surf.w = SBPT_W; surf.h = SBPT_H; surf.px = g_ptPx;
-    db_clip_reset(&surf);
-    memset(g_ptPx, DB_BLACK, sizeof g_ptPx);
-    unsigned char fp[16];
-    db_font_palette(fp, DB_RED, DB_TBLACK);
-    db_print(&surf, f, what, 2, 1, fp, DB_FONT6_XSPACING);
-    db_line_h(&surf, 0, w - 1, 0,     DB_RED);
-    db_line_h(&surf, 0, w - 1, h - 1, DB_RED);
-    db_line_v(&surf, 0,     0, h - 1, DB_RED);
-    db_line_v(&surf, w - 1, 0, h - 1, DB_RED);
-    {
-        DB_Surface c; c.w = SBPT_W; c.h = SBPT_H; c.px = g_ptPx;
-        db_clip_reset(&c);
-        db_surface_to_rgba(&c, g_dbPack->pal8, g_ptRGBA, 0);
-    }
-    }
-    if (!g_ptTex) {
-        glGenTextures(1, &g_ptTex);
-        glBindTexture(GL_TEXTURE_2D, g_ptTex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    }
-    glBindTexture(GL_TEXTURE_2D, g_ptTex);
-    if (ptFresh) {
-        g_hudSkipped++;
-        if (hud_compose_verify())
-            hud_verify_compare("place tip", ptPlate.rgba.data(), g_ptRGBA, sizeof g_ptRGBA);
-    } else {
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SBPT_W, SBPT_H, 0,
-                 GL_RGBA, GL_UNSIGNED_BYTE, g_ptRGBA);
-    g_hudComposed++;
-    hud_plate_store(ptPlate, g_ptTex, ptKey, g_ptRGBA, sizeof g_ptRGBA);
-    }
-
-    /* Right-aligned flush to the LEFT of the pointer, top edges level, then clamped on
-       screen: help.cpp:315-331's own placement. Leftward is also away from the panel, so
-       a caption raised at the panel's edge cannot slide under a bar drawn after it. */
-    const float sc = sb_dos_px();
-    const float tw = (float)w * sc, th = (float)h * sc;
-    float x1 = g_mouseScrC - 2.0f, x0 = x1 - tw;
-    float y0 = g_mouseScrR,        y1 = y0 + th;
-    if (x0 < 0.0f) { x0 = 0.0f; x1 = tw; }
-    if (y1 > (float)fbh) { y1 = (float)fbh; y0 = y1 - th; }
-
-    const float u1 = (float)w / (float)SBPT_W, v1 = (float)h / (float)SBPT_H;
-    glEnable(GL_TEXTURE_2D);
-    glDisable(GL_BLEND);          /* opaque, the same black plate 1995 draws */
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    glBegin(GL_QUADS);
-    glTexCoord2f(0.0f, 0.0f); glVertex2f(x0, y0);
-    glTexCoord2f(u1,   0.0f); glVertex2f(x1, y0);
-    glTexCoord2f(u1,   v1);   glVertex2f(x1, y1);
-    glTexCoord2f(0.0f, v1);   glVertex2f(x0, y1);
-    glEnd();
-    glDisable(GL_TEXTURE_2D);
-    (void)fbw;
-}
+void sb_draw_place_tip(int fbw, int fbh);
 
 /* ==================================================================================== *
  *  THE MODERN PLACEMENT CURSOR (Enhanced only)
@@ -4195,28 +1695,7 @@ static void sb_draw_place_tip(int fbw, int fbh)
 /* Enhanced and the 3D view: the host decides, because the switches live in its state. */
 static bool place_modern(void);
 
-/* THE BUILDING'S OWN SIZE, which is not the size of its occupy list. The list carries
-   the apron (Occupy_List(true) prepends the bib's cells), and centring or drawing the
-   ghost on that would put every bibbed building half a cell too far south. These are the
-   BSIZE each type declares in bdata.cpp; BuildingClass::Center_Coord is the origin plus
-   half of exactly this rectangle. Anything not listed falls back to the occupy list's
-   bounding box, which is right for every building without an apron. */
-static bool sb_bsize(const char* name, int* w, int* h)
-{
-    static const struct { const char* n; unsigned char w, h; } T[] = {
-        { "AFLD", 4, 2 }, { "ARCO", 2, 1 }, { "ATWR", 1, 2 }, { "BIO",  2, 2 },
-        { "EYE",  2, 2 }, { "FACT", 3, 2 }, { "FIX",  3, 3 }, { "GTWR", 1, 1 },
-        { "GUN",  1, 1 }, { "HAND", 2, 3 }, { "HOSP", 2, 2 }, { "HPAD", 2, 2 },
-        { "HQ",   2, 2 }, { "MISS", 3, 2 }, { "NUK2", 2, 2 }, { "NUKE", 2, 2 },
-        { "OBLI", 1, 2 }, { "PROC", 3, 3 }, { "PYLE", 2, 2 }, { "SAM",  2, 1 },
-        { "SILO", 2, 1 }, { "TMPL", 3, 3 }, { "WEAP", 3, 3 },
-        { "SBAG", 1, 1 }, { "CYCL", 1, 1 }, { "BRIK", 1, 1 }, { "BARB", 1, 1 },
-        { "WOOD", 1, 1 }, { "ROAD", 1, 1 },
-    };
-    for (size_t i = 0; i < sizeof T / sizeof T[0]; i++)
-        if (!strcmp(T[i].n, name)) { *w = T[i].w; *h = T[i].h; return true; }
-    return false;
-}
+bool sb_bsize(const char* name, int* w, int* h);
 
 /* THE WALL LINE (Tiberian Sun and Red Alert 2). A wall piece put down in line with one of
    the player's own walls of the same kind, at most place_wall_reach() cells away along a
@@ -4234,78 +1713,12 @@ static bool sb_bsize(const char* name, int* w, int* h)
    match the bank can still move between this frame and the placement event's turn; the
    brain's own check is the one that counts. */
 static int place_wall_reach(void);     /* the host: 0 when the rule is off */
-static int sb_place_wall_kind(void)
-{
-    if (!g_sbPlacing || g_sbPlaceIdx < 0
-        || g_sbPlaceIdx >= (int)g_sbState.entry.size()) return -1;
-    /* (the wall cells' own kinds: Red Alert's barbed-wire fence FENC is its sixth,
-       ra3d_sprites_mod.h, and its engine lays a FENC line as it does the others) */
-    static const char* const K[6] = { "SBAG", "CYCL", "BRIK", "BARB", "WOOD", "FENC" };
-    for (int k = 0; k < 6; k++)
-        if (!strcmp(g_sbState.entry[g_sbPlaceIdx].name, K[k])) return k;
-    return -1;
-}
-static int sb_wall_fill_cells(int* out, int maxn)
-{
-    const int kind = sb_place_wall_kind();
-    const int reach = place_wall_reach();
-    if (kind < 0 || reach <= 0 || !g_sb.OwnWallKind || g_sbHoverX < 0) return 0;
-    if (!sb_legal_origin(g_sbHoverX, g_sbHoverY)) return 0;
-    static const int DX[4] = { 0, 1, 0, -1 }, DY[4] = { -1, 0, 1, 0 };
-    const int cost = g_sbState.entry[g_sbPlaceIdx].cost;
-    long long money = (long long)g_sbState.credits + (long long)g_sbState.tiberium;
-    int n = 0;
-    for (int d = 0; d < 4; d++) {
-        int gap[16], ng = 0;
-        bool anchored = false;
-        for (int step = 1; step <= reach && step <= 16; step++) {
-            const int ax = g_sbHoverX + DX[d] * step, ay = g_sbHoverY + DY[d] * step;
-            if (!sb_on_play_map(ax, ay)) break;
-            if (g_sb.OwnWallKind(ax, ay) == kind) { anchored = true; break; }
-            const int gi = sb_grid_index(ax, ay);
-            if (gi < 0 || !g_sbPlaceClear[gi]) break;
-            gap[ng++] = ay * SB_STRIDE + ax;
-        }
-        if (!anchored || ng == 0) continue;
-        const long long price = (long long)ng * (long long)(cost > 0 ? cost : 0);
-        if (money < price) continue;
-        money -= price;
-        for (int i = 0; i < ng && n < maxn; i++) out[n++] = gap[i];
-    }
-    return n;
-}
+int sb_place_wall_kind(void);
+int sb_wall_fill_cells(int* out, int maxn);
 
-/* The pending building's size in cells (its BSIZE, apron excluded). */
-static bool sb_place_dims(int* w, int* h)
-{
-    *w = *h = 1;
-    if (!g_sbPlacing || g_sbPlaceIdx < 0
-        || g_sbPlaceIdx >= (int)g_sbState.entry.size()) return false;
-    const SbEntry& e = g_sbState.entry[g_sbPlaceIdx];
-    if (sb_bsize(e.name, w, h)) return true;
-    int mx = 0, my = 0;
-    for (size_t k = 0; k < e.occupy.size(); k++) {
-        const int o = e.occupy[k];
-        if (o < 0) continue;
-        if (o % SB_STRIDE > mx) mx = o % SB_STRIDE;
-        if (o / SB_STRIDE > my) my = o / SB_STRIDE;
-    }
-    *w = mx + 1; *h = my + 1;
-    return true;
-}
+bool sb_place_dims(int* w, int* h);
 
-/* The ground under a world point, on the terrain's own two triangles (the SW-NE split
-   sb_place_cell_tris documents), so a mark inside a cell lies on the surface drawn. */
-static float sb_ground_y(float x, float z)
-{
-    if (!g_sb.TerrainCornerY) return 0.0f;
-    const int cx = (int)floorf(x), cz = (int)floorf(z);
-    const float fx = x - (float)cx, fz = z - (float)cz;
-    const float nw = g_sb.TerrainCornerY(cx, cz),     ne = g_sb.TerrainCornerY(cx + 1, cz);
-    const float sw = g_sb.TerrainCornerY(cx, cz + 1), se = g_sb.TerrainCornerY(cx + 1, cz + 1);
-    if (fx + fz <= 1.0f) return nw + fx * (ne - nw) + fz * (sw - nw);
-    return se + (1.0f - fx) * (sw - se) + (1.0f - fz) * (ne - se);
-}
+float sb_ground_y(float x, float z);
 
 /* The window the field is worked out over, re-done every frame (a few thousand byte
    tests). Cells are relative to (x0, y0). */
@@ -4320,7 +1733,7 @@ struct SbmField {
     unsigned char ok[SBM_N * SBM_N];    /* a cell this building could cover          */
     unsigned char bld[SBM_N * SBM_N];   /* a structure stands on it                  */
 };
-static SbmField g_sbm;
+extern SbmField g_sbm;
 
 static bool sbm_ok(int ax, int ay)
 {
@@ -4329,83 +1742,9 @@ static bool sbm_ok(int ax, int ay)
     return g_sbm.ok[j * SBM_N + i] != 0;
 }
 
-/* HOW STRONGLY THE FIELD SHOWS AT A WORLD POINT. Measured from the footprint's EDGE
-   rather than its centre, so a Weapons Factory and a Guard Tower both have bright marks
-   right up against them, and falling off all the way out rather than holding full
-   strength for a while: the field is brightest where the building is and thins steadily
-   toward its rim, which is how a modern placement grid reads. Under the shroud it fades
-   as well. */
-static float sbm_fade(float x, float z)
-{
-    const float dx = x < g_sbm.fx0 ? g_sbm.fx0 - x : (x > g_sbm.fx1 ? x - g_sbm.fx1 : 0.0f);
-    const float dz = z < g_sbm.fz0 ? g_sbm.fz0 - z : (z > g_sbm.fz1 ? z - g_sbm.fz1 : 0.0f);
-    const float d = sqrtf(dx * dx + dz * dz);
-    if (d >= SBM_R) return 0.0f;
-    const float t = 1.0f - d / SBM_R;
-    float f = t * t;                            /* bright at the building, thin at the rim */
-    if (g_sb.GroundSeen) {
-        float v = g_sb.GroundSeen(x, z);
-        if (v < 0.0f) v = 0.0f;
-        f *= v * v;
-    }
-    return f;
-}
+float sbm_fade(float x, float z);
 
-static void sbm_build(void)
-{
-    const SbEntry& e = g_sbState.entry[g_sbPlaceIdx];
-    int bw, bh;
-    sb_place_dims(&bw, &bh);
-    g_sbm.ctrX = (float)g_sbHoverX + (float)bw * 0.5f;
-    g_sbm.ctrZ = (float)g_sbHoverY + (float)bh * 0.5f;
-    g_sbm.x0 = (int)floorf(g_sbm.ctrX) - SBM_HALF;
-    g_sbm.y0 = (int)floorf(g_sbm.ctrZ) - SBM_HALF;
-    memset(g_sbm.ok, 0, sizeof g_sbm.ok);
-    memset(g_sbm.bld, 0, sizeof g_sbm.bld);
-    /* the footprint's box, apron included, for the fall-off */
-    {
-        const int origin = g_sbHoverY * SB_STRIDE + g_sbHoverX;
-        int mnx = g_sbHoverX, mxx = g_sbHoverX, mnz = g_sbHoverY, mxz = g_sbHoverY;
-        for (size_t k = 0; k < e.occupy.size(); k++) {
-            const int c = origin + e.occupy[k];
-            const int cx = c % SB_STRIDE, cz = c / SB_STRIDE;
-            if (cx < mnx) mnx = cx;
-            if (cx > mxx) mxx = cx;
-            if (cz < mnz) mnz = cz;
-            if (cz > mxz) mxz = cz;
-        }
-        g_sbm.fx0 = (float)mnx; g_sbm.fx1 = (float)(mxx + 1);
-        g_sbm.fz0 = (float)mnz; g_sbm.fz1 = (float)(mxz + 1);
-    }
-
-    /* IN RANGE: some origin that passes the engine's proximity test would cover the
-       cell. Proximity is the engine's verdict on an ORIGIN for THIS building, so the
-       union of the footprints of every passing origin is exactly "cells this building
-       can reach". Origins are walked over the window grown by the widest footprint, so
-       a cell at the window's edge still hears from an origin outside it. */
-    for (int oy = g_sbm.y0 - SBM_FOOT; oy < g_sbm.y0 + SBM_N; oy++)
-        for (int ox = g_sbm.x0 - SBM_FOOT; ox < g_sbm.x0 + SBM_N; ox++) {
-            const int oi = sb_grid_index(ox, oy);
-            if (oi < 0 || !g_sbPlaceProx[oi]) continue;
-            const int origin = oy * SB_STRIDE + ox;
-            for (size_t k = 0; k < e.occupy.size(); k++) {
-                const int c = origin + e.occupy[k];
-                const int i = c % SB_STRIDE - g_sbm.x0, j = c / SB_STRIDE - g_sbm.y0;
-                if (i >= 0 && j >= 0 && i < SBM_N && j < SBM_N) g_sbm.ok[j * SBM_N + i] = 1;
-            }
-        }
-    /* ... and the cell itself takes a foundation and is on the playable map. */
-    for (int j = 0; j < SBM_N; j++)
-        for (int i = 0; i < SBM_N; i++) {
-            const int ax = g_sbm.x0 + i, ay = g_sbm.y0 + j;
-            const int gi = sb_grid_index(ax, ay);
-            unsigned char& ok = g_sbm.ok[j * SBM_N + i];
-            if (gi < 0 || !g_sbPlaceClear[gi] || !sb_on_play_map(ax, ay)) ok = 0;
-            if (g_sb.CellStructure && gi >= 0 && !g_sbPlaceClear[gi]
-                && g_sb.CellStructure(ax, ay))
-                g_sbm.bld[j * SBM_N + i] = 1;
-        }
-}
+void sbm_build(void);
 
 /* ---- the two materials ---------------------------------------------------------------
  *
@@ -4430,95 +1769,13 @@ static void sbm_build(void)
 #define SBM_MARK_W 64
 #define SBM_MARK_H 32
 #define SBM_CELL_N 128
-static GLuint g_sbmMarkTex = 0, g_sbmCellTex = 0;
+extern GLuint g_sbmMarkTex, g_sbmCellTex;
 
 static float sbm_clamp01(float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); }
 
-static GLuint sbm_upload_mipped(int w, int h, std::vector<unsigned char>& px)
-{
-    GLuint id = 0;
-    glGenTextures(1, &id);
-    glBindTexture(GL_TEXTURE_2D, id);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
-    int level = 0;
-    for (;;) {
-        glTexImage2D(GL_TEXTURE_2D, level, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, &px[0]);
-        if (w == 1 && h == 1) break;
-        const int nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
-        std::vector<unsigned char> nx((size_t)nw * nh * 4);
-        for (int y = 0; y < nh; y++)
-            for (int x = 0; x < nw; x++)
-                for (int ch = 0; ch < 4; ch++) {
-                    const int x0 = x * w / nw, x1 = (w > 1) ? x0 + 1 : x0;
-                    const int y0 = y * h / nh, y1 = (h > 1) ? y0 + 1 : y0;
-                    const int sum = px[((size_t)y0 * w + x0) * 4 + ch] + px[((size_t)y0 * w + x1) * 4 + ch]
-                                  + px[((size_t)y1 * w + x0) * 4 + ch] + px[((size_t)y1 * w + x1) * 4 + ch];
-                    nx[((size_t)y * nw + x) * 4 + ch] = (unsigned char)((sum + 2) / 4);
-                }
-        px.swap(nx);
-        w = nw; h = nh;
-        level++;
-    }
-    return id;
-}
+GLuint sbm_upload_mipped(int w, int h, std::vector<unsigned char>& px);
 
-static void sbm_make_materials(void)
-{
-    if (g_sbmMarkTex && g_sbmCellTex) return;
-    /* the mark */
-    {
-        std::vector<unsigned char> px((size_t)SBM_MARK_W * SBM_MARK_H * 4);
-        for (int y = 0; y < SBM_MARK_H; y++)
-            for (int x = 0; x < SBM_MARK_W; x++) {
-                const float u = ((float)x + 0.5f) / (float)SBM_MARK_W;
-                const float t = fabsf(((float)y + 0.5f) / (float)SBM_MARK_H - 0.5f) * 2.0f;
-                const float taper = 1.0f - 0.22f * u;             /* the core narrows a little outward */
-                const float ct = t / (0.17f * taper);
-                float core = expf(-ct * ct * ct * ct);
-                core *= 1.0f - sbm_clamp01((u - 0.84f) / 0.16f);  /* and rounds off at the tip */
-                const float ht = t / 0.55f;
-                float halo = 0.38f * expf(-ht * ht) * (1.0f - u * u);
-                const float a = sbm_clamp01(core + halo * (1.0f - core));
-                const float k = a > 0.0f ? core / a : 0.0f;       /* how much of it is core */
-                unsigned char* p = &px[((size_t)y * SBM_MARK_W + x) * 4];
-                p[0] = (unsigned char)(255.0f * (0.78f + 0.22f * k));
-                p[1] = (unsigned char)(255.0f * (0.90f + 0.10f * k));
-                p[2] = 255;
-                p[3] = (unsigned char)(255.0f * a + 0.5f);
-            }
-        g_sbmMarkTex = sbm_upload_mipped(SBM_MARK_W, SBM_MARK_H, px);
-    }
-    /* the cell */
-    {
-        const int N = SBM_CELL_N;
-        std::vector<unsigned char> px((size_t)N * N * 4);
-        for (int y = 0; y < N; y++)
-            for (int x = 0; x < N; x++) {
-                const float u = ((float)x + 0.5f) / (float)N, v = ((float)y + 0.5f) / (float)N;
-                const float e = fminf(fminf(u, 1.0f - u), fminf(v, 1.0f - v));   /* to the edge */
-                const float re = (e - 0.035f) / 0.011f;
-                const float rim = expf(-re * re);
-                /* the corner brackets: the rim, heavier, for the first fifth of each side */
-                const bool corner = (u < 0.2f || u > 0.8f) && (v < 0.2f || v > 0.8f);
-                const float be = (e - 0.045f) / 0.022f;
-                const float bracket = corner ? expf(-be * be) : 0.0f;
-                const float glow = 0.55f * expf(-e / 0.07f);
-                const float sl = 0.5f + 0.5f * cosf(6.2831853f * 16.0f * v);
-                const float scan = 0.06f * sl * sl * sl * sl;
-                const float body = 0.15f;
-                const float hot = sbm_clamp01(rim + bracket);
-                const float a = sbm_clamp01(body + scan + glow + hot);
-                const float L = 0.70f + 0.30f * sbm_clamp01(hot + 0.5f * glow);
-                unsigned char* p = &px[((size_t)y * N + x) * 4];
-                p[0] = p[1] = p[2] = (unsigned char)(255.0f * L);
-                p[3] = (unsigned char)(255.0f * a + 0.5f);
-            }
-        g_sbmCellTex = sbm_upload_mipped(N, N, px);
-    }
-}
+void sbm_make_materials(void);
 
 /* One cell in the cell material. */
 static void sbm_cell(int cx, int cz)
@@ -4534,33 +1791,9 @@ static void sbm_cell(int cx, int cz)
 #define SBM_ARM   0.21f       /* the arm's reach from the corner, cells */
 #define SBM_BACK  0.03f       /* how far it starts behind the corner    */
 #define SBM_HALO  0.06f       /* half the arm's width, halo included    */
-static void sbm_arm(float vx, float vz, float dx, float dz)
-{
-    const float rx = vx - dx * SBM_BACK, rz = vz - dz * SBM_BACK;   /* root */
-    const float tx = vx + dx * SBM_ARM,  tz = vz + dz * SBM_ARM;    /* tip  */
-    const float px = -dz * SBM_HALO, pz = dx * SBM_HALO;            /* across */
-    glTexCoord2f(0.0f, 0.0f); glVertex3f(rx + px, sb_ground_y(rx + px, rz + pz), rz + pz);
-    glTexCoord2f(1.0f, 0.0f); glVertex3f(tx + px, sb_ground_y(tx + px, tz + pz), tz + pz);
-    glTexCoord2f(1.0f, 1.0f); glVertex3f(tx - px, sb_ground_y(tx - px, tz - pz), tz - pz);
-    glTexCoord2f(0.0f, 1.0f); glVertex3f(rx - px, sb_ground_y(rx - px, rz - pz), rz - pz);
-}
+void sbm_arm(float vx, float vz, float dx, float dz);
 
-/* THE FOOTPRINT AS A SET OF CELLS. The occupy list names a cell twice wherever the apron
-   overlaps the building (Occupy_List(true) is the bib's list followed by the building's,
-   unmerged), and a translucent cell painted twice comes out twice as strong. Absolute
-   cell numbers, each once, in list order. */
-static int sbm_footprint(int origin, int* out, int maxn)
-{
-    const SbEntry& e = g_sbState.entry[g_sbPlaceIdx];
-    int n = 0;
-    for (size_t k = 0; k < e.occupy.size() && n < maxn; k++) {
-        const int c = origin + e.occupy[k];
-        bool seen = false;
-        for (int i = 0; i < n && !seen; i++) seen = (out[i] == c);
-        if (!seen) out[n++] = c;
-    }
-    return n;
-}
+int sbm_footprint(int origin, int* out, int maxn);
 
 /* Is footprint cell (ax, ay) refused, and is the whole origin out of range? */
 static bool sbm_cell_refused(int ax, int ay, bool prox)
@@ -4569,263 +1802,13 @@ static bool sbm_cell_refused(int ax, int ay, bool prox)
     return !prox || gi < 0 || !g_sbPlaceClear[gi] || !sb_on_play_map(ax, ay);
 }
 
-/* Layers 1 to 3, in the world pass. The host calls this with the world's projection
-   current and nothing bound; it leaves blending on, depth test off, no depth write and
-   texturing off, and the host restores what it needs after.
+void sb_draw_place_world(void);
 
-   EVERY LAYER IS DRAWN TWICE: once blended, which is its body, and once ADDED at a
-   fraction of that, which is its glow. The added pass is what makes the marks and the
-   rims read as light on the ground rather than as paint, and under Enhanced's bloom it
-   also gives them a soft bleed. */
-static void sb_draw_place_world(void)
-{
-    if (!place_modern() || !g_sbOn || !g_sbPlacing || g_sbHoverX < 0
-        || g_sbPlaceIdx < 0 || g_sbPlaceIdx >= (int)g_sbState.entry.size()
-        || g_sbPlaceProx.empty()) return;
-    sbm_build();
-    sbm_make_materials();
+void sbm_no_sign(float cx, float cy, float r);
 
-    glEnable(GL_TEXTURE_2D);
-    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-    glDisable(GL_ALPHA_TEST);
-    glDepthMask(GL_FALSE);
-    glEnable(GL_BLEND);
-    /* THE FIELD AND THE BASE ARE PART OF THE GROUND, so they are depth tested and a
-       building or a tree standing on a cell hides that cell's marks, the way a decal sits
-       under what stands on it. Pulled toward the camera so they never fight the terrain
-       they are draped on. The footprint is NOT: like the 1995 cells it must show whatever
-       stands in front of it. */
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LEQUAL);
-    glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(-2.0f, -8.0f);
+void sb_draw_place_signs(int fbw, int fbh);
 
-    for (int pass = 0; pass < 2; pass++) {
-        const bool glow = (pass == 1);
-        glBlendFunc(GL_SRC_ALPHA, glow ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
-
-        /* 2. THE BASE, under the grid: the cell material in amber. */
-        glBindTexture(GL_TEXTURE_2D, g_sbmCellTex);
-        glBegin(GL_QUADS);
-        for (int j = 0; j < SBM_N; j++)
-            for (int i = 0; i < SBM_N; i++) {
-                if (!g_sbm.bld[j * SBM_N + i]) continue;
-                const int ax = g_sbm.x0 + i, ay = g_sbm.y0 + j;
-                const float f = sbm_fade((float)ax + 0.5f, (float)ay + 0.5f);
-                if (f <= 0.0f) continue;
-                if (glow) glColor4f(1.0f, 0.62f, 0.16f, 0.22f * f);
-                else      glColor4f(1.0f, 0.66f, 0.18f, 0.70f * f);
-                sbm_cell(ax, ay);
-            }
-        glEnd();
-
-        /* 1. THE FIELD. One "+" per grid corner, each of its four arms drawn only if a
-           cell on either side of that arm's edge can take this building. */
-        glBindTexture(GL_TEXTURE_2D, g_sbmMarkTex);
-        glBegin(GL_QUADS);
-        for (int j = 1; j < SBM_N; j++)
-            for (int i = 1; i < SBM_N; i++) {
-                const int ax = g_sbm.x0 + i, ay = g_sbm.y0 + j;     /* the corner (ax, ay) */
-                const float vx = (float)ax, vz = (float)ay;
-                const float f = sbm_fade(vx, vz);
-                if (f <= 0.0f) continue;
-                const bool nw = sbm_ok(ax - 1, ay - 1), ne = sbm_ok(ax, ay - 1);
-                const bool sw = sbm_ok(ax - 1, ay),     se = sbm_ok(ax, ay);
-                if (!(nw || ne || sw || se)) continue;
-                if (glow) glColor4f(0.75f, 0.88f, 1.0f, 0.45f * f);
-                else      glColor4f(1.0f, 1.0f, 1.0f, 0.95f * f);
-                if (ne || se) sbm_arm(vx, vz,  1.0f,  0.0f);    /* east  */
-                if (nw || sw) sbm_arm(vx, vz, -1.0f,  0.0f);    /* west  */
-                if (sw || se) sbm_arm(vx, vz,  0.0f,  1.0f);    /* south */
-                if (nw || ne) sbm_arm(vx, vz,  0.0f, -1.0f);    /* north */
-            }
-        glEnd();
-    }
-
-    glDisable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(0.0f, 0.0f);
-    glDisable(GL_DEPTH_TEST);
-
-    /* 3. THE FOOTPRINT, over both, in the cell material: green where the cell takes the
-       foundation, red where it does not. The verdict is the same one sb_legal_origin
-       gives: proximity on the origin, and every cell clear and on the map. */
-    const int oi = sb_grid_index(g_sbHoverX, g_sbHoverY);
-    const bool prox = (oi >= 0 && g_sbPlaceProx[oi]);
-    const int origin = g_sbHoverY * SB_STRIDE + g_sbHoverX;
-    int foot[64];
-    const int nfoot = sbm_footprint(origin, foot, 64);
-    glBindTexture(GL_TEXTURE_2D, g_sbmCellTex);
-    for (int pass = 0; pass < 2; pass++) {
-        const bool glow = (pass == 1);
-        glBlendFunc(GL_SRC_ALPHA, glow ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
-        glBegin(GL_QUADS);
-        for (int k = 0; k < nfoot; k++) {
-            const int ax = foot[k] % SB_STRIDE, ay = foot[k] / SB_STRIDE;
-            if (sbm_cell_refused(ax, ay, prox)) {
-                if (glow) glColor4f(1.0f, 0.22f, 0.16f, 0.40f);
-                else      glColor4f(1.0f, 0.16f, 0.12f, 0.95f);
-            } else {
-                if (glow) glColor4f(0.30f, 1.0f, 0.42f, 0.36f);
-                else      glColor4f(0.24f, 0.98f, 0.36f, 0.90f);
-            }
-            sbm_cell(ax, ay);
-        }
-        /* and the wall line's pieces, which the brain lays with this one */
-        int fill[64];
-        const int nfill = sb_wall_fill_cells(fill, 64);
-        for (int k = 0; k < nfill; k++) {
-            if (glow) glColor4f(0.30f, 1.0f, 0.42f, 0.36f);
-            else      glColor4f(0.24f, 0.98f, 0.36f, 0.90f);
-            sbm_cell(fill[k] % SB_STRIDE, fill[k] / SB_STRIDE);
-        }
-        glEnd();
-    }
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_TEXTURE_2D);
-}
-
-/* The prohibition sign, a red ring and bar over a pale disc with a dark halo, centred on
-   the screen point (cx, cy) with outer radius r, in the pixel pass. */
-static void sbm_no_sign(float cx, float cy, float r)
-{
-    const int N = 28;
-    const float t = r * 0.24f;                 /* ring and bar thickness */
-    #define SBM_RING(r0, r1) do {                                                   \
-        glBegin(GL_TRIANGLE_STRIP);                                                 \
-        for (int k = 0; k <= N; k++) {                                              \
-            const float a = (float)k * 6.2831853f / (float)N;                       \
-            const float ca = cosf(a), sa = sinf(a);                                 \
-            glVertex2f(cx + ca * (r1), cy + sa * (r1));                             \
-            glVertex2f(cx + ca * (r0), cy + sa * (r0));                             \
-        }                                                                           \
-        glEnd(); } while (0)
-    /* the pale face */
-    glColor4f(1.0f, 0.92f, 0.90f, 0.42f);
-    glBegin(GL_TRIANGLE_FAN);
-    glVertex2f(cx, cy);
-    for (int k = 0; k <= N; k++) {
-        const float a = (float)k * 6.2831853f / (float)N;
-        glVertex2f(cx + cosf(a) * (r - t), cy + sinf(a) * (r - t));
-    }
-    glEnd();
-    /* the halo, so the sign reads on bright ground and on the red fill alike */
-    glColor4f(0.0f, 0.0f, 0.0f, 0.55f);
-    SBM_RING(r - 0.5f, r + 1.5f);
-    SBM_RING(r - t - 1.5f, r - t + 0.5f);
-    /* the ring */
-    glColor4f(0.86f, 0.06f, 0.05f, 1.0f);
-    SBM_RING(r - t, r);
-    #undef SBM_RING
-    /* the bar, top left to bottom right, inside the ring */
-    const float d = 0.70710678f * (r - t * 0.5f), h = t * 0.5f * 0.70710678f;
-    glBegin(GL_QUADS);
-    glVertex2f(cx - d + h, cy - d - h);
-    glVertex2f(cx + d + h, cy + d - h);
-    glVertex2f(cx + d - h, cy + d + h);
-    glVertex2f(cx - d - h, cy - d + h);
-    glEnd();
-}
-
-/* The pixel-pass half: a sign on every refused footprint cell, or one sign on the
-   footprint's centre when the whole of it is merely out of range. */
-static void sb_draw_place_signs(int fbw, int fbh)
-{
-    const int oi = sb_grid_index(g_sbHoverX, g_sbHoverY);
-    const bool prox = (oi >= 0 && g_sbPlaceProx[oi]);
-    const int origin = g_sbHoverY * SB_STRIDE + g_sbHoverX;
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_TEXTURE_2D);
-    /* the size follows the cell on screen, so the sign zooms with the grid */
-    #define SBM_SIGN_AT(wx, wz) do {                                                \
-        const float gy = sb_ground_y((wx), (wz));                                   \
-        float c0, r0, c1, r1, c2, r2;                                               \
-        g_sb.WorldToScreen((wx), gy, (wz), fbw, fbh, &c0, &r0);                     \
-        g_sb.WorldToScreen((wx) - 0.5f, gy, (wz), fbw, fbh, &c1, &r1);              \
-        g_sb.WorldToScreen((wx) + 0.5f, gy, (wz), fbw, fbh, &c2, &r2);              \
-        float rad = 0.30f * sqrtf((c2 - c1) * (c2 - c1) + (r2 - r1) * (r2 - r1));   \
-        if (rad < 7.0f) rad = 7.0f;                                                 \
-        if (rad > 26.0f) rad = 26.0f;                                               \
-        sbm_no_sign(c0, r0, rad);                                                   \
-    } while (0)
-    if (!prox) {
-        int bw, bh;
-        sb_place_dims(&bw, &bh);
-        SBM_SIGN_AT((float)g_sbHoverX + (float)bw * 0.5f, (float)g_sbHoverY + (float)bh * 0.5f);
-    } else {
-        int foot[64];
-        const int nfoot = sbm_footprint(origin, foot, 64);
-        for (int k = 0; k < nfoot; k++) {
-            const int ax = foot[k] % SB_STRIDE, ay = foot[k] / SB_STRIDE;
-            if (sbm_cell_refused(ax, ay, true))
-                SBM_SIGN_AT((float)ax + 0.5f, (float)ay + 0.5f);
-        }
-    }
-    #undef SBM_SIGN_AT
-    glDisable(GL_BLEND);
-}
-
-static void sb_draw_placement(int fbw, int fbh)
-{
-    if (!g_sbOn || !g_sbPlacing || g_sbPlaceIdx < 0 || !g_sb.WorldToScreen) return;
-    /* ENHANCED: the field, the footprint and the ghost were drawn in the world pass;
-       only the signs and the caption are left for the glass. */
-    if (place_modern()) {
-        if (g_sbHoverX >= 0 && g_sbPlaceIdx < (int)g_sbState.entry.size()
-            && !g_sbPlaceProx.empty())
-            sb_draw_place_signs(fbw, fbh);
-        sb_draw_place_tip(fbw, fbh);
-        return;
-    }
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDisable(GL_TEXTURE_2D);
-
-    /* THE FOOTPRINT AND NOTHING ELSE, which is what the original draws.
-       
-       There used to be a pass before this one that painted every legal cell on the whole
-       map, hundreds of them at once. Its own comment said what it was: the decoded
-       placement grid "shown so the overlay can be read rather than trusted" -- a
-       diagnostic, printed over the battlefield, that shipped. 1995 marks only the cells
-       the pending building would occupy (Cursor_Mark walks the CursorSize list, and
-       CellClass::Draw_It paints on IsCursorHere alone), so a player sees the building
-       they are holding and not a map-wide legality field.
-       
-       The diagnostic itself is not lost. sb_placemap still prints the whole grid as
-       ASCII, which is what the gates read; it simply is not painted on the glass. */
-    if (g_sbHoverX >= 0 && g_sbPlaceIdx >= 0
-        && g_sbPlaceIdx < (int)g_sbState.entry.size()) {
-        const SbEntry& e = g_sbState.entry[g_sbPlaceIdx];
-        /* PROXIMITY IS PART OF THE COLOUR NOW, not just the alpha. The engine evaluates
-           it for the ORIGIN and it already folds in the whole footprint, so it answers
-           "may this building start here". With the map-wide field gone there is nothing
-           left to compare a footprint against, and a Power Plant dragged outside the base
-           ring would otherwise paint solid green and then refuse the click. 1995 ANDs the
-           same two facts: the proximity check and the per-cell clear flag. A cell off
-           the playable map is red as well, because the flags do not say so and the
-           engine refuses any foundation that covers one (sb_on_play_map). */
-        const int oi = sb_grid_index(g_sbHoverX, g_sbHoverY);
-        const bool prox = (oi >= 0 && g_sbPlaceProx[oi]);
-        const int origin = g_sbHoverY * SB_STRIDE + g_sbHoverX;
-        glBegin(GL_TRIANGLES);
-        for (size_t k = 0; k < e.occupy.size(); k++) {
-            int c = origin + e.occupy[k];
-            int cxx = c % SB_STRIDE, cyy = c / SB_STRIDE;
-            int gi = sb_grid_index(cxx, cyy);
-            bool cellok = prox && (gi >= 0 && g_sbPlaceClear[gi])
-                          && sb_on_play_map(cxx, cyy);
-            glColor4f(cellok ? 0.2f : 1.0f, cellok ? 1.0f : 0.2f, 0.2f, 0.45f);
-            sb_place_cell_tris(cxx, cyy, fbw, fbh);
-        }
-        glEnd();
-    }
-    glDisable(GL_BLEND);
-
-    /* 3. and what is standing on it, if the player cannot see that for themselves. Drawn
-          from in here rather than added to the host's overlay list because it belongs to
-          the cursor above it and nothing else may raise it. */
-    sb_draw_place_tip(fbw, fbh);
-}
+void sb_draw_placement(int fbw, int fbh);
 
 /* ==================================================================================== *
  *  Input (pixel coordinates and a button; no window system in here)
@@ -4835,150 +1818,11 @@ static void sb_draw_placement(int fbw, int fbh)
 
 /* (enum SbHit is declared further up, next to the pointer state that uses it.) */
 
-/* dx,dy are DOS screen pixels. For SBH_ITEM/UP/DOWN *column is the strip and, for
-   SBH_ITEM, *slot is the visible row. */
-static SbHit sb_hit_dos(int dx, int dy, int* column, int* slot)
-{
-    *column = -1;
-    *slot = -1;
+SbHit sb_hit_dos(int dx, int dy, int* column, int* slot);
 
-    /* the three text buttons.  sidebar.cpp:371-384 Init_IO, lo-res branch */
-    if (g_sbRa && dy >= 75 && dy < 89) {
-        if (dx >= 249 && dx < 266) return SBH_REPAIR;
-        if (dx >= 271 && dx < 288) return SBH_SELL;
-        if (dx >= 294 && dx < 311) return SBH_MAP;
-    } else if (!g_sbRa && dy >= DB_REPAIR_Y && dy < DB_REPAIR_Y + DB_BUTTON_HEIGHT) {
-        if (dx >= DB_REPAIR_X && dx < DB_REPAIR_X + DB_REPAIR_W) return SBH_REPAIR;
-        if (dx >= DB_SELL_X   && dx < DB_SELL_X   + DB_SELL_W)   return SBH_SELL;
-        if (dx >= DB_MAP_X    && dx < DB_MAP_X    + DB_MAP_W)    return SBH_MAP;
-    }
+SbHit sb_hit_h6(int hx, int hy, int* column, int* slot);
 
-    /* the radar interior.  radar.cpp:141-144 */
-    if (dx >= (g_sbRa ? 246 : DB_RAD_X + DB_RAD_OFF_X) &&
-        dx < (g_sbRa ? 319 : DB_RAD_X + DB_RAD_OFF_X + DB_RAD_I_WIDTH) &&
-        dy >= (g_sbRa ? 14 : DB_RAD_Y + DB_RAD_OFF_Y) &&
-        dy < (g_sbRa ? 79 : DB_RAD_Y + DB_RAD_OFF_Y + DB_RAD_I_HEIGHT))
-        return SBH_RADAR;
-
-    for (int c = 0; c < DB_COLUMNS; c++) {
-        const int sx = sb_strip_x(c);
-        /* the scroll pair, drawn flush with the bottom of the screen */
-        const int stripy = g_sbRa ? 90 : DB_COLUMN_Y;
-        const int arrow_y = stripy - 1 + DB_UP_Y_OFFSET +
-            (g_sbRa && g_fx.dos_classic && g_ra95Pack
-             ? 24 * g_ra95ExtraRows + g_ra95Pad / 2 : 0);
-        if (dy >= arrow_y && dy < arrow_y + DB_SBUTTON_HEIGHT) {
-            if (dx >= sx + DB_UP_X_OFFSET && dx < sx + DB_UP_X_OFFSET + DB_BUTTON_WIDTH)
-                { *column = c; return SBH_UP; }
-            if (dx >= sx + DB_DOWN_X_OFFSET && dx < sx + DB_DOWN_X_OFFSET + DB_BUTTON_WIDTH)
-                { *column = c; return SBH_DOWN; }
-        }
-        /* Cameo buttons use the same native 24-pixel row interval as the art. */
-        if (dx >= sx && dx < sx + DB_OBJECT_WIDTH &&
-            dy >= stripy && dy < stripy + sb_visible_rows() * DB_OBJECT_HEIGHT + sb_partial_row_pixels()) {
-            *column = c;
-            *slot = (dy - stripy) / DB_OBJECT_HEIGHT;
-            return SBH_ITEM;
-        }
-    }
-    return SBH_NONE;
-}
-
-/* The same verdicts as sb_hit_dos, read off the generated layout instead of the DOS
-   constants. Every rectangle here was measured on the reference art. */
-static SbHit sb_hit_h6(int hx, int hy, int* column, int* slot)
-{
-    int i, c, r;
-    *column = -1;
-    *slot = -1;
-
-    if(rah_enabled()){
-        if(hx>=-42&&hx< -7)for(i=0;i<3;i++)if(hy>=50+i*42&&hy<85+i*42)return g_sbSpectator||(i==0&&!g_sbState.repairEnabled)||(i==1&&!g_sbState.sellEnabled)?SBH_NONE:i==0?SBH_REPAIR:i==1?SBH_SELL:SBH_POWER;
-        if(hy>=229&&hy<259)for(i=0;i<5;i++)if(hx>=32+31*i&&hx<60+31*i){*column=i;return SBH_CATEGORY;}
-        if(hx>=30&&hx<186&&hy>=34&&hy<185)return SBH_RADAR;
-        eh_refresh();int maxTop=std::max(0,((int)g_ehItems.size()+1)/2-g_h6Rows);
-        if(hy>=rah_height(g_h6Rows)-33&&hy<rah_height(g_h6Rows)-17&&maxTop>0){*column=0;if(hx>=152&&hx<170&&g_ehTop[g_ehCategory]>0)return SBH_UP;if(hx>=176&&hx<194&&g_ehTop[g_ehCategory]<maxTop)return SBH_DOWN;}
-        for(c=0;c<2;c++)if(hx>=RAH_GRID_X+c*RAH_DX&&hx<RAH_GRID_X+c*RAH_DX+RAH_CW)for(r=0;r<g_h6Rows;r++)if(hy>=RAH_GRID_Y+r*RAH_DY&&hy<RAH_GRID_Y+r*RAH_DY+RAH_CH){*column=c;*slot=r;const EH_Display *d=eh_display(c,r);return d?(d->engine<0?SBH_LOCKED:SBH_ITEM):SBH_NONE;}
-        return SBH_NONE;
-    }
-    if(eh_enabled()) {
-        static const int tx[4]={7,44,81,118};
-        if(hx>=-54&&hx< -19)for(i=0;i<3;i++)if(hy>=52+i*42&&hy<87+i*42)return i==0?SBH_REPAIR:i==1?SBH_SELL:SBH_POWER;
-        if(hy>=229&&hy<264)for(i=0;i<4;i++)if(hx>=tx[i]&&hx<tx[i]+35){*column=i;return SBH_CATEGORY;}
-        if(hx>=-1&&hx<159&&hy>=31&&hy<175)return SBH_RADAR;
-        for(c=0;c<2;c++)if(hx>=H6_COL_X[c]&&hx<H6_COL_X[c]+61)for(r=0;r<g_h6Rows;r++)if(hy>=hud640_row_y(r)+66&&hy<hud640_row_y(r)+111){
-            *column=c;*slot=r;const EH_Display *d=eh_display(c,r);return d?(d->engine<0?SBH_LOCKED:SBH_ITEM):SBH_NONE;
-        }
-        return SBH_NONE;
-    }
-    if (hy >= H6_BTN_REPAIR_Y && hy < H6_BTN_REPAIR_Y + H6_BTN_REPAIR_H) {
-        if (hx >= H6_BTN_REPAIR_X && hx < H6_BTN_REPAIR_X + H6_BTN_REPAIR_W) return SBH_REPAIR;
-        if (hx >= H6_BTN_SELL_X   && hx < H6_BTN_SELL_X   + H6_BTN_SELL_W)   return SBH_SELL;
-        if (hx >= H6_BTN_MAP_X    && hx < H6_BTN_MAP_X    + H6_BTN_MAP_W)    return SBH_MAP;
-    }
-
-    if (hx >= H6_RADAR_X && hx < H6_RADAR_X + H6_RADAR_W &&
-        hy >= H6_RADAR_Y && hy < H6_RADAR_Y + H6_RADAR_H)
-        return SBH_RADAR;
-
-    /* four arrows on one row: up/down, up/down, one pair per column */
-    const int arrowY = hud640_arrow_y(g_h6Rows);
-    if (hy >= arrowY && hy < arrowY + H6_ARROW_UP_H) {
-        for (i = 0; i < 4; i++) {
-            if (hx >= H6_ARROW_X[i] && hx < H6_ARROW_X[i] + H6_ARROW_UP_W) {
-                *column = i / 2;
-                return (i & 1) ? SBH_DOWN : SBH_UP;
-            }
-        }
-    }
-
-    for (c = 0; c < H6_COLUMNS; c++) {
-        if (hx < H6_COL_X[c] || hx >= H6_COL_X[c] + H6_CELL_W) continue;
-        for (r = 0; r < g_h6Rows; r++) {
-            const int ry = hud640_row_y(r);
-            if (hy >= ry && hy < ry + H6_CELL_H) {
-                *column = c;
-                *slot = r;
-                return SBH_ITEM;
-            }
-        }
-    }
-    return SBH_NONE;
-}
-
-/* One seam for both HUDs, so every caller stays HUD-agnostic. */
-static SbHit sb_hit_at(float col, float row, int* c, int* slot)
-{
-    int ax, ay;
-    /* The window-pinned plates first: they are in SCREEN space and converting them to
-       bar-local coordinates would put OPTIONS at a negative x. Bar-local rows 0..16 hit
-       nothing today, so claiming them costs no existing control. */
-    {
-        const SbHit ch = sb_chrome_hit(col, row, g_dbFbw, g_dbFbh);
-        if (ch != SBH_NONE) { if (c) *c = -1; if (slot) *slot = -1; return ch; }
-    }
-    if (sb_hud_active()) {
-        sb_screen_to_h6(col, row, &ax, &ay);
-        return sb_hit_h6(ax, ay, c, slot);
-    }
-    sb_screen_to_dos(col, row, &ax, &ay);
-    return sb_hit_dos(ax, ay, c, slot);
-}
-
-/* Called once at the top of the panel draw, off the same virtual mouse the click path
-   reads, so what lights up under the pointer and what a click does can never disagree. */
-static void sb_pointer_refresh(int fbw, int fbh)
-{
-    int c, slot;
-    g_sbHover = SBH_NONE;
-    g_sbHoverCol = -1;
-    g_sbHoverSlot = -1;
-    if (g_mouseScrC < 0.0f || !sb_over_panel(g_mouseScrC, g_mouseScrR, fbw, fbh))
-        return;
-    g_sbHover = sb_hit_at(g_mouseScrC, g_mouseScrR, &c, &slot);
-    g_sbHoverCol = c;
-    g_sbHoverSlot = slot;
-}
+SbHit sb_hit_at(float col, float row, int* c, int* slot);
 
 /* The button came up. Whatever it was holding down is no longer held; the control it is
    still over goes back to hover on the next frame. */
@@ -4988,252 +1832,13 @@ static void sb_pointer_up(void)
     g_sbPressCol = -1;
 }
 
-/* One control's frame index: pressed beats engaged beats hover beats resting. Pressed
-   only wins while the pointer is still on the control the press started on. */
-static int sb_frame_for(SbHit which, int column, int engaged)
-{
-    if (g_sbPress == which && (column < 0 || g_sbPressCol == column) &&
-        g_sbHover == which && (column < 0 || g_sbHoverCol == column))
-        return H6_FR_PRESSED;
-    if (engaged)
-        return H6_FR_ACTIVE;
-    if (g_sbHover == which && (column < 0 || g_sbHoverCol == column))
-        return H6_FR_HOVER;
-    return H6_FR_NORMAL;
-}
+void sb_toggle_repair(void);
 
-static void sb_toggle_repair(void)
-{
-    if (!g_sbState.repairEnabled) { printf("SIDEBAR-INPUT|repair|DISABLED\n"); return; }
-    g_sbPowerOn=false;
-    g_sbRepairOn = !g_sbRepairOn;
-    if (g_sbRepairOn) g_sbSellOn = false;
-    if (g_sb.StructureReq)
-        g_sb.StructureReq(g_sbRepairOn ? INPUT_STRUCTURE_REPAIR_START : INPUT_STRUCTURE_CANCEL,
-                          0, 0);
-    printf("SIDEBAR-INPUT|repair|%s\n", g_sbRepairOn ? "on" : "off");
-}
+void sb_toggle_sell(void);
 
-static void sb_toggle_sell(void)
-{
-    if (!g_sbState.sellEnabled) { printf("SIDEBAR-INPUT|sell|DISABLED\n"); return; }
-    g_sbPowerOn=false;
-    g_sbSellOn = !g_sbSellOn;
-    if (g_sbSellOn) g_sbRepairOn = false;
-    if (g_sb.StructureReq)
-        g_sb.StructureReq(g_sbSellOn ? INPUT_STRUCTURE_SELL_START : INPUT_STRUCTURE_CANCEL,
-                          0, 0);
-    printf("SIDEBAR-INPUT|sell|%s\n", g_sbSellOn ? "on" : "off");
-}
+bool sb_click(float col, float row, int fbw, int fbh, bool right);
 
-/* returns true when the click was consumed by the panel */
-static bool sb_click(float col, float row, int fbw, int fbh, bool right)
-{
-    if (!sb_over_panel(col, row, fbw, fbh)) return false;
-
-    /* THE THREE PINNED PLATES, handled ABOVE the g_sbState.valid guard: OPTIONS has to
-       work before the first sidebar poll, and the credits readout has to eat its click
-       either way rather than letting it fall through to the map. */
-    {
-        const SbHit ch = sb_chrome_hit(col, row, fbw, fbh);
-        if (ch == SBH_OPTIONS) {
-            if (!right) {
-                g_sbPress = ch; g_sbHover = ch;
-                g_sbOptionsReq = true;
-                printf("SIDEBAR-INPUT|options|open\n");
-                fflush(stdout);
-            }
-            return true;
-        }
-        if (ch == SBH_DATABASE) {
-            if (!right) {
-                g_sbPress = ch; g_sbHover = ch;
-                g_sbDatabaseReq = true;
-                printf("SIDEBAR-INPUT|database|toggle\n");
-                fflush(stdout);
-            }
-            return true;
-        }
-        if (ch == SBH_CREDITS)
-            return true;              /* a readout, not a button */
-        if (ch == SBH_SIDEBAR) {
-            /* NOT WHILE THE CODEX HOLDS THE SCREEN. The handle is drawn dimmed there
-               because the drawer is folded away and cannot come back until the page
-               closes -- but dimming it only changed how it looked. The click still
-               toggled g_h6SlideTarget, and codex_close() then overwrote that with the
-               position it had remembered, so the press did nothing and said nothing. A
-               control that looks dead has to be dead. */
-            if (!right && !g_sbCodexUp) {
-                g_sbPress = ch; g_sbHover = ch;
-                g_h6SlideTarget = g_h6SlideTarget ? 0 : eh_travel();
-                printf("SIDEBAR-INPUT|slide|%s\n", g_h6SlideTarget ? "hide" : "show");
-                fflush(stdout);
-            }
-            return true;
-        }
-    }
-
-    if (g_sb.GunPlayers) return true;
-    if (!g_sbState.valid) return false;
-
-    int c, slot;
-    const SbHit hit = sb_hit_at(col, row, &c, &slot);
-
-    /* Remember what the press landed on so the art HUD can draw it held. Cleared by
-       sb_pointer_up() on the button-up event. Right-clicks do not depress a control:
-       in this UI they mean hold/cancel on a cameo, not "push this button". */
-    if (!right) {
-        g_sbPress = hit;
-        g_sbPressCol = c;
-        g_sbHover = hit;
-        g_sbHoverCol = c;
-    }
-
-    if (hit == SBH_UP || hit == SBH_DOWN) {
-        /* sidebar.cpp:1521-1541 Scroll: one row per press, clamped at both ends. */
-        if(rah_enabled()){int before=g_ehTop[g_ehCategory];g_ehTop[g_ehCategory]+=(hit==SBH_UP?-1:1);eh_refresh();printf("SIDEBAR-INPUT|scroll|category=%d|top=%d->%d\n",g_ehCategory,before,g_ehTop[g_ehCategory]);return true;}
-        const int before = g_sbTop[c];
-        g_sbTop[c] += (hit == SBH_UP) ? -1 : 1;
-        sb_clamp_top();
-        printf("SIDEBAR-INPUT|scroll|col=%d|%s|top=%d->%d\n", c,
-               hit == SBH_UP ? "up" : "down", before, g_sbTop[c]);
-        return true;
-    }
-    /* NOT WHILE WATCHING. The list is already empty, so a cameo cannot be reached, but
-       the two building buttons keep their rectangles whatever the state says -- and a
-       button that still latches a mode a spectator cannot use is a control that lies. */
-    if (g_sbSpectator && (hit == SBH_REPAIR || hit == SBH_SELL || hit == SBH_ITEM))
-        return true;
-    if(hit==SBH_CATEGORY){if(!right){g_ehCategory=c;eh_refresh();printf("SIDEBAR-INPUT|category|%d\n",c);}return true;}
-    if(hit==SBH_POWER){if(!right&&!g_sbSpectator){g_sbPowerOn=!g_sbPowerOn;if(g_sbPowerOn&&g_sb.Unselect)g_sb.Unselect();g_sbRepairOn=g_sbSellOn=false;sb_cancel_placement();if(g_sb.StructureReq)g_sb.StructureReq(INPUT_STRUCTURE_CANCEL,0,0);printf("SIDEBAR-INPUT|power|%s\n",g_sbPowerOn?"on":"off");}return true;}
-    if (hit == SBH_REPAIR) { if (!right) sb_toggle_repair(); return true; }
-    if (hit == SBH_SELL)   { if (!right) sb_toggle_sell();   return true; }
-    if (hit == SBH_MAP) {
-        if (!right) {
-            /* sidebar.cpp:2626-2650 Zoom_Mode_Control, which is what the Map button
-               calls. Two arms, and the campaign takes neither of the new ones.
-                 radar live (:2634):  zoomed | GAME_NORMAL -> zoom;  otherwise player
-                              names, and the press after that clears them and zooms back.
-                 radar down (:2645):  nothing at all in a campaign; in multiplayer it
-                              still toggles the player names, because the list needs no
-                              radar.
-               There is no zoom in this renderer -- the Map button has always been the
-               plot's on/off switch here, which is our addition and not 1995's -- so the
-               three 1995 states map onto plot, list, nothing, in that order. A skirmish
-               player who wants the hole empty presses twice instead of once; nothing the
-               button could do before has been taken away. */
-            const bool live = (g_sbState.radarActive || g_sbRadarForce);
-            if (!g_sb.Roster) {                       /* campaign: exactly as before */
-                if (!live) { printf("SIDEBAR-INPUT|map|DISABLED\n"); return true; }
-                g_sbRadarShown = !g_sbRadarShown;
-                printf("SIDEBAR-INPUT|map|radar %s\n", g_sbRadarShown ? "on" : "off");
-                return true;
-            }
-            if (!live) {                              /* Zoom_Mode_Control's else arm */
-                g_sbRoster = !g_sbRoster;
-                printf("SIDEBAR-INPUT|map|players %s|no radar\n",
-                       g_sbRoster ? "on" : "off");
-                return true;
-            }
-            if (g_sbRoster)          { g_sbRoster = false; g_sbRadarShown = false; }
-            else if (g_sbRadarShown) { g_sbRoster = true; }
-            else                     { g_sbRadarShown = true; }
-            printf("SIDEBAR-INPUT|map|%s\n",
-                   g_sbRoster ? "players" : (g_sbRadarShown ? "radar" : "off"));
-        }
-        return true;
-    }
-    if (hit != SBH_ITEM) return true;   /* the panel ate it, but there is nothing there */
-
-    const int idx = sb_display_index(c,slot);
-    if (idx < 0 || idx >= (int)g_sbState.entry.size()) return true;
-    if (!eh_enabled() && g_sbState.entry[idx].column != c) return true;   /* past the end of this column */
-
-    {
-        const size_t i = (size_t)idx;
-        const SbEntry& e = g_sbState.entry[i];
-        if (right) {
-            /* C&C's right-click ladder, in this order:
-                 mid-build            -> HOLD (progress and money are kept)
-                 held, or done but
-                 not being placed     -> CANCEL (ABANDON, which refunds)
-                 done AND being placed-> just leave placement mode, still READY.
-               The last one matters: a misclick on the map should not cost the building. */
-            if (e.type == SPECIAL) {
-                /* There is nothing to hold or refund on a special: 1995's right click
-                   over one does nothing at all. The only state it can have out here is
-                   armed, so this is a disarm and nothing else. */
-                if (sb_super_is(e)) sb_super_disarm("right click");
-            } else if (g_sbPlacing && (int)i == g_sbPlaceIdx) {
-                sb_cancel_placement();
-                printf("SIDEBAR-INPUT|cancelplace|%s\n", e.name);
-            } else if (g_sbQueueOn && sb_queued(e) > 0) {
-                /* ONE RUNG ABOVE THE EXISTING LADDER, which is left intact below:
-                   placing -> leave placement, constructing -> HOLD, onHold/completed ->
-                   CANCEL. Taking one off the queue before touching the thing actually
-                   building is what EA's own surviving comment says their UI did
-                   (dllinterface.cpp:3906-3908, "subsequenct right-clicks to decrement
-                   that queue count"), so this rung is faithful rather than invented. */
-                const int n = sb_queue_sub(e);
-                printf("SBQUEUE|sub|%s|btype=%d|bid=%d|n=%d\n", e.name, e.btype, e.bid, n);
-                fflush(stdout);
-            } else if (e.constructing) {
-                sb_hold((int)i);
-                printf("SIDEBAR-INPUT|hold|%s\n", e.name);
-            } else if (e.onHold || e.completed) {
-                sb_cancel((int)i);
-                printf("SIDEBAR-INPUT|cancel|%s\n", e.name);
-            }
-        } else {
-            /* A SPECIAL is fired, not built. Before v0.5.9 it fell into the sb_start
-               arm below and went out as a construction request, which the engine has
-               nothing to do with, so the icon read as dead: the whole click path after
-               `spc = buildable_id` was guarded by `if (spc == 0 && choice)` with no
-               `else if (spc)` anywhere. Clicking a READY special now arms targeting and
-               the next map click fires it; clicking one that is still charging says so
-               rather than doing nothing silently. */
-            if (e.type == SPECIAL) {
-                if (sb_super_is(e)) {
-                    sb_super_disarm("clicked again");
-                } else if (e.completed) {
-                    sb_cancel_placement();          /* the two modes are exclusive */
-                    sb_super_arm(e);
-                } else {
-                    printf("SUPER|notready|%s|progress=%.2f\n", e.name, e.progress);
-                    fflush(stdout);
-                }
-            } else if (e.completed && e.type == BUILDING_TYPE) {
-                sb_start_placement((int)i);
-                printf("SIDEBAR-INPUT|startplace|%s\n", e.name);
-            } else {
-                /* Start, resume or queue: sb_click_build holds the ladder, and prints the
-                   SBQUEUE|add line itself when it queues. */
-                const char* nm = e.name;
-                if (sb_click_build((int)i) == SBCB_START)
-                    printf("SIDEBAR-INPUT|build|%s\n", nm);
-            }
-        }
-    }
-    return true;    /* clicked the panel background: still consumed */
-}
-
-/* The wheel scrolls the strip the pointer is over; over anything else in the panel it
-   scrolls both, which is what a wheel over the frame ought to do. */
-static void sb_scroll_at(float col, float row, int fbw, int fbh, int dir)
-{
-    if (g_sb.GunPlayers) return;
-    sb_layout(fbw, fbh);
-    if(eh_enabled()){g_ehTop[g_ehCategory]+=dir;eh_refresh();return;}
-    int c, slot;
-    const SbHit hit = sb_hit_at(col, row, &c, &slot);
-    if (hit == SBH_ITEM || hit == SBH_UP || hit == SBH_DOWN) {
-        g_sbTop[c] += dir;
-    } else {
-        g_sbTop[0] += dir;
-        g_sbTop[1] += dir;
-    }
-    sb_clamp_top();
-}
+void sb_scroll_at(float col, float row, int fbw, int fbh, int dir);
 
 static void sb_set_hover(int cellx, int celly) { g_sbHoverX = cellx; g_sbHoverY = celly; }
 
@@ -5259,23 +1864,7 @@ static void sb_force_radar(bool f) { g_sbRadarForce = f; }
  *  Machine-readable state dump, so a headless run can be diffed rather than eyeballed
  * ==================================================================================== */
 
-static void sb_report(const char* tag)
-{
-    if (!g_sbState.valid) { printf("SIDEBAR|%s|INVALID\n", tag); return; }
-    printf("SIDEBAR|%s|credits=%d|tib=%d/%d|power=%d/%d|entries=%d|placing=%d\n",
-           tag, g_sbState.credits, g_sbState.tiberium, g_sbState.maxTiberium,
-           g_sbState.powerProduced, g_sbState.powerDrained,
-           (int)g_sbState.entry.size(), g_sbPlacing ? 1 : 0);
-    for (size_t i = 0; i < g_sbState.entry.size(); i++) {
-        const SbEntry& e = g_sbState.entry[i];
-        printf("SBITEM|%d|col=%d|%s|btype=%d|bid=%d|cost=%d|time=%d|power=%+d"
-               "|prog=%.3f|constructing=%d|hold=%d|ready=%d|busy=%d|occupy=%d\n",
-               (int)i, e.column, e.name, e.btype, e.bid, e.cost, e.buildTime, e.power,
-               e.progress, e.constructing ? 1 : 0, e.onHold ? 1 : 0,
-               e.completed ? 1 : 0, e.busy ? 1 : 0, (int)e.occupy.size());
-    }
-    fflush(stdout);
-}
+void sb_report(const char* tag);
 
 /* ==================================================================================== *
  *  SCRIPTED INPUT
@@ -5319,79 +1908,7 @@ static void sb_report(const char* tag)
 /* the host advances the sim and refreshes its own object list; the sidebar only asks */
 typedef void (*SbTickFn)(int nticks);
 
-static void sb_placemap(void)
-{
-    if (!g_sbPlacing) { printf("PLACEMAP|not in placement mode\n"); return; }
-    int prox = 0, clear = 0, legal = 0;
-    for (int i = 0; i < g_sb.mapW * g_sb.mapH; i++) {
-        if (g_sbPlaceProx[i]) prox++;
-        if (g_sbPlaceClear[i]) clear++;
-    }
-    for (int y = 0; y < g_sb.mapH; y++)
-        for (int x = 0; x < g_sb.mapW; x++)
-            if (sb_legal_origin(g_sb.mapX + x, g_sb.mapY + y)) legal++;
-    /* HOW BIG THE UNREADABLE PART OF THE REFUSAL IS. noart counts cells inside the
-       buildable region that will not take a foundation and carry something this renderer
-       draws no pixels for: that set IS the reported fault, so a gate can watch it shrink
-       to nothing rather than photograph a plate. noartname comes from the caption's own
-       resolver instead of from the cell test beside it, so the word printed here is the
-       word the plate would print, range guard and footprint walk included. */
-    int noart = 0;
-    const char* noartname = 0;
-    if (g_sb.CellBlocker) {
-        for (int y = 0; y < g_sb.mapH; y++) {
-            for (int x = 0; x < g_sb.mapW; x++) {
-                const int cx = g_sb.mapX + x, cy = g_sb.mapY + y;
-                const int i = y * g_sb.mapW + x;
-                if (g_sbPlaceProx[i] && !g_sbPlaceClear[i] && g_sb.CellBlocker(cx, cy))
-                    noart++;
-                if (!noartname) noartname = sb_place_blocker(cx, cy);
-            }
-        }
-    }
-    printf("PLACEMAP|origin=%d,%d|size=%dx%d|cells=%d|prox=%d|clear=%d|legal=%d"
-           "|noart=%d|noartname=%s\n",
-           g_sb.mapX, g_sb.mapY, g_sb.mapW, g_sb.mapH, g_sb.mapW * g_sb.mapH,
-           prox, clear, legal, noart, noartname ? noartname : "-");
-    printf("PLACEMAP|  # legal origin, p proximity only, c clear only, . neither\n");
-    for (int y = 0; y < g_sb.mapH; y++) {
-        printf("PLACEMAP|%3d ", g_sb.mapY + y);
-        for (int x = 0; x < g_sb.mapW; x++) {
-            int i = y * g_sb.mapW + x;
-            char ch;
-            if (sb_legal_origin(g_sb.mapX + x, g_sb.mapY + y)) ch = '#';
-            else if (g_sbPlaceProx[i]) ch = 'p';
-            else if (g_sbPlaceClear[i]) ch = 'c';
-            else ch = '.';
-            putchar(ch);
-        }
-        putchar('\n');
-    }
-    /* DOES THE OVERLAY TELL THE TRUTH? The grid above paints the brain's per-cell
-       proximity flag; a placement is judged by DisplayClass::Passes_Proximity_Check, the
-       routine OpenCNC3D_Proximity_Ok answers. They are separate code and must agree on
-       every origin: over= counts origins the overlay offers and the engine refuses (a
-       green cell that says no when clicked), under= the reverse. */
-    if (BrainProximityOk && g_sbPlaceIdx >= 0 && g_sbPlaceIdx < (int)g_sbState.entry.size()) {
-        const char* code = g_sbState.entry[g_sbPlaceIdx].name;
-        int over = 0, under = 0, legalover = 0, firstx = -1, firsty = -1;
-        for (int y = 0; y < g_sb.mapH; y++)
-            for (int x = 0; x < g_sb.mapW; x++) {
-                const int cx = g_sb.mapX + x, cy = g_sb.mapY + y;
-                const bool overlay = g_sbPlaceProx[y * g_sb.mapW + x] != 0;
-                const bool engine = BrainProximityOk(0, code, cx, cy);
-                if (overlay && !engine) {
-                    over++;
-                    /* legalover= is the part a player meets: a whole origin offered as
-                       legal, ground and all, that the engine then refuses. */
-                    if (sb_legal_origin(cx, cy) && !legalover++) { firstx = cx; firsty = cy; }
-                } else if (!overlay && engine) under++;
-            }
-        printf("PLACEMAP|engine|%s|over=%d|under=%d|legalover=%d|firstlegalover=%d,%d\n", code,
-               over, under, legalover, firstx, firsty);
-    }
-    fflush(stdout);
-}
+void sb_placemap(void);
 
 /* Every refusal below bumps this, and the host folds it into its own script failure
    count after each verb. Without it a sidebar verb could print FAIL and the script would
@@ -5399,611 +1916,15 @@ static void sb_placemap(void)
    happened once, when a raw-pixel sbclick aimed at a 1280x720 panel missed the 640x480
    one, the build never started, "ready" timed out, "place" printed FAIL, and the run
    still reported "0 failures". */
-static int g_sbFails = 0;
+extern int g_sbFails;
 
-/* Returns true when the verb belonged to the sidebar (handled or refused with a printed
-   reason). The host's script_line should try this first and fall through otherwise. */
-static bool sb_script_verb(const char* v, const char* a1, const char* a2, const char* a3,
-                           SbTickFn tick, int fbw, int fbh)
-{
-    if(!strcasecmp(v,"sbcategory")){if(a1){static const char *names[]={"structures","infantry","vehicles","aircraft","ships"};for(int i=0;i<(g_sbRa?5:4);i++)if(!strcasecmp(a1,names[i]))g_ehCategory=i;}eh_refresh();printf("EHUD|category=%d|items=%d|rows=%d|top=%d\n",g_ehCategory,(int)g_ehItems.size(),g_h6Rows,g_ehTop[g_ehCategory]);return true;}
-    /* The production queue strip: hudqlog 1 prints a HUDQ line every drawn frame,
-       hudqdump prints the last one, hudqstep S sets the automated clock's seconds per
-       drawn frame. */
-    if(!strcasecmp(v,"hudqlog")){g_ehqLog=a1&&atoi(a1)!=0;printf("HUDQLOG|%d\n",g_ehqLog?1:0);fflush(stdout);return true;}
-    if(!strcasecmp(v,"hudqdump")){printf("%s\n",g_ehqLine.empty()?"HUDQ|none":g_ehqLine.c_str());fflush(stdout);return true;}
-    if(!strcasecmp(v,"hudqstep")){g_ehqStep=a1?(float)atof(a1):-1.0f;printf("HUDQSTEP|%.4f\n",g_ehqStep);fflush(stdout);return true;}
-    if(!strcasecmp(v,"sbtool")){int k=a1&&!strcasecmp(a1,"sell")?1:a1&&!strcasecmp(a1,"power")?2:0;sb_layout(fbw,fbh);float x=g_dbX0-36.5f*g_h6Scale,y=g_dbY0+(69.5f+k*42)*g_h6Scale;sb_click(x,y,fbw,fbh,false);sb_pointer_up();return true;}
-
-    (void)a3;
-    if (!strcasecmp(v, "sidebar")) {
-        sb_poll();
-        sb_report((a1 && *a1) ? a1 : "script");
-        return true;
-    }
-    if (!strcasecmp(v, "timerdump")) {
-        /* The mission timer as the brain exports it (whole seconds, -1 when none runs)
-           beside what the last drawn frame put on screen; take a `shot` first. */
-        sb_poll();
-        printf("SBTIMER|engine=%d|drawn=%d|light=%d|text=%s|panel=%s\n",
-               g_sbState.valid ? g_sbState.missionTimer : -1, g_sbDrawnTimer,
-               g_sbDrawnTimerLight, g_sbDrawnTimerText[0] ? g_sbDrawnTimerText : "-",
-               sb_hud_active() ? "hud"
-               : (g_sbRa && g_ra95Pack && g_fx.dos_classic) ? "classic95" : "dos");
-        fflush(stdout);
-        return true;
-    }
-    if (!strcasecmp(v, "placemap")) { sb_poll(); sb_placemap(); return true; }
-    if (!strcasecmp(v, "aidump")) {
-        char diagnostics[16384] = {};
-        if (BrainAIDiagnostics) {
-            BrainAIDiagnostics(diagnostics, sizeof diagnostics);
-            printf("%s", diagnostics);
-        } else { printf("FAIRAI|unavailable\n"); g_sbFails++; }
-        return true;
-    }
-    if (!strcasecmp(v, "objdump")) {
-        /* The brain's own art-free enumerator, straight to stdout. This is the evidence
-           a placement really happened: the new building shows up with limbo=0 at the
-           cell that was asked for. */
-        if (g_sb.Dump) g_sb.Dump();
-        else printf("OBJDUMP|OpenCNC3D_Dump_Objects not exported\n");
-        return true;
-    }
-
-    if (!strcasecmp(v, "queue")) {
-        /* queue NAME [N] -- add N to the queue for that buildable, exactly as N extra
-           left clicks on its cameo would. Drives the same map the clicks drive, so a gate
-           tests the feature rather than a parallel path. */
-        sb_poll();
-        int i = sb_find(a1);
-        if (i < 0) { printf("SCRIPT|queue|%s|FAIL not in sidebar\n", a1 ? a1 : "");
-                     g_sbFails++; return true; }
-        int n = a2 ? atoi(a2) : 1;
-        const SbEntry& e = g_sbState.entry[i];
-        if (!sb_queueable(e)) {
-            printf("SBQUEUE|refused|%s|type=%d|reason=not-a-unit\n", e.name, e.type);
-            fflush(stdout); return true;
-        }
-        int q = sb_queued(e);
-        for (int k = 0; k < n && q < SB_QUEUE_MAX; k++) q = sb_queue_add(e);
-        printf("SBQUEUE|add|%s|btype=%d|bid=%d|n=%d\n", e.name, e.btype, e.bid, q);
-        fflush(stdout);
-        return true;
-    }
-    if (!strcasecmp(v, "queuedump")) {
-        sb_poll();
-        /* entries= is every item waiting, then one line per item in the order it will
-           be built, category by category: pos= is its place in its own category. */
-        printf("SBQUEUEDUMP|entries=%d\n", sb_queue_total());
-        for (int c = 0; c < SB_QCATS; c++)
-            for (size_t k = 0; k < g_sbQ[c].size(); k++) {
-                const std::pair<int,int> key = g_sbQ[c][k].key;
-                const int i = sb_find_key(key);
-                printf("SBQUEUEITEM|%s|btype=%d|bid=%d|cat=%d|pos=%d|n=%d|run=%d%s\n",
-                       i >= 0 ? g_sbState.entry[i].name : "-", key.first, key.second, c,
-                       (int)k, sb_qcount(c, key), g_sbQ[c][k].run,
-                       (k == 0 && g_sbOpen[c].on && g_sbOpen[c].queued) ? "|open=1" : "");
-            }
-        fflush(stdout);
-        return true;
-    }
-    if (!strcasecmp(v, "build") || !strcasecmp(v, "hold")
-        || !strcasecmp(v, "cancelbuild") || !strcasecmp(v, "startplace")) {
-        sb_poll();
-        int i = sb_find(a1);
-        if (i < 0) {
-            printf("SCRIPT|%s|%s|FAIL not in sidebar\n", v, a1 ? a1 : "");
-            g_sbFails++;
-            return true;
-        }
-        printf("SCRIPT|%s|%s|btype=%d|bid=%d|cost=%d|credits=%d\n", v, a1,
-               g_sbState.entry[i].btype, g_sbState.entry[i].bid,
-               g_sbState.entry[i].cost, g_sbState.credits);
-        if (!strcasecmp(v, "build")) sb_start(i);
-        else if (!strcasecmp(v, "hold")) sb_hold(i);
-        else if (!strcasecmp(v, "cancelbuild")) sb_cancel(i);
-        else sb_start_placement(i);
-        if (tick) tick(1);
-        sb_poll();
-        return true;
-    }
-
-    if (!strcasecmp(v, "ready")) {
-        int maxt = (a2 && *a2) ? atoi(a2) : 6000;
-        int n = 0;
-        sb_poll();
-        while (n < maxt) {
-            int i = sb_find(a1);
-            if (i >= 0 && g_sbState.entry[i].completed) break;
-            if (!tick) break;
-            tick(1);
-            n++;
-            sb_poll();
-        }
-        int i = sb_find(a1);
-        bool ok = (i >= 0 && g_sbState.entry[i].completed);
-        printf("SCRIPT|ready|%s|%s after %d ticks|progress=%.3f\n", a1,
-               ok ? "COMPLETED" : "FAIL TIMED OUT", n,
-               i >= 0 ? g_sbState.entry[i].progress : -1.0f);
-        if (!ok) g_sbFails++;
-        return true;
-    }
-
-    /* Gate-only: submit a completed placement without trusting the local overlay.
-       Remote PLACE events must be validated by the engine at execution time too. */
-    if (!strcasecmp(v, "gateplace")) {
-        if (!g_sbPlacing || !g_sb.SidebarReq || !a1 || !a2) {
-            printf("SCRIPT|gateplace|FAIL no pending placement or coordinates\n");
-            g_sbFails++; return true;
-        }
-        const int cx = atoi(a1), cy = atoi(a2);
-        sb_request(SIDEBAR_REQUEST_PLACE, g_sbPlaceIdx,
-                   (short)(cx - g_sb.mapX), (short)(cy - g_sb.mapY));
-        printf("GATEPLACE|submitted|cell=%d,%d\n", cx, cy);
-        return true;
-    }
-    if (!strcasecmp(v, "place")) {
-        sb_poll();
-        if (!g_sbPlacing) {
-            printf("SCRIPT|place|FAIL not in placement mode\n");
-            g_sbFails++;
-            return true;
-        }
-        int cx, cy;
-        if (a1 && !strcasecmp(a1, "auto")) {
-            if (!sb_first_legal(&cx, &cy)) {
-                printf("SCRIPT|place|FAIL no legal cell in the overlay\n");
-                g_sbFails++;
-                return true;
-            }
-            printf("SCRIPT|place|auto -> cell %d,%d\n", cx, cy);
-        } else {
-            cx = a1 ? atoi(a1) : -1;
-            cy = a2 ? atoi(a2) : -1;
-        }
-        sb_set_hover(cx, cy);
-        sb_place_at(cx, cy);
-        if (tick) tick(1);
-        sb_poll();
-        printf("SCRIPT|place|placementmode now %d\n", g_sbPlacing ? 1 : 0);
-        return true;
-    }
-
-    if (!strcasecmp(v, "cancelplace")) {
-        sb_cancel_placement();
-        if (tick) tick(1);
-        sb_poll();
-        printf("SCRIPT|cancelplace|placementmode now %d\n", g_sbPlacing ? 1 : 0);
-        return true;
-    }
-
-    if (!strcasecmp(v, "hover")) {
-        sb_set_hover(a1 ? atoi(a1) : -1, a2 ? atoi(a2) : -1);
-        {   /* The caption the overlay would raise here, as text. What can be wrong with
-               a caption is whether it appears and which word it uses, and both are
-               strings the renderer looked up: a photograph passes on the wrong word in
-               the right font. */
-            const char* why = sb_place_blocker(g_sbHoverX, g_sbHoverY);
-            printf("SCRIPT|hover|%d,%d|legal=%d|blocked=%s\n", g_sbHoverX, g_sbHoverY,
-                   sb_legal_origin(g_sbHoverX, g_sbHoverY) ? 1 : 0, why ? why : "-");
-        }
-        if (sb_place_wall_kind() >= 0) {
-            /* The wall line's preview as cells, on its own line: the pieces the ghost
-               stands on here, which the brain must lay and charge for exactly. */
-            int fill[64];
-            const int nfill = sb_wall_fill_cells(fill, 64);
-            printf("WALLFILLPREVIEW|%d,%d|n=%d|cost=%d|money=%d|cells=", g_sbHoverX,
-                   g_sbHoverY, nfill, g_sbState.entry[g_sbPlaceIdx].cost,
-                   g_sbState.credits + g_sbState.tiberium);
-            for (int k = 0; k < nfill; k++)
-                printf("%s%d,%d", k ? ";" : "", fill[k] % SB_STRIDE, fill[k] / SB_STRIDE);
-            printf("\n");
-        }
-        return true;
-    }
-
-    /* Every buildable the brain is offering, with the art stem the lookup will use.
-       Written for the superweapon work: "the icon is missing" and "the icon is there
-       under a name nothing is filed under" look identical on screen, and only this
-       tells them apart. */
-    if (!strcasecmp(v, "sbdump")) {
-        sb_poll();
-        printf("SBDUMP|entries=%d\n", (int)g_sbState.entry.size());
-        for (size_t i = 0; i < g_sbState.entry.size(); i++) {
-            const SbEntry& e = g_sbState.entry[i];
-            printf("SBENT|%d|name=%s|art=%s|type=%d|btype=%d|bid=%d|col=%d"
-                   "|constructing=%d|completed=%d|progress=%.2f|special=%d\n",
-                   (int)i, e.name, sb_art_name(e.name), e.type, e.btype, e.bid,
-                   e.column, e.constructing ? 1 : 0, e.completed ? 1 : 0,
-                   e.progress, e.type == SPECIAL ? 1 : 0);
-        }
-        /* The armed special is printed by NAME as well as id because the latch is an
-           identity now: a gate that only reads the id cannot tell a correct latch from
-           one that has drifted onto whatever entry happens to share the id. */
-        printf("SBDUMP|armed=%d|armedid=%d|armedname=%s\n",
-               sb_super_armed() ? 1 : 0, sb_super_id(),
-               sb_super_armed() ? g_sbSuperName : "-");
-        return true;
-    }
-
-    /* sbmap -- press the Map button at its own drawn centre, through sb_click, so a
-       script exercises the same path the mouse does without having to be told the window
-       size. sbclickitem cannot do it: that verb resolves BUILDABLES by name.
-       sbroster -- what the list would draw right now, in text, so the rows, the ink each
-       name is printed in and the kill totals can be asserted without reading pixels. */
-    if (!strcasecmp(v, "sbmap")) {
-        float mc, mr;
-        bool hit;
-        sb_poll();
-        sb_layout(fbw, fbh);
-        sb_map_button_centre(&mc, &mr);
-        hit = sb_click(mc, mr, fbw, fbh, false);
-        sb_pointer_up();
-        printf("SCRIPT|sbmap|at %.0f,%.0f|onpanel=%d%s\n", mc, mr, hit ? 1 : 0,
-               hit ? "" : "|FAIL the click missed the Map button");
-        if (!hit) g_sbFails++;
-        if (tick) tick(1);
-        sb_poll();
-        return true;
-    }
-    if (!strcasecmp(v, "sbroster")) {
-        int i;
-        sb_roster_refresh();
-        printf("SBROSTER|available=%d|shown=%d|radar=%d|rows=%d\n",
-               g_sb.Roster ? 1 : 0, sb_roster_shown() ? 1 : 0,
-               sb_radar_shown() ? 1 : 0, g_sbRosterN);
-        for (i = 0; i < g_sbRosterN; i++) {
-            const SbRosterRow& r = g_sbRosterRow[i];
-            printf("SBROW|%d|name=%s|house=%d|colour=%d|ink=%d|kills=%d|defeated=%d\n",
-                   i, r.name, r.house, r.colour,
-                   r.defeated ? (int)sb_roster_defeated_ink() : (int)sb_roster_ink(r.colour),
-                   r.kills, r.defeated);
-        }
-        fflush(stdout);
-        return true;
-    }
-
-    if (!strcasecmp(v, "sbitem")) {
-        sb_poll();
-        sb_layout(fbw, fbh);
-        int i = sb_find(a1);
-        float x0, y0, x1, y1;
-        if (i >= 0 && sb_item_rect(i, &x0, &y0, &x1, &y1))
-            printf("SBRECT|%s|%d|%.0f,%.0f..%.0f,%.0f|centre=%.0f,%.0f\n",
-                   a1, i, x0, y0, x1, y1, (x0 + x1) * 0.5f, (y0 + y1) * 0.5f);
-        else
-            printf("SBRECT|%s|not visible\n", a1 ? a1 : "");
-        return true;
-    }
-
-    /* sbplates -- the size the two DOS-pixel overlays were last DRAWN at. Two things can
-       be wrong with either plate and a photograph separates neither: it can be the wrong
-       size, and it can be at a magnification that is not a whole number, which is what
-       makes it change shape from one window size to the next. Both are numbers here: the
-       DOS box the renderer rasterised, the whole step it was blown up by, and the product
-       that landed on screen. These are what the LAST FRAME drew, so a script takes a shot
-       before asking, exactly as the tooltip's own verb needs. */
-    if (!strcasecmp(v, "sbplates")) {
-        sb_layout(fbw, fbh);
-        const float full = sb_dos_px(), half = sb_dos_px_half();
-        printf("SBPLATE|zoom|full=%.0f|half=%.0f|whole=%d|hud=%s\n", full, half,
-               half == floorf(half) ? 1 : 0, (sb_hud_active()) ? "640" : "dos");
-        printf("SBPLATE|tip|dos=%dx%d|zoom=%.0f|px=%dx%d\n",
-               g_tipDrawW, g_tipDrawH, g_tipDrawZoom,
-               (int)(g_tipDrawW * g_tipDrawZoom), (int)(g_tipDrawH * g_tipDrawZoom));
-        printf("SBPLATE|queue|dos=%dx%d|zoom=%.0f|px=%dx%d\n",
-               g_qdDrawW, g_qdDrawH, g_qdDrawZoom,
-               (int)(g_qdDrawW * g_qdDrawZoom), (int)(g_qdDrawH * g_qdDrawZoom));
-        fflush(stdout);
-        return true;
-    }
-
-    if (!strcasecmp(v, "sbclickitem") || !strcasecmp(v, "sbrclickitem")) {
-        /* Same path as sbclick, but the script does not have to know the pixel layout:
-           the rectangle comes from sb_item_rect, which is the rectangle that was drawn. */
-        sb_poll();
-        sb_layout(fbw, fbh);
-        int i = sb_find(a1);
-        if(eh_enabled()&&i>=0&&eh_category(g_sbState.entry[i])!=g_ehCategory){
-            const int category=eh_category(g_sbState.entry[i]);static const int tx[]={7,44,81,118};
-            sb_click(g_dbX0+(rah_enabled()?32+31*category+14:tx[category]+17.5f)*g_h6Scale,g_dbY0+(rah_enabled()?244:246.5f)*g_h6Scale,fbw,fbh,false);sb_pointer_up();
-        }
-        /* (and its row scrolled into view, as the wheel would: a special weapon sits at
-           the end of a long structures list) */
-        if(eh_enabled()&&i>=0){
-            eh_refresh();int at=-1;
-            for(size_t k=0;k<g_ehItems.size();k++)if(g_ehItems[k].engine==i){at=(int)k;break;}
-            if(at>=0&&(at/2<g_ehTop[g_ehCategory]||at/2>=g_ehTop[g_ehCategory]+g_h6Rows)){
-                g_ehTop[g_ehCategory]=at/2;eh_refresh();
-            }
-        }
-        float x0, y0, x1, y1;
-        if (i < 0 || !sb_item_rect(i, &x0, &y0, &x1, &y1)) {
-            printf("SCRIPT|%s|%s|FAIL not a visible button\n", v, a1 ? a1 : "");
-            g_sbFails++;
-            return true;
-        }
-        float c = (x0 + x1) * 0.5f, r = (y0 + y1) * 0.5f;
-        bool right = !strcasecmp(v, "sbrclickitem");
-        bool hit = sb_click(c, r, fbw, fbh, right);
-        printf("SCRIPT|%s|%s|at %.0f,%.0f|onpanel=%d%s\n", v, a1, c, r, hit ? 1 : 0,
-               hit ? "" : "|FAIL click missed the panel");
-        if (!hit) g_sbFails++;
-        if (tick) tick(1);
-        sb_poll();
-        return true;
-    }
-
-    if (!strcasecmp(v, "sbslide")) {
-        /* Drive and read the drawer in text. `settle` is what keeps every EXISTING
-           sidebar gate byte-identical: the default is 0/0, so a script that never says
-           sbslide moves nothing at all. */
-        if (a1 && !strcasecmp(a1, "hide"))        g_h6SlideTarget = eh_travel();
-        else if (a1 && !strcasecmp(a1, "show"))   g_h6SlideTarget = 0;
-        else if (a1 && !strcasecmp(a1, "toggle")) g_h6SlideTarget = g_h6SlideTarget ? 0 : eh_travel();
-        else if (a1 && !strcasecmp(a1, "settle")) g_h6SlideX = g_h6SlideTarget;
-        sb_layout(fbw, fbh);
-        printf("SBSLIDE|x=%d|target=%d|dbx0=%.0f\n",
-               g_h6SlideX, g_h6SlideTarget, (double)g_dbX0);
-        return true;
-    }
-    if (!strcasecmp(v, "sbclick") || !strcasecmp(v, "sbrclick")) {
-        sb_poll();
-        float c = a1 ? (float)atof(a1) : -1.0f, r = a2 ? (float)atof(a2) : -1.0f;
-        bool right = !strcasecmp(v, "sbrclick");
-        bool hit = sb_click(c, r, fbw, fbh, right);
-        /* A click is down THEN up. Without the release the control would stay drawn
-           held for the rest of the run, which is not what a click looks like. Use
-           sbhold/sbrelease when you want to photograph the pressed frame. */
-        sb_pointer_up();
-        printf("SCRIPT|%s|%.0f,%.0f|onpanel=%d%s\n", v, c, r, hit ? 1 : 0,
-               hit ? "" : "|FAIL click missed the panel");
-        if (!hit) g_sbFails++;
-        if (tick) tick(1);
-        sb_poll();
-        return true;
-    }
-
-    /* sbhold C R / sbrelease: the two halves of a click, so a script can stop between
-       them and screenshot a control while it is actually held down. sbhold also parks
-       the virtual mouse on the control, because a press only draws pressed while the
-       pointer is still over what it started on. */
-    if (!strcasecmp(v, "sbhold")) {
-        sb_poll();
-        float c = a1 ? (float)atof(a1) : -1.0f, r = a2 ? (float)atof(a2) : -1.0f;
-        g_mouseScrC = c; g_mouseScrR = r;
-        bool hit = sb_click(c, r, fbw, fbh, false);
-        printf("SCRIPT|sbhold|%.0f,%.0f|onpanel=%d%s\n", c, r, hit ? 1 : 0,
-               hit ? "" : "|FAIL hold missed the panel");
-        if (!hit) g_sbFails++;
-        sb_poll();
-        return true;
-    }
-    if (!strcasecmp(v, "sbrelease")) {
-        sb_pointer_up();
-        printf("SCRIPT|sbrelease|ok\n");
-        return true;
-    }
-
-    /* What the HUD would draw right now for each control, so button states can be
-       asserted in text instead of eyeballed in a screenshot. */
-    if (!strcasecmp(v, "sbstates")) {
-        static const char* NAME[4] = { "normal", "hover", "pressed", "active" };
-        int a;
-        sb_poll();
-        /* The draw path is what normally refreshes hover; do it here too so the verb
-           reports the truth right after a `cursor` move, with no `shot` in between. */
-        sb_pointer_refresh(fbw, fbh);
-        printf("SBSTATE|repair=%s|sell=%s|map=%s",
-               NAME[sb_frame_for(SBH_REPAIR, -1, g_sbRepairOn ? 1 : 0)],
-               NAME[sb_frame_for(SBH_SELL,   -1, g_sbSellOn   ? 1 : 0)],
-               NAME[sb_frame_for(SBH_MAP,    -1, 0)]);
-        for (a = 0; a < 4; a++)
-            printf("|arrow%d=%s", a,
-                   NAME[sb_frame_for((a & 1) ? SBH_DOWN : SBH_UP, a / 2, 0)]);
-        printf("\n");
-        return true;
-    }
-    return false;
-}
+bool sb_script_verb(const char* v, const char* a1, const char* a2, const char* a3,
+                           SbTickFn tick, int fbw, int fbh);
 
 /* ==================================================================================== */
 
-static bool sb_init(const SbHooks& h, const char* cameopack, const char* dospack)
-{
-    char err[256];
-    hud_gen_bump();
-    g_sb = h;
-    /* The N64 cameo pack is still loaded: FONT.SHP out of it is what the camera HUD and
-       the debug overlays print with. The SIDEBAR's art now comes entirely from the DOS
-       pack, which is the one the player sees.
+bool sb_init(const SbHooks& h, const char* cameopack, const char* dospack);
 
-       AND THE CARTRIDGE'S OWN CAMEOS ARE IN THAT SAME PACK, which is easy to miss because
-       nothing in this file draws them. cameos.pack holds 53 records at a native 32x25
-       (RMBO alone is 32x24), the GDI colourway only, straight out of the ROM. All 53 are
-       uploaded here as GL textures, and the map editor's palette draws them, magnified to
-       whatever rectangle its layout gives it. So on the GDI side the console art is
-       already resident and already paid for; what the build column lacks is a draw path,
-       not an asset. The Nod colourway is a further 48 records that no pack carries yet,
-       and the two sets are separately drawn art rather than one set under two palettes,
-       so a side-correct build column would need both. */
-    sb_load_cameos(cameopack);
-    if (g_sb.GunPlayers) sb_load_cameos("gunra-cameos.pack");
-
-    /* The 640x480 HUD is OPTIONAL and OFF by default: it is signed off on look but not
-       yet on behaviour, so the DOS bar stays the one the player gets until it is.
-       OPENCNC3D_HUD=new switches it on. A missing pack is not fatal; it just means the new
-       path is unavailable and we say so once. */
-    {
-        const char* want = getenv("OPENCNC3D_HUD");
-        char h6err[256];
-        std::string h6path(dospack ? dospack : "");
-        size_t slash = h6path.find_last_of("/\\");
-        h6path = (slash == std::string::npos ? std::string() : h6path.substr(0, slash + 1))
-                 + "hud640.pack";
-        g_h6Pack = hud640_load(h6path.c_str(), h6err, sizeof h6err);
-        if (!g_h6Pack)
-            fprintf(stderr, "sidebar: optional TD 640x480 HUD unavailable (%s)\n", h6err);
-        else
-            fprintf(stderr, "sidebar: 640x480 HUD loaded, %d assets\n", g_h6Pack->nassets);
-        /* The dial, if anything has set one; otherwise the environment; otherwise off. */
-        if (g_hudNewWish < 0 && want && *want)
-            g_hudNewWish = (strcmp(want, "new") == 0) ? 1 : 0;
-        g_hudNew = sb_hud_active();
-        if (g_hudNew)
-            fprintf(stderr, "sidebar: drawing the 640x480 HUD\n");
-        /* the project owner's true-colour cameos, beside the HUD pack. Absent is not an error: every
-           buildable he has not drawn keeps the palette path it had. */
-        {
-            std::string tdr(h6path);
-            size_t sl = tdr.find_last_of("/\\");
-            tdr = (sl == std::string::npos ? std::string() : tdr.substr(0, sl + 1))
-                  + "cameos_tdr.pack";
-            h6_tdr_load(tdr.c_str());
-        }
-
-        /* The C&C95 cameos, 61x45 to fill the opening, in the same DOSBAR01 container so
-           db_pack_load reads them with no new code. Optional: without it every cell falls
-           back to its DOS 32x24 cameo doubled, which is what shipped before. */
-        h6path.replace(h6path.size() - strlen("hud640.pack"), std::string::npos,
-                       "cameos95.pack");
-        g_h6CamPack = db_pack_load(h6path.c_str(), h6err, sizeof h6err);
-        if (g_h6CamPack)
-            fprintf(stderr, "sidebar: C&C95 cameos loaded, %d shapes\n", g_h6CamPack->nshapes);
-        else
-            fprintf(stderr, "sidebar: no C&C95 cameo pack (%s); using the DOS cameos\n", h6err);
-    }
-
-    db_state_clear(&g_dbState);
-    g_dbPack = db_pack_load(dospack, err, sizeof err);
-    if (!g_dbPack) {
-        fprintf(stderr, "sidebar: FATAL: %s\n", err);
-        fprintf(stderr, "sidebar: the DOS sidebar cannot be drawn without dossidebar.pack; "
-                        "pass --dospack PATH\n");
-        return false;
-    }
-    g_sbRa = db_shape(g_dbPack, "SIDE1NA") != NULL;
-    if(g_sbRa){
-        std::string dir(dospack);size_t slash=dir.find_last_of("/\\");dir=slash==std::string::npos?"":dir.substr(0,slash+1);
-        g_raHudPack=hud640_load((dir+"enhanced-hud.pack").c_str(),err,sizeof err);
-        if(g_raHudPack&&!rah_pack_ok(g_raHudPack)){hud640_free(g_raHudPack);g_raHudPack=0;}
-        sb_set_hud_new(g_hudNewWish==1);
-        fprintf(stderr,"RAHUD|loaded|approved-v06|pack=%d|enhanced=%d|rows=6|cameo=80x60|categories=5\n",g_raHudPack?1:0,g_hudNew?1:0);
-    }
-    if (g_sbRa) {
-        std::string path(dospack);
-        const size_t suffix = path.rfind(".pack");
-        if (suffix != std::string::npos) path.erase(suffix);
-        path += "-win95.pack";
-        g_ra95Pack = db_pack_load(path.c_str(), err, sizeof err);
-        if (g_ra95Pack && (!db_shape(g_ra95Pack, "SIDE1NA") ||
-                           db_shape(g_ra95Pack, "SIDE1NA")->w != 160)) {
-            db_pack_free(g_ra95Pack);
-            g_ra95Pack = NULL;
-        }
-        if (g_ra95Pack)
-            fprintf(stderr, "sidebar: Red Alert Win95 pack %s (%d shapes)\n",
-                    path.c_str(), g_ra95Pack->nshapes);
-        else
-            fprintf(stderr, "sidebar: Red Alert Win95 pack unavailable (%s)\n",
-                    err);
-    }
-    fprintf(stderr, "sidebar: DOS pack %s (%d shapes, %d fonts)\n", dospack,
-            g_dbPack->nshapes, g_dbPack->nfonts);
-    return true;
-}
-
-/* Undo sb_init, exactly. Every glGenTextures in this file has its glDeleteTextures
-   here, all three packs sb_init reads go back to their own free, and every latch that
-   describes a MISSION rather than the program is reset: the build columns' scroll position, the
-   pending placement, the repair/sell toggles and the radar's forced state. Leaving
-   any of those set would carry mission one's sidebar into mission two.
-
-   cur_free() must run BEFORE this: the cursor holds pointers into g_dbPack. */
-static void sb_free(void)
-{
-    hud_gen_bump();
-    g_h6UploadMirror.clear();
-    sb_queue_clear();
-    for (size_t i = 0; i < g_sbCameo.size(); i++)
-        if (g_sbCameo[i].gl)
-            glDeleteTextures(1, &g_sbCameo[i].gl);
-    g_sbCameo.clear();
-    if (g_sbFont.gl)
-        glDeleteTextures(1, &g_sbFont.gl);
-    memset(&g_sbFont, 0, sizeof(g_sbFont));
-    g_sbHaveFont = false;
-    if (g_dbTex)
-        glDeleteTextures(1, &g_dbTex);
-    g_dbTex = 0;
-    glDeleteTextures(RA95_CHUNKS + 2, g_ra95Tex);
-    memset(g_ra95Tex, 0, sizeof g_ra95Tex);
-    if (g_gunClockTex) glDeleteTextures(1, &g_gunClockTex);
-    g_gunClockTex = 0;
-    if (g_gunRewardTex) glDeleteTextures(1, &g_gunRewardTex);
-    g_gunRewardTex = 0;
-
-    if (g_dbPack)
-        db_pack_free(g_dbPack);
-    g_dbPack = NULL;
-    if (g_ra95Pack)
-        db_pack_free(g_ra95Pack);
-    g_ra95Pack = NULL;
-    rah_free();
-    g_sbRa = false;
-    db_state_clear(&g_dbState);
-
-    /* THE OTHER TWO PACKS sb_init READS GO BACK HERE AS WELL, and until now neither did.
-       sb_init loads three containers -- the DOS sidebar, the 640x480 HUD and the C&C95
-       cameo set -- and only the first was released, so every boot/shutdown round trip
-       allocated a fresh copy of the other two and dropped the previous one on the floor.
-       Measured over six boot/shutdown cycles in one process: 950 KB a cycle for the HUD
-       pack and 524 KB a cycle for the cameo pack, both climbing with no ceiling.
-       g_hudNew follows the module's own pack, so it has to go false with it; g_hudNewWish is
-       the PLAYER'S dial and is deliberately left alone, exactly like the tuning dials
-       fx_shutdown keeps. */
-    if (g_h6Pack)
-        hud640_free(g_h6Pack);
-    g_h6Pack = NULL;
-    g_hudNew = false;
-    if (g_h6CamPack)
-        db_pack_free(g_h6CamPack);
-    g_h6CamPack = NULL;
-
-    memset(&g_sb, 0, sizeof(g_sb));
-    g_sbState.valid = false;
-    g_sbState.entry.clear();
-    g_sbState.potential.clear();
-    g_sbReady = false;
-    g_sbPlacing = false;
-    g_sbPlaceIdx = -1;
-    g_sbPlaceProx.clear();
-    g_sbPlaceClear.clear();
-    g_sbHoverX = g_sbHoverY = -1;
-    g_sbTop[0] = g_sbTop[1] = 0;
-    g_sbRepairOn = g_sbSellOn = g_sbPowerOn = false;
-    g_ehCategory=0;for(int k=0;k<5;k++)g_ehTop[k]=0;g_ehItems.clear();g_ehProgress.clear();g_ehqCards.clear();
-    g_sbRadarShown = true;
-    g_sbRadarForce = false;      /* see the declaration: faithful by default */
-    g_sbRoster = false;          /* a mission latch like the two above */
-    g_sbRosterN = 0;
-    g_sbFails = 0;
-    g_sbTimerFlashAt = -1.0f;    /* the timer's reminder flash: mission latches */
-    g_sbTimerLast = -1;
-    g_sbDrawnTimer = -2;
-    g_sbDrawnTimerText[0] = 0;
-    /* THE ARMED SPECIAL IS A MISSION LATCH TOO, and it is the one that bites hardest.
-       While the latch was an INDEX into g_sbState.entry a leftover was inert: both
-       readers bailed on `index >= entry.size()` and the next mission starts with an
-       empty entry list. The identity latch has no such guard, so an armed special left
-       behind here boots the next mission with the targeting cursor painted over the
-       whole map, and its first left click is eaten and fired at the clicked cell
-       carrying the PREVIOUS mission's building type and id. */
-    g_sbSuperOn = false;
-    g_sbSuperPending = false;
-    memset(g_sbSuperName, 0, sizeof(g_sbSuperName));
-    g_sbSuperBType = g_sbSuperBId = 0;
-}
+void sb_free(void);
 
 #endif /* CNC_SIDEBAR_H */
