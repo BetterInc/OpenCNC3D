@@ -2205,7 +2205,7 @@ void TriggerTypeClass::Write_INI(CCINIClass& ini)
         char buf[256];
         TriggerTypeClass* trigger = TriggerTypes.Ptr(index);
 
-        trigger->Build_INI_Entry(buf);
+        trigger->Build_INI_Entry(buf, sizeof(buf));
         ini.Put_String(INI_Name(), trigger->IniName, buf);
     }
 }
@@ -2226,30 +2226,34 @@ void TriggerTypeClass::Write_INI(CCINIClass& ini)
  * HISTORY:                                                                                    *
  *   07/09/1996 JLB : Created.                                                                 *
  *=============================================================================================*/
-void TriggerTypeClass::Build_INI_Entry(char* buffer) const
+void TriggerTypeClass::Build_INI_Entry(char* buffer, int size) const
 {
+    char const* const end = buffer + size;
     /*
     **	Build the root portion of the trigger event.
     */
-    sprintf(buffer, "%d,%d,%d,%d,", IsPersistant, House, EventControl, ActionControl);
+    snprintf(buffer, end - buffer, "%d,%d,%d,%d,", IsPersistant, House, EventControl, ActionControl);
 
     /*
     **	Append the event and action values.
     */
     buffer += strlen(buffer);
-    Event1.Build_INI_Entry(buffer);
+    Event1.Build_INI_Entry(buffer, end - buffer);
 
-    strcat(buffer, ",");
     buffer += strlen(buffer);
-    Event2.Build_INI_Entry(buffer);
+    snprintf(buffer, end - buffer, ",");
+    buffer += strlen(buffer);
+    Event2.Build_INI_Entry(buffer, end - buffer);
 
-    strcat(buffer, ",");
     buffer += strlen(buffer);
-    Action1.Build_INI_Entry(buffer);
+    snprintf(buffer, end - buffer, ",");
+    buffer += strlen(buffer);
+    Action1.Build_INI_Entry(buffer, end - buffer);
 
-    strcat(buffer, ",");
     buffer += strlen(buffer);
-    Action2.Build_INI_Entry(buffer);
+    snprintf(buffer, end - buffer, ",");
+    buffer += strlen(buffer);
+    Action2.Build_INI_Entry(buffer, end - buffer);
 }
 
 #if defined(CHEAT_KEYS) || defined(SCENARIO_EDITOR)

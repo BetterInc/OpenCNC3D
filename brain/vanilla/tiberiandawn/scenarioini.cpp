@@ -193,7 +193,8 @@ void Set_Scenario_Name(char* buf, int scenario, ScenarioPlayerType player, Scena
     /*
     ** generate the filename
     */
-    sprintf(buf, "SC%c%02d%c%c", c_player, scenario, c_dir, c_var);
+    // 13 is the smallest buffer that a caller passes.
+    snprintf(buf, 13, "SC%c%02d%c%c", c_player, scenario, c_dir, c_var);
 }
 
 extern void GlyphX_Assign_Houses(void); // ST - 6/25/2019 11:08AM
