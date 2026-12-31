@@ -1,6 +1,8 @@
-# Linux packages: one job per distribution release, built and then installed on a clean
-# system. Publishing a GitHub release attaches the packages to it.
-name: Linux packages
+# One run for every system. Linux: a package per distribution release, built and then
+# installed on a clean system; publishing a GitHub release attaches them to it. Windows and
+# macOS: compile only, so that a change made for Linux cannot break them unseen. Their
+# release packages come from tools/release.sh.
+name: Build
 
 on:
   release:
@@ -12,12 +14,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: linux-packages-${{ github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
-    name: ${{ matrix.image }}
+  linux:
+    name: Linux (${{ matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -71,10 +73,53 @@ jobs:
           name: log-${{ steps.name.outputs.name }}
           path: dist/linux/*.log
 
+  desktop:
+    name: ${{ matrix.name }}
+    if: github.event_name != 'release'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      # One system failing should not hide whether the other works.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            runner: ubuntu-latest      # cross-compiled with MinGW
+            tools: >-
+              sudo apt-get update && sudo apt-get install -y --no-install-recommends
+              g++-mingw-w64-x86-64-posix cmake git python3 make xz-utils
+            libraries: tools/win/setup-toolchain.sh
+            build: tools/win/build-win.sh
+          - name: macOS
+            runner: macos-15
+            tools: brew install cmake ninja
+            libraries: tools/mac/setup-sdl-mac.sh
+            build: app/build.sh && tools/mac/build-brain-mac.sh
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install the build tools
+        run: ${{ matrix.tools }}
+
+      - name: Fetch and build the libraries
+        run: ${{ matrix.libraries }}
+
+      - name: Build the game and the engines
+        env:
+          # Two engine compile jobs fit in the memory of the smallest runner.
+          OPENCNC3D_WIN_JOBS: 2
+        run: ${{ matrix.build }}
+
+      - uses: actions/upload-artifact@v7
+        if: failure() && matrix.name == 'Windows'
+        with:
+          name: log-windows
+          path: build/win/*.log
+
   publish:
     name: Attach to the release
     if: github.event_name == 'release'
-    needs: build
+    needs: linux
     runs-on: ubuntu-latest
     permissions:
       contents: write

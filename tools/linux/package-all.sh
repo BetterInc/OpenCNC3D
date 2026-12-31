@@ -4,7 +4,7 @@
 #   tools/linux/package-all.sh                          -> every image listed below
 #   tools/linux/package-all.sh debian:12 ubuntu:24.04   -> only these
 #
-# Needs Docker. This does locally what .github/workflows/linux-packages.yml does for a
+# Needs Docker. This does locally what .github/workflows/build.yml does for a
 # release; keep the two lists of images the same. Packages and logs land in dist/linux/.
 #
 # One image at a time, on purpose: a compiler here can take 2 GB or more. There is no

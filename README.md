@@ -8,6 +8,34 @@ It runs on **macOS, 64-bit Windows 10/11 and Linux**, and is developed and built
 with a native Linux build (see BUILDING.md).
 For macOS installation and Apple Silicon startup, see the [Mac launch instructions](tools/launchers/READ-ME.txt).
 
+## Linux
+
+There are packages for Debian 12 and 13, Ubuntu 24.04 and 26.04, and Arch, all 64-bit.
+With Docker, one command builds a package and tests it on a clean system. Name your own
+release:
+
+```sh
+tools/linux/package-all.sh debian:12      # or debian:13, ubuntu:24.04, ubuntu:26.04, archlinux:latest
+```
+
+Install the file it leaves in `dist/linux/`, then start the launcher from the menu or a
+terminal:
+
+```sh
+sudo apt install ./dist/linux/opencnc3d_*debian12*.deb      # Debian and Ubuntu
+sudo pacman -U dist/linux/opencnc3d-*.pkg.tar.zst           # Arch
+opencnc3d-launcher
+```
+
+The launcher downloads the game data. Tiberian Dawn is about 2 GB to download and takes
+over 4 GB on disk; its movies and music are optional and about 750 MB more.
+
+Building needs about 4 GB of free memory, because `game/cnc_eyes.cpp` and the headers it
+includes are compiled as one file. Playing needs far less. See
+[BUILDING.md](BUILDING.md) to build without Docker.
+
+## About the code
+
 The renderer uses modern OpenGL (shaders, buffer objects, render targets). An
 earlier plan for a native Windows 98 / 3dfx Voodoo 2 build was dropped.
 

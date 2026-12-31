@@ -168,9 +168,17 @@ of its own, so there the script uses three quarters of the memory and every core
 Without Docker, `tools/linux/build-linux.sh` picks the number of brain compile jobs from
 the cores and the free memory; `BUILD_JOBS` sets it.
 
-`.github/workflows/linux-packages.yml` runs that script as one job per distribution on
+`.github/workflows/build.yml` runs that script as one job per distribution on
 each pull request, and when a GitHub release is published it attaches the packages and
 their SHA-256 sums to the release. The release tag has to match `VERSION`.
+The same workflow compiles the game and both brains for Windows and macOS on each pull
+request. It does not start them or make their packages.
+
+`game/cnc_eyes.cpp` is the heavy step. With the headers it includes it is one translation
+unit of about 268,000 lines, and GCC 12 needs about 3.5 GB and three minutes for it. The
+Linux script compiles it once, with `OPENCNC3D_KEEP_MAIN`, and links that object into both
+`opencnc3d` and `cnc_eyes`. Do not run several of these compiles at once on a machine with
+little memory.
 
 `game/make-build.sh` takes the destination as its first argument and reads the baked data
 from `OPENCNC3D_DATA`. The Windows zip expands to `OpenCNC3D-windows-<commit>/`, whose one
