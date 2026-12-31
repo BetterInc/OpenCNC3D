@@ -50,8 +50,17 @@ Keep about 5 GB of disk space free for each game.
 
 ## Windows and macOS
 
-Get the installer from [opencnc3d.com](https://www.opencnc3d.com). On a Mac, read the
-[launch instructions](tools/launchers/READ-ME.txt) first.
+Download the zip from the **Releases** page and unpack it.
+
+| | File | Start |
+|---|---|---|
+| Windows 10/11 | `OpenCNC3D-…-windows-x86_64.zip` | `OpenCNC3D.exe` |
+| macOS 14 or newer | `OpenCNC3D-…-macos.zip` | `OpenCNC3D.app` |
+
+The programs are not signed, so both systems warn you the first time. On a Mac, read
+`READ-ME.txt` in the zip. The launcher then downloads the game, as described above.
+
+The original author's installers are on [opencnc3d.com](https://www.opencnc3d.com).
 
 ## Multiplayer
 
@@ -76,8 +85,20 @@ tools/linux/package-all.sh debian:12
 Replace `debian:12` with `debian:13`, `ubuntu:24.04`, `ubuntu:26.04` or `archlinux:latest`.
 `debian:12` also makes the AppImage. The result is in `dist/linux/`.
 
-You need about 4 GB of free memory and 5 to 10 minutes. Building for Windows and macOS, and
-building without Docker, is explained in [BUILDING.md](BUILDING.md).
+You need about 4 GB of free memory and 5 to 10 minutes.
+
+| For | Command | Runs on |
+|---|---|---|
+| Windows | `tools/win/setup-toolchain.sh`, then `tools/win/package.sh` | Linux or macOS |
+| macOS | `tools/mac/setup-sdl-mac.sh`, then `tools/mac/package.sh` | macOS |
+
+[BUILDING.md](BUILDING.md) has the details. GitHub Actions also builds every system for each
+pull request, and then **starts the game and plays it** on Linux, Windows and macOS.
+
+## Help with testing
+
+[tools/playtest](tools/playtest/README.md) plays the game by itself. Use it as a test, or let
+an AI assistant play while you watch in your browser.
 
 ## What is in here
 

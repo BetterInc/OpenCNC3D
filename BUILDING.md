@@ -166,8 +166,11 @@ package with the libraries they need, except the C and C++ runtimes and what a g
 driver loads itself. `tools/linux/check-appimage.sh` then starts it on Ubuntu 22.04, Fedora
 and openSUSE. `VERBOSE=1` shows a build as it runs instead of only writing its log.
 
-[tools/playtest](tools/playtest/README.md) lets an AI assistant play the result on a virtual
-screen on Linux, while you watch in a browser.
+`tools/win/package.sh` and `tools/mac/package.sh` make the Windows and macOS downloads: a zip
+with the programs and no game data. The launcher in it downloads the game.
+
+[tools/playtest](tools/playtest/README.md) starts the result on Linux, Windows or macOS and
+plays it, as a test or for an AI assistant, while you can watch in a browser.
 
 The distributions build one after another, and each container is limited to 3 or 4 GB of
 memory and at most 4 cores, depending on the machine. Do not start several at once.
@@ -176,11 +179,12 @@ of its own, so there the script uses three quarters of the memory and every core
 Without Docker, `tools/linux/build-linux.sh` picks the number of brain compile jobs from
 the cores and the free memory; `BUILD_JOBS` sets it.
 
-`.github/workflows/build.yml` runs that script as one job per distribution on
-each pull request, and when a GitHub release is published it attaches the packages and
-their SHA-256 sums to the release. The release tag has to match `VERSION`.
-The same workflow compiles the game and both brains for Windows and macOS on each pull
-request. It does not start them or make their packages.
+`.github/workflows/build.yml` does all of this on each pull request: a job per distribution,
+one for Windows, one for macOS, and then a play test on each of the three systems.
+
+To make a release, set the number in `VERSION` and publish a GitHub release whose tag is that
+number, such as `v0.9.12`. The same workflow then builds and tests everything, and attaches
+the packages and their SHA-256 sums to the release.
 
 `game/cnc_eyes.cpp` is the heavy step. With the headers it includes it is one translation
 unit of about 268,000 lines, and GCC 12 needs about 3.5 GB and three minutes for it. The
