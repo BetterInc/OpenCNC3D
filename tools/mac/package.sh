@@ -31,12 +31,13 @@ printf 'int cnc_eyes_main(int, char**);\nint main(int c, char** v) { return cnc_
 EYES_OBJ=""
 for o in cnc_eyes dosbar hud640 dosopt dossave dosmenu dosops doslobby dosmp enhanced_menu \
          pngwrite logo3d lockstep net_udp netmatch netbeacon roomcode sosadpcm wsadpcm wsaud \
-         mixfile sndbank mixer sfxtable sfxname cncaudio wavio audiotap audioboot audio_sdl; do
+         mixfile sndbank mixer sfxtable sfxname cncaudio wavio audiotap audioboot audio_sdl \
+         lnet ljson; do   # the language downloads, which the shared object holds
     EYES_OBJ="$EYES_OBJ app/$o.o"
 done
 # shellcheck disable=SC2046,SC2086
 clang++ $OPENCNC3D_ARCH -O2 -o "$OUT/cnc_eyes" app/eyes_main.cpp $EYES_OBJ \
-    $(sdl2-config --libs) -Wl,-headerpad_max_install_names -framework OpenGL -lz
+    $(sdl2-config --libs) -Wl,-headerpad_max_install_names -framework OpenGL -lz -lcurl
 rm app/eyes_main.cpp
 # shellcheck disable=SC2086
 cc $OPENCNC3D_ARCH -std=gnu89 -O2 -mmacosx-version-min="$OPENCNC3D_MACOS_MIN" -o "$OUT/netcheck" \
