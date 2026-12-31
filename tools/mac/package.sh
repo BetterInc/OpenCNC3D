@@ -15,8 +15,8 @@ NAME=OpenCNC3D-$VERSION_NUMBER-macos
 OUT=dist/mac/$NAME
 
 tools/mac/build-brain-mac.sh
-# Compile the renderer once, keep its own main under another name, and use the objects for the game and for cnc_eyes. game/build.sh is not used: it also
-# makes the art and the test programs.
+# Compile the renderer once, keep its own main under another name, and use the objects for the
+# game and for cnc_eyes. game/build.sh is not used: it also makes the art and the test programs.
 OPENCNC3D_NO_ART=1 OPENCNC3D_EYES_DEFS="-DOPENCNC3D_KEEP_MAIN -Dmain=cnc_eyes_main" app/build.sh
 launcher/build.sh
 

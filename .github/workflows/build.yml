@@ -132,15 +132,22 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
-      # Worked out once: Windows checks VERSION out with other line endings, so its hash differs.
-      key: ${{ steps.cache.outputs.cache-primary-key }}
+      key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v7
+      # The name of the cache, worked out once for every job: Windows checks VERSION out with
+      # other line endings, so its hash would differ there.
+      - id: key
+        env:
+          HASH: ${{ hashFiles('VERSION') }}
+        run: |
+          if [ -z "$HASH" ]; then echo "::error::VERSION was not found, so the game data has no name"; exit 1; fi
+          echo "key=playdata-1-$HASH" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache@v6
         with:
           path: playdata
-          key: playdata-1-${{ hashFiles('VERSION') }}
+          key: ${{ steps.key.outputs.key }}
           enableCrossOsArchive: true
       - uses: actions/download-artifact@v8
         if: steps.cache.outputs.cache-hit != 'true'
