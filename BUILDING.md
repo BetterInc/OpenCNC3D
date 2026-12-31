@@ -166,6 +166,9 @@ package with the libraries they need, except the C and C++ runtimes and what a g
 driver loads itself. `tools/linux/check-appimage.sh` then starts it on Ubuntu 22.04, Fedora
 and openSUSE. `VERBOSE=1` shows a build as it runs instead of only writing its log.
 
+[tools/playtest](tools/playtest/README.md) lets an AI assistant play the result on a virtual
+screen on Linux, while you watch in a browser.
+
 The distributions build one after another, and each container is limited to 3 or 4 GB of
 memory and at most 4 cores, depending on the machine. Do not start several at once.
 `BUILD_MEMORY=8g BUILD_CPUS=0-7` raises the limits. In CI each distribution has a machine
