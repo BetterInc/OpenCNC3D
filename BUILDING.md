@@ -141,7 +141,7 @@ graphics card is unchanged. Exported `DRI_PRIME` or NVIDIA PRIME variables win;
 it beside the binaries. The launcher does not download a program update: the site
 has no Linux build of `opencnc3d`.
 
-A Debian package of the same build is `dpkg-buildpackage -us -uc` from this tree,
+A Debian package of the same build is `dpkg-buildpackage -us -uc -b` from this tree,
 then `apt install ../opencnc3d_*.deb`. The package file is written next to this
 tree, not inside it. The programs land in `/usr/lib/opencnc3d`, with
 links in `/usr/bin`, and a menu entry starts `opencnc3d-launcher`. The package does
@@ -152,6 +152,25 @@ An Arch package of the same build is `cd archlinux && makepkg -si`. The package
 file is written in `archlinux/`. The programs, the menu entry and the data folder
 are the same as in the Debian package. The brain build needs `git`, which is
 not part of `base-devel`.
+
+`tools/linux/package.sh` builds the package for the distribution it runs on, into
+`dist/linux/`, from a copy of the tree. `tools/linux/package-all.sh` does the same in
+Docker for Debian 12 and 13, Ubuntu 24.04 and 26.04, and Arch, and then installs each
+package on a clean image to check that it starts. Name images to build only those:
+`tools/linux/package-all.sh debian:12`. Use the package made for your own release: the
+library packages differ between releases. Ubuntu 22.04 is not covered, because the brain
+needs CMake 3.25.
+
+The distributions build one after another, and each container is limited to 3 or 4 GB of
+memory and at most 4 cores, depending on the machine. Do not start several at once.
+`BUILD_MEMORY=8g BUILD_CPUS=0-7` raises the limits. In CI each distribution has a machine
+of its own, so there the script uses three quarters of the memory and every core.
+Without Docker, `tools/linux/build-linux.sh` picks the number of brain compile jobs from
+the cores and the free memory; `BUILD_JOBS` sets it.
+
+`.github/workflows/linux-packages.yml` runs that script as one job per distribution on
+each pull request, and when a GitHub release is published it attaches the packages and
+their SHA-256 sums to the release. The release tag has to match `VERSION`.
 
 `game/make-build.sh` takes the destination as its first argument and reads the baked data
 from `OPENCNC3D_DATA`. The Windows zip expands to `OpenCNC3D-windows-<commit>/`, whose one

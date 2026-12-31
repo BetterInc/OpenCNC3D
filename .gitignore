@@ -225,6 +225,9 @@ tools/art/remaster/fxviewer/inbox-ra.jsonl
 /dosdata/
 /missions/
 
+# Linux packages and their logs, from tools/linux/package.sh.
+/dist/
+
 
 # Written by game/build.sh (tools/ra3d/bake-enhanced-hud.py) beside its pack on every build.
 /game/ra-enhanced-hud.json

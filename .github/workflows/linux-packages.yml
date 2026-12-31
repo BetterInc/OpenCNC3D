@@ -1,0 +1,97 @@
+# Linux packages: one job per distribution release, built and then installed on a clean
+# system. Publishing a GitHub release attaches the packages to it.
+name: Linux packages
+
+on:
+  release:
+    types: [published]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-packages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      # One distribution failing should not hide whether the others work.
+      fail-fast: false
+      matrix:
+        # Ubuntu 22.04 is not here: the engine needs CMake 3.25 and it has 3.22.
+        image:
+          - debian:12
+          - debian:13
+          - ubuntu:24.04
+          - ubuntu:26.04
+          - archlinux:latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the release tag matches VERSION
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          if [ "${TAG#v}" != "$version" ]; then
+            echo "::error::release tag $TAG does not match VERSION $version"
+            exit 1
+          fi
+
+      - name: Build and check the package
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: tools/linux/package-all.sh "$IMAGE"
+
+      - name: Name the artifact
+        id: name
+        if: always()
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: echo "name=$(echo "$IMAGE" | tr ':' '-')" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-${{ steps.name.outputs.name }}
+          path: |
+            dist/linux/*.deb
+            dist/linux/*.pkg.tar.*
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: log-${{ steps.name.outputs.name }}
+          path: dist/linux/*.log
+
+  publish:
+    name: Attach to the release
+    if: github.event_name == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: packages
+
+      - name: Upload the packages and their checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          cd packages
+          sha256sum -- * > SHA256SUMS-linux.txt
+          cat SHA256SUMS-linux.txt
+          gh release upload "$TAG" --clobber -- *
