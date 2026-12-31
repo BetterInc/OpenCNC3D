@@ -1,75 +1,106 @@
 # OpenCNC3D
 
-A faithful PC recreation of the Nintendo 64 presentation of Command & Conquer:
-the GPL Tiberian Dawn game logic (the brain), the N64 cartridge's own 3D assets
-(the skin), and a new OpenGL renderer (the eyes).
+**Command & Conquer from 1995, in 3D, on your own computer.**
 
-It runs on **macOS, 64-bit Windows 10/11 and Linux**, and is developed and built on macOS and Windows,
-with a native Linux build (see BUILDING.md).
-For macOS installation and Apple Silicon startup, see the [Mac launch instructions](tools/launchers/READ-ME.txt).
+OpenCNC3D rebuilds the Nintendo 64 look of Command & Conquer for PC. It runs the original
+Tiberian Dawn game code, uses the N64's 3D models, and draws them with a new renderer.
+Red Alert is supported too.
 
-## Linux
+It runs on **Linux, Windows 10/11 (64-bit) and macOS**.
 
-The easiest way is the **AppImage**: one file that runs without installing, on Ubuntu 22.04
-or newer, Debian 12 or newer, Fedora, openSUSE, Arch and most others of that age. Make it
-executable and start it:
+[Play on Linux](#play-on-linux) · [Windows and macOS](#windows-and-macos) ·
+[Multiplayer](#multiplayer) · [Build it yourself](#build-it-yourself) ·
+[Licence](#licence)
+
+## Play on Linux
+
+### The easy way: AppImage
+
+One file. Nothing to install.
+
+1. Download `OpenCNC3D-…-x86_64.AppImage` from the project's **Releases** page.
+   No Linux release yet? [Build it yourself](#build-it-yourself), it is one command.
+2. Make it executable: right-click, **Properties**, allow running it as a program. Or in a
+   terminal: `chmod +x OpenCNC3D-*.AppImage`
+3. Double-click it.
+
+It works on Ubuntu 22.04 and newer, Debian 12 and newer, Fedora, openSUSE, Arch, and most
+other distributions from 2022 or later.
+
+### Or install a package
+
+| Your system | Command |
+|---|---|
+| Debian 12 or 13, Ubuntu 24.04 or 26.04 | `sudo apt install ./opencnc3d_*.deb` |
+| Arch | `sudo pacman -U opencnc3d-*.pkg.tar.zst` |
+
+Take the file made for your own release. Then start **OpenCNC3D** from the menu.
+
+### The first start
+
+The launcher downloads the game for you and asks what you want:
+
+| | Download |
+|---|---|
+| Tiberian Dawn or Red Alert | about 2 GB each |
+| Movies (optional) | about 660 MB |
+| Music (optional) | about 80 MB |
+
+Keep about 5 GB of disk space free for each game.
+
+## Windows and macOS
+
+Get the installer from [opencnc3d.com](https://www.opencnc3d.com). On a Mac, read the
+[launch instructions](tools/launchers/READ-ME.txt) first.
+
+## Multiplayer
+
+Open **Multiplayer** in the main menu. There are two ways to play over the internet:
+
+- **With a room code.** Tick **Internet game** when you host, and give your friends the
+  code. Nobody has to change a router.
+- **Directly.** The host forwards **UDP port 17421** to their computer, and the others type
+  the host's address.
+
+The host is one of the players. There is no separate server program. More in
+[docs/PLAY-MULTIPLAYER.md](docs/PLAY-MULTIPLAYER.md).
+
+## Build it yourself
+
+With Docker, one command builds a Linux package and tests it on a clean system:
 
 ```sh
-chmod +x OpenCNC3D-*-x86_64.AppImage
-./OpenCNC3D-*-x86_64.AppImage
+tools/linux/package-all.sh debian:12
 ```
 
-There are also packages for Debian 12 and 13, Ubuntu 24.04 and 26.04, and Arch, all 64-bit.
-With Docker, one command builds a package and tests it on a clean system. Name your own
-release; `debian:12` makes the AppImage too:
+Replace `debian:12` with `debian:13`, `ubuntu:24.04`, `ubuntu:26.04` or `archlinux:latest`.
+`debian:12` also makes the AppImage. The result is in `dist/linux/`.
 
-```sh
-tools/linux/package-all.sh debian:12      # or debian:13, ubuntu:24.04, ubuntu:26.04, archlinux:latest
-```
+You need about 4 GB of free memory and 5 to 10 minutes. Building for Windows and macOS, and
+building without Docker, is explained in [BUILDING.md](BUILDING.md).
 
-Install the file it leaves in `dist/linux/`, then start the launcher from the menu or a
-terminal:
+## What is in here
 
-```sh
-sudo apt install ./dist/linux/opencnc3d_*debian12*.deb      # Debian and Ubuntu
-sudo pacman -U dist/linux/opencnc3d-*.pkg.tar.zst           # Arch
-opencnc3d-launcher
-```
+| Folder | What it is |
+|---|---|
+| `game/` | the renderer and the game itself |
+| `brain/` | the original game logic, with small changes to run on modern systems |
+| `launcher/` | the window that installs and starts the game |
+| `menu/`, `sidebar/`, `video/` | the 1995 menus, sidebar and movies, rebuilt |
+| `net/` | multiplayer |
+| `tools/` | build scripts, and tools to read the N64 cartridge |
+| `docs/` | design notes and the changelog |
 
-The launcher downloads the game data. Tiberian Dawn is about 2 GB to download and takes
-over 4 GB on disk; its movies and music are optional and about 750 MB more.
+**There is no game data in this repository.** The launcher downloads it. To make it from
+your own N64 cartridge and 1995 discs instead, see [BUILDING.md](BUILDING.md).
 
-Building needs about 4 GB of free memory, because `game/cnc_eyes.cpp` and the headers it
-includes are compiled as one file. Playing needs far less. See
-[BUILDING.md](BUILDING.md) to build without Docker.
-
-## About the code
-
-The renderer uses modern OpenGL (shaders, buffer objects, render targets). An
-earlier plan for a native Windows 98 / 3dfx Voodoo 2 build was dropped.
-
-- `game/` the renderer and playable build (see `game/make-build.sh`)
-- `brain/` four additive portability patches over Vanilla Conquer, plus the host
-- `tools/` ROM extraction: overlay resolver, codecs, scene graphs, textures
-- `sidebar/`, `menu/`, `video/` the 1995 MS-DOS UI layers, rebuilt from the original CD
-- `docs/` design charter, RE findings, the recovered N64 camera, changelog
-
-No game data lives in this repository. Baking your own packs needs your N64 cartridge
-dump and your 1995 MS-DOS discs. On Windows, macOS and Linux the launcher downloads
-the published module packages instead. See **[BUILDING.md](BUILDING.md)**, and the
-README in each of `data/rom/`, `data/dosdata/` and `data/assets/`.
-
-## This repository is a snapshot, not a history
-
-Each release replaces this repository wholesale: a single commit carrying the tree as it
-stood at that version. There is no development history here, and a new release does not
-build on the previous one, so re-clone or hard-reset rather than pulling.
+**This repository is a snapshot.** Each release replaces everything in it, so clone it again
+for a new version instead of pulling.
 
 ## Licence
 
-**GPL version 3** ([LICENSE](LICENSE)), for everything in this repository.
+**GPL version 3**, see [LICENSE](LICENSE). The game logic in `brain/vanilla/` is EA's own
+GPL release from 2020. [NOTICE.md](NOTICE.md) lists what comes from where and what was
+changed.
 
-The game logic in `brain/vanilla/` is EA's 2020 GPL release of Tiberian Dawn,
-carried with its own licence file and per-file headers intact, and modified in nine
-files; the renderer around it is original work. [NOTICE.md](NOTICE.md) sets out which
-part is which, what was changed, and what is deliberately not redistributed here.
+This is an unofficial fan project. It is not affiliated with or endorsed by Electronic Arts.
