@@ -789,7 +789,8 @@ static void dump_static_map(cnc_u64 player_id)
 {
     CNCMapDataStruct* map = (CNCMapDataStruct*)malloc(sizeof(CNCMapDataStruct));
     if (map == NULL) {
-        printf("  (out of memory allocating %zu bytes for CNCMapDataStruct)\n", sizeof(CNCMapDataStruct));
+        printf("  (out of memory allocating %lu bytes for CNCMapDataStruct)\n",
+               (unsigned long)sizeof(CNCMapDataStruct));
         return;
     }
     memset(map, 0, sizeof(*map));
@@ -854,16 +855,16 @@ static void dump_layers(cnc_u64 player_id, int max_objects)
     size_t bytes = sizeof(CNCObjectListStruct) + (size_t)max_objects * sizeof(CNCObjectStruct);
     CNCObjectListStruct* list = (CNCObjectListStruct*)malloc(bytes);
     if (list == NULL) {
-        printf("  (out of memory allocating %zu bytes for the object list)\n", bytes);
+        printf("  (out of memory allocating %lu bytes for the object list)\n", (unsigned long)bytes);
         return;
     }
     memset(list, 0, bytes);
     list->Count = -1; /* sentinel */
 
     cnc_bool ok = Brain.Get_Game_State(GAME_STATE_LAYERS, player_id, (unsigned char*)list, (unsigned int)bytes);
-    printf("  CNC_Get_Game_State(GAME_STATE_LAYERS) -> %s  (buffer %zu bytes / room for %d objects)\n",
+    printf("  CNC_Get_Game_State(GAME_STATE_LAYERS) -> %s  (buffer %lu bytes / room for %d objects)\n",
            ok ? "true" : "FALSE",
-           bytes,
+           (unsigned long)bytes,
            max_objects);
     if (!ok) {
         /*
@@ -953,7 +954,7 @@ static void dump_dynamic_map(cnc_u64 player_id, int max_entries)
     size_t bytes = sizeof(CNCDynamicMapStruct) + (size_t)max_entries * sizeof(CNCDynamicMapEntryStruct);
     CNCDynamicMapStruct* dyn = (CNCDynamicMapStruct*)malloc(bytes);
     if (dyn == NULL) {
-        printf("  (out of memory allocating %zu bytes for the dynamic map)\n", bytes);
+        printf("  (out of memory allocating %lu bytes for the dynamic map)\n", (unsigned long)bytes);
         return;
     }
     memset(dyn, 0, bytes);
@@ -1180,12 +1181,12 @@ int main(int argc, char** argv)
     }
 
     printf("OpenCNC3D headless host\n");
-    printf("host struct sizes (must match dllinterface.h): object=%zu list_hdr=%zu map=%zu event=%zu rules=%zu\n",
-           sizeof(CNCObjectStruct),
-           (size_t)offsetof(CNCObjectListStruct, Objects),
-           sizeof(CNCMapDataStruct),
-           sizeof(EventCallbackStruct),
-           sizeof(CNCRulesDataStruct));
+    printf("host struct sizes (must match dllinterface.h): object=%lu list_hdr=%lu map=%lu event=%lu rules=%lu\n",
+           (unsigned long)sizeof(CNCObjectStruct),
+           (unsigned long)offsetof(CNCObjectListStruct, Objects),
+           (unsigned long)sizeof(CNCMapDataStruct),
+           (unsigned long)sizeof(EventCallbackStruct),
+           (unsigned long)sizeof(CNCRulesDataStruct));
 
     printf("\n--- loading brain ---\n");
     printf("  path: %s\n", libpath);

@@ -2140,7 +2140,6 @@ short const* InfantryClass::Overlap_List(void) const
 FireErrorType InfantryClass::Can_Fire(TARGET target, int which) const
 {
     Validate();
-    WeaponTypeClass const* weapon = (which == 0) ? &Weapons[Class->Primary] : &Weapons[Class->Secondary];
 
 #ifdef BOXING
     /*
@@ -2162,6 +2161,7 @@ FireErrorType InfantryClass::Can_Fire(TARGET target, int which) const
         return (FIRE_REARM);
 
 #ifdef OBSOLETE
+    WeaponTypeClass const* weapon = (which == 0) ? &Weapons[Class->Primary] : &Weapons[Class->Secondary];
     if (weapon->Fires == BULLET_FLAME && IsProne)
         return (FIRE_ILLEGAL);
 #endif
@@ -3407,8 +3407,8 @@ void InfantryClass::Write_INI(CCINIClass& ini)
             char uname[12];
             char buf[128];
 
-            sprintf(uname, "%03d", index);
-            sprintf(buf,
+            snprintf(uname, sizeof(uname), "%03d", index);
+            snprintf(buf, sizeof(buf),
                     "%s,%s,%d,%u,%d,%s,%d,%s",
                     infantry->House->Class->IniName,
                     infantry->Class->IniName,

@@ -1000,8 +1000,8 @@ void CommBufferClass::Mono_Debug_Print2(int refresh)
             hdr = (CommHdr*)SendQueue[i].Buffer;
             hdr->MagicNumber = hdr->MagicNumber;
             hdr->Code = hdr->Code;
-            sprintf(
-                txt, "%4d %2d %-5s  ", hdr->PacketID, SendQueue[i].SendCount, ConnectionClass::Command_Name(hdr->Code));
+            snprintf(
+                txt, sizeof(txt), "%4d %2d %-5s  ", hdr->PacketID, SendQueue[i].SendCount, ConnectionClass::Command_Name(hdr->Code));
 
             //..................................................................
             //	Decode app's ID & its name
@@ -1016,15 +1016,15 @@ void CommBufferClass::Mono_Debug_Print2(int refresh)
                 } else if (DebugSize == 4) {
                     val = *((int*)(SendQueue[i].Buffer + DebugOffset));
                 }
-                sprintf(txt + strlen(txt), "%4d  ", val);
+                snprintf(txt + strlen(txt), sizeof(txt) - strlen(txt), "%4d  ", val);
 
                 if (DebugNameCount > 0 && val >= 0 && val < DebugNameCount) {
-                    sprintf(txt + strlen(txt), "%-12s  %x", DebugNames[val - DebugNameStart], SendQueue[i].IsACK);
+                    snprintf(txt + strlen(txt), sizeof(txt) - strlen(txt), "%-12s  %x", DebugNames[val - DebugNameStart], SendQueue[i].IsACK);
                 } else {
-                    sprintf(txt + strlen(txt), "              %x", SendQueue[i].IsACK);
+                    snprintf(txt + strlen(txt), sizeof(txt) - strlen(txt), "              %x", SendQueue[i].IsACK);
                 }
             } else {
-                sprintf(txt + strlen(txt), "                    %x", SendQueue[i].IsACK);
+                snprintf(txt + strlen(txt), sizeof(txt) - strlen(txt), "                    %x", SendQueue[i].IsACK);
             }
 
             Mono_Printf("%s", txt);
@@ -1054,8 +1054,8 @@ void CommBufferClass::Mono_Debug_Print2(int refresh)
             hdr = (CommHdr*)ReceiveQueue[i].Buffer;
             hdr->MagicNumber = hdr->MagicNumber;
             hdr->Code = hdr->Code;
-            sprintf(
-                txt, "%4d %2d %-5s  ", hdr->PacketID, ReceiveQueue[i].IsRead, ConnectionClass::Command_Name(hdr->Code));
+            snprintf(
+                txt, sizeof(txt), "%4d %2d %-5s  ", hdr->PacketID, ReceiveQueue[i].IsRead, ConnectionClass::Command_Name(hdr->Code));
 
             //..................................................................
             //	Decode app's ID & its name
@@ -1070,15 +1070,15 @@ void CommBufferClass::Mono_Debug_Print2(int refresh)
                 } else if (DebugSize == 4) {
                     val = *((int*)(ReceiveQueue[i].Buffer + DebugOffset));
                 }
-                sprintf(txt + strlen(txt), "%4d  ", val);
+                snprintf(txt + strlen(txt), sizeof(txt) - strlen(txt), "%4d  ", val);
 
                 if (DebugNameCount > 0 && val >= 0 && val < DebugNameCount) {
-                    sprintf(txt + strlen(txt), "%-12s  %x", DebugNames[val - DebugNameStart], ReceiveQueue[i].IsACK);
+                    snprintf(txt + strlen(txt), sizeof(txt) - strlen(txt), "%-12s  %x", DebugNames[val - DebugNameStart], ReceiveQueue[i].IsACK);
                 } else {
-                    sprintf(txt + strlen(txt), "              %x", ReceiveQueue[i].IsACK);
+                    snprintf(txt + strlen(txt), sizeof(txt) - strlen(txt), "              %x", ReceiveQueue[i].IsACK);
                 }
             } else {
-                sprintf(txt + strlen(txt), "                    %x", ReceiveQueue[i].IsACK);
+                snprintf(txt + strlen(txt), sizeof(txt) - strlen(txt), "                    %x", ReceiveQueue[i].IsACK);
             }
 
             Mono_Printf("%s", txt);

@@ -1118,7 +1118,7 @@ static void Message_Input(KeyNumType& input)
             } else if ((input - KN_F1) < Ipx.Num_Connections() && !Session.ObiWan) {
                 id = Ipx.Connection_ID(input - KN_F1);
                 Session.MessageAddress = (*(Ipx.Connection_Address(id)));
-                sprintf(txt, Text_String(TXT_TO), Ipx.Connection_Name(id));
+                snprintf(txt, sizeof(txt), Text_String(TXT_TO), Ipx.Connection_Name(id));
 
                 Session.Messages.Add_Edit(
                     Session.ColorIdx, TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW, txt, 0, 232 * RESFACTOR);
@@ -1498,7 +1498,7 @@ char const* Language_Name(char const* basename)
     if (!basename)
         return (NULL);
 
-    sprintf(_fullname, "%s.ENG", basename);
+    snprintf(_fullname, sizeof(_fullname), "%s.ENG", basename);
     return (_fullname);
 }
 
@@ -1969,7 +1969,7 @@ bool Main_Loop()
 
             for (int index = 0; index < _sequence; index++) {
                 memmove(temp_page.Get_Buffer(), _array[index], size);
-                sprintf(filename, "cap%04d.pcx", index);
+                snprintf(filename, sizeof(filename), "cap%04d.pcx", index);
                 file.Set_Name(filename);
 
                 Write_PCX_File(file, temp_page, &GamePalette);
@@ -2608,7 +2608,7 @@ char const* Fading_Table_Name(char const* base, TheaterType theater)
     static char _buffer[_MAX_FNAME + _MAX_EXT];
     char root[_MAX_FNAME];
 
-    sprintf(root, "%1.1s%s", Theaters[theater].Root, base);
+    snprintf(root, sizeof(root), "%1.1s%s", Theaters[theater].Root, base);
     _makepath(_buffer, NULL, NULL, root, ".MRF");
     return (_buffer);
 }
@@ -4086,30 +4086,30 @@ bool Force_CD_Available(int cd)
 #endif
 
 #ifdef FRENCH
-                sprintf(buffer, "InsŠrez le %s", _cd_name[cd]);
+                snprintf(buffer, sizeof(buffer), "InsŠrez le %s", _cd_name[cd]);
 #else
 #ifdef GERMAN
-                sprintf(buffer, "Bitte %s", _cd_name[cd]);
+                snprintf(buffer, sizeof(buffer), "Bitte %s", _cd_name[cd]);
 #else
-                sprintf(buffer, "Please insert the %s", _cd_name[cd]);
+                snprintf(buffer, sizeof(buffer), "Please insert the %s", _cd_name[cd]);
 #endif
 #endif
             } else {
 #ifdef DVD
 #ifdef FRENCH
-                sprintf(buffer, "InsŠrez le %s", _cd_name[4]);
+                snprintf(buffer, sizeof(buffer), "InsŠrez le %s", _cd_name[4]);
 #else
 #ifdef GERMAN
-                sprintf(buffer, "Bitte %s", _cd_name[4]);
+                snprintf(buffer, sizeof(buffer), "Bitte %s", _cd_name[4]);
 #else
-                sprintf(buffer, "Please insert the %s", _cd_name[4]);
+                snprintf(buffer, sizeof(buffer), "Please insert the %s", _cd_name[4]);
 #endif
 #endif
 #else
                 if (cd == -1) {
-                    sprintf(buffer, Text_String(TXT_CD_DIALOG_1), cd + 1, _cd_name[cd]);
+                    snprintf(buffer, sizeof(buffer), Text_String(TXT_CD_DIALOG_1), cd + 1, _cd_name[cd]);
                 } else {
-                    sprintf(buffer, Text_String(TXT_CD_DIALOG_2), cd + 1, _cd_name[cd]);
+                    snprintf(buffer, sizeof(buffer), Text_String(TXT_CD_DIALOG_2), cd + 1, _cd_name[cd]);
                 }
 #endif
             }
@@ -4395,7 +4395,7 @@ void* Hires_Load(char* name)
     int length;
     void* return_ptr;
 
-    sprintf(filename, "H%s", name);
+    snprintf(filename, sizeof(filename), "H%s", name);
     CCFileClass file(filename);
 
     if (file.Is_Available()) {

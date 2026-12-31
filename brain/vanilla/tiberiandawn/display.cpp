@@ -269,8 +269,11 @@ void DisplayClass::One_Time(void)
                 Mem_Copy(FadingShade, RemapTables[hindex][fade], 256);
                 break;
             }
-            Mem_Copy(
-                &RemapTables[hindex][fade][((int)hindex + 11) * 16], &RemapTables[hindex][fade][(0 + 11) * 16], 16);
+            // The palette has a row of colors for the first houses only.
+            if ((int)hindex + 11 < 16) {
+                Mem_Copy(
+                    &RemapTables[hindex][fade][((int)hindex + 11) * 16], &RemapTables[hindex][fade][(0 + 11) * 16], 16);
+            }
         }
     }
 }
@@ -364,7 +367,7 @@ void DisplayClass::Init_IO(void)
 static void OpenCNC3D_Report_Missing_Palette(char const* palname, char const* root)
 {
     char msg[160];
-    sprintf(msg,
+    snprintf(msg, sizeof(msg),
             "OPENCNC3D|theater|%s is in no loaded archive: %s.MIX is missing, empty or damaged; "
             "palette zeroed, mission continues",
             palname,
@@ -428,7 +431,7 @@ void DisplayClass::Init_Theater(TheaterType theater)
     /*
     ** Unload old mixfiles, and cache the new ones
     */
-    sprintf(fullname, "%s.MIX", Theaters[Theater].Root);
+    snprintf(fullname, sizeof(fullname), "%s.MIX", Theaters[Theater].Root);
     if (Theater != LastTheater) {
         if (TheaterData) {
             delete TheaterData;
@@ -441,7 +444,7 @@ void DisplayClass::Init_Theater(TheaterType theater)
     /*
     ** Register the hi-res icons mix file now since it is theater specific
     */
-    sprintf(fullname, "%s.MIX", Theaters[Theater].Root);
+    snprintf(fullname, sizeof(fullname), "%s.MIX", Theaters[Theater].Root);
     strcpy(iconname, fullname);
     strcpy(&iconname[4], "ICNH.MIX");
     if (Theater != LastTheater) {
@@ -456,7 +459,7 @@ void DisplayClass::Init_Theater(TheaterType theater)
     **	Load the custom palette associated with this theater.
     **	The fading palettes will have to be generated as well.
     */
-    sprintf(fullname, "%s.PAL", Theaters[theater].Root);
+    snprintf(fullname, sizeof(fullname), "%s.PAL", Theaters[theater].Root);
     void const* ptr = MFCD::Retrieve(fullname);
     /*
     **	OpenCNC3D: the palette entry is looked up in the theater archive, and when that
@@ -574,7 +577,7 @@ void DisplayClass::Init_Theater(TheaterType theater)
     /*
     **	Restore the palette since it was mangled while building the fading tables.
     */
-    sprintf(fullname, "%s.PAL", Theaters[theater].Root);
+    snprintf(fullname, sizeof(fullname), "%s.PAL", Theaters[theater].Root);
     ptr = MFCD::Retrieve(fullname);
     /* The same guard as above: the archive did not grow the entry meanwhile. */
     if (ptr != NULL) {
@@ -1461,7 +1464,7 @@ void DisplayClass::Read_INI(CCINIClass& ini)
     */
     for (int i = 0; i < WAYPT_COUNT; i++) {
         char buf[20];
-        sprintf(buf, "%d", i);
+        snprintf(buf, sizeof(buf), "%d", i);
         Scen.Waypoint[i] = ini.Get_Int("Waypoints", buf, -1);
         if (Scen.Waypoint[i] != -1) {
 #ifdef MEGAMAPS
@@ -1571,7 +1574,7 @@ void DisplayClass::Write_INI(CCINIClass& ini)
     ini.Clear(WAYNAME);
     for (int i = 0; i < WAYPT_COUNT; i++) {
         if (Scen.Waypoint[i] != -1) {
-            sprintf(entry, "%d", i);
+            snprintf(entry, sizeof(entry), "%d", i);
             ini.Put_Int(WAYNAME, entry, Scen.Waypoint[i]);
         }
     }
@@ -1589,7 +1592,7 @@ void DisplayClass::Write_INI(CCINIClass& ini)
                 /*
                 **	Generate entry name.
                 */
-                sprintf(entry, "%d", cell);
+                snprintf(entry, sizeof(entry), "%d", cell);
 
                 /*
                 **	Save entry.

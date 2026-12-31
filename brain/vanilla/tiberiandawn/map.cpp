@@ -955,7 +955,7 @@ bool MapClass::Read_Binary(char const* root, uint32_t* crc)
     /*
     **	Filename = INI name with BIN extension.
     */
-    sprintf(fname, "%s.BIN", root);
+    snprintf(fname, sizeof(fname), "%s.BIN", root);
 
     return Read_Binary_File(fname, crc);
 }
@@ -1231,7 +1231,7 @@ bool MapClass::Write_Binary(char const* root)
     /*
     **	Filename = INI name with BIN extension.
     */
-    sprintf(fname, "%s.BIN", root);
+    snprintf(fname, sizeof(fname), "%s.BIN", root);
 
     /*
     **	Create object & open file.
@@ -1305,7 +1305,7 @@ bool MapClass::Write_Binary_Big(char const* root)
     /*
     **	Filename = INI name with BIN extension.
     */
-    sprintf(fname, "%s.BIN", root);
+    snprintf(fname, sizeof(fname), "%s.BIN", root);
 
     /*
     **	Create object & open file.
@@ -1376,7 +1376,7 @@ bool MapClass::Write_Binary_Big(char const* root)
 void MapClass::Logic(void)
 {
     if (Debug_Force_Crash) {
-        *((int*)0) = 1;
+        abort();
     }
 
     /*

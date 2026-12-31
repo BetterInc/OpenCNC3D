@@ -423,9 +423,9 @@ bool TriggerTypeClass::Edit(void)
         DATA_EDIT, way1, sizeof(way1), TPF_EFNT | TPF_NOSHADOW, ED1_X, ED1_Y, ED_WIDTH, 9, EditClass::ALPHA);
     if (Event_Needs(Event1.Event) == NEED_WAYPOINT) {
         if (Event1.Data.Value < 26) {
-            sprintf(way1data.Get_Text(), "%c", Event1.Data.Value + 'A');
+            snprintf(way1data.Get_Text(), sizeof(way1), "%c", Event1.Data.Value + 'A');
         } else {
-            sprintf(way1data.Get_Text(), "%c%c", (Event1.Data.Value / 26) + 'A' - 1, (Event1.Data.Value % 26) + 'A');
+            snprintf(way1data.Get_Text(), sizeof(way1), "%c%c", (Event1.Data.Value / 26) + 'A' - 1, (Event1.Data.Value % 26) + 'A');
         }
     }
 
@@ -434,9 +434,9 @@ bool TriggerTypeClass::Edit(void)
         DATA_EDIT2, way2, sizeof(way2), TPF_EFNT | TPF_NOSHADOW, ED2_X, ED2_Y, ED_WIDTH, 9, EditClass::ALPHA);
     if (Event_Needs(Event2.Event) == NEED_WAYPOINT) {
         if (Event2.Data.Value < 26) {
-            sprintf(way2data.Get_Text(), "%c", Event2.Data.Value + 'A');
+            snprintf(way2data.Get_Text(), sizeof(way2), "%c", Event2.Data.Value + 'A');
         } else {
-            sprintf(way2data.Get_Text(), "%c%c", (Event2.Data.Value / 26) + 'A' - 1, (Event2.Data.Value % 26) + 'A');
+            snprintf(way2data.Get_Text(), sizeof(way2), "%c%c", (Event2.Data.Value / 26) + 'A' - 1, (Event2.Data.Value % 26) + 'A');
         }
     }
 
@@ -445,9 +445,9 @@ bool TriggerTypeClass::Edit(void)
         DATA_EDIT3, way3, sizeof(way3), TPF_EFNT | TPF_NOSHADOW, AD1_X, AD1_Y, ED_WIDTH, 9, EditClass::ALPHA);
     if (Action_Needs(Action1.Action) == NEED_WAYPOINT) {
         if (Action1.Data.Value < 26) {
-            sprintf(way3data.Get_Text(), "%c", Action1.Data.Value + 'A');
+            snprintf(way3data.Get_Text(), sizeof(way3), "%c", Action1.Data.Value + 'A');
         } else {
-            sprintf(way3data.Get_Text(), "%c%c", (Action1.Data.Value / 26) + 'A' - 1, (Action1.Data.Value % 26) + 'A');
+            snprintf(way3data.Get_Text(), sizeof(way3), "%c%c", (Action1.Data.Value / 26) + 'A' - 1, (Action1.Data.Value % 26) + 'A');
         }
     }
 
@@ -456,9 +456,9 @@ bool TriggerTypeClass::Edit(void)
         DATA_EDIT4, way4, sizeof(way4), TPF_EFNT | TPF_NOSHADOW, AD2_X, AD2_Y, ED_WIDTH, 9, EditClass::ALPHA);
     if (Action_Needs(Action2.Action) == NEED_WAYPOINT) {
         if (Action2.Data.Value < 26) {
-            sprintf(way4data.Get_Text(), "%c", Action2.Data.Value + 'A');
+            snprintf(way4data.Get_Text(), sizeof(way4), "%c", Action2.Data.Value + 'A');
         } else {
-            sprintf(way4data.Get_Text(), "%c%c", (Action2.Data.Value / 26) + 'A' - 1, (Action2.Data.Value % 26) + 'A');
+            snprintf(way4data.Get_Text(), sizeof(way4), "%c%c", (Action2.Data.Value / 26) + 'A' - 1, (Action2.Data.Value % 26) + 'A');
         }
     }
 
@@ -478,7 +478,7 @@ bool TriggerTypeClass::Edit(void)
     switch (Event_Needs(Event1.Event)) {
     case NEED_TIME:
     case NEED_NUMBER:
-        sprintf(event1data.Get_Text(), "%d", Event1.Data.Value);
+        snprintf(event1data.Get_Text(), sizeof(databuf1), "%d", Event1.Data.Value);
         break;
     }
 
@@ -495,7 +495,7 @@ bool TriggerTypeClass::Edit(void)
     switch (Event_Needs(Event2.Event)) {
     case NEED_TIME:
     case NEED_NUMBER:
-        sprintf(event2data.Get_Text(), "%d", Event2.Data.Value);
+        snprintf(event2data.Get_Text(), sizeof(databuf2), "%d", Event2.Data.Value);
         break;
     }
 
@@ -511,7 +511,7 @@ bool TriggerTypeClass::Edit(void)
                           EditClass::NUMERIC);
     switch (Action_Needs(Action1.Action)) {
     case NEED_NUMBER:
-        sprintf(action1data.Get_Text(), "%d", Action1.Data.Value);
+        snprintf(action1data.Get_Text(), sizeof(actionbuf1), "%d", Action1.Data.Value);
         break;
     }
 
@@ -527,7 +527,7 @@ bool TriggerTypeClass::Edit(void)
                           EditClass::NUMERIC);
     switch (Action_Needs(Action2.Action)) {
     case NEED_NUMBER:
-        sprintf(action2data.Get_Text(), "%d", Action2.Data.Value);
+        snprintf(action2data.Get_Text(), sizeof(actionbuf2), "%d", Action2.Data.Value);
         break;
     }
 
@@ -1978,7 +1978,7 @@ char const* TriggerTypeClass::Description(void) const
     char const* added = "";
     switch (Event_Needs(Event1.Event)) {
     case NEED_NUMBER:
-        sprintf(tbuf, "%d", Event1.Data.Value);
+        snprintf(tbuf, sizeof(tbuf), "%d", Event1.Data.Value);
         added = tbuf;
         break;
 
@@ -2002,9 +2002,9 @@ char const* TriggerTypeClass::Description(void) const
 
     case NEED_WAYPOINT:
         if (Event1.Data.Value < 26) {
-            sprintf(tbuf, "'%c'", Event1.Data.Value + 'A');
+            snprintf(tbuf, sizeof(tbuf), "'%c'", Event1.Data.Value + 'A');
         } else {
-            sprintf(tbuf, "'%c%c'", (Event1.Data.Value / 26) + 'A' - 1, (Event1.Data.Value % 26) + 'A');
+            snprintf(tbuf, sizeof(tbuf), "'%c%c'", (Event1.Data.Value / 26) + 'A' - 1, (Event1.Data.Value % 26) + 'A');
         }
         added = tbuf;
         break;
@@ -2022,7 +2022,7 @@ char const* TriggerTypeClass::Description(void) const
     if (IsPersistant == PERSISTANT)
         pers = 'P';
 
-    sprintf(_buffer,
+    snprintf(_buffer, sizeof(_buffer),
             "%4.4s\t %s %c%c%c  %s%s",
             IniName,
             HouseTypeClass::As_Reference(House).Suffix,

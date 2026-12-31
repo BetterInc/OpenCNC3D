@@ -2239,7 +2239,7 @@ void HouseClass::Make_Ally(HousesType house)
                 }
             }
 
-            sprintf(buffer, Text_String(TXT_HAS_ALLIED), Name, HouseClass::As_Pointer(house)->Name);
+            snprintf(buffer, sizeof(buffer), Text_String(TXT_HAS_ALLIED), Name, HouseClass::As_Pointer(house)->Name);
             Messages.Add_Message(
                 buffer, MPlayerTColors[RemapColor], TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW, 1200, 0, 0);
             Map.Flag_To_Redraw(false);
@@ -2276,7 +2276,7 @@ void HouseClass::Make_Enemy(HousesType house)
         if ((Debug_Flag || GameToPlay != GAME_NORMAL) && !ScenarioInit) {
             char buffer[80];
 
-            sprintf(buffer, Text_String(TXT_AT_WAR), Name, enemy->Name);
+            snprintf(buffer, sizeof(buffer), Text_String(TXT_AT_WAR), Name, enemy->Name);
             Messages.Add_Message(
                 buffer, MPlayerTColors[RemapColor], TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW, 600, 0, 0);
             Map.Flag_To_Redraw(false);
@@ -4277,7 +4277,7 @@ void HouseClass::MPlayer_Defeated(void)
         /*.....................................................................
         Pop up a message showing that I was defeated
         .....................................................................*/
-        sprintf(txt, OpenCNC3D_Text_Or(TXT_PLAYER_DEFEATED, "%s has been defeated."), MPlayerName);
+        snprintf(txt, sizeof(txt), OpenCNC3D_Text_Or(TXT_PLAYER_DEFEATED, "%s has been defeated."), MPlayerName);
         // Messages.Add_Message(txt, MPlayerTColors[MPlayerColorIdx], TPF_6PT_GRAD|TPF_USE_GRAD_PAL|TPF_FULLSHADOW, 600,
         // 0, 0);
         Map.Flag_To_Redraw(false);
@@ -4293,14 +4293,14 @@ void HouseClass::MPlayer_Defeated(void)
         If it wasn't me, find out who was defeated
         ------------------------------------------------------------------------*/
         if (IsHuman) {
-            sprintf(txt,
+            snprintf(txt, sizeof(txt),
                     OpenCNC3D_Text_Or(TXT_PLAYER_DEFEATED, "%s has been defeated."),
                     OpenCNC3D_Text_Or(TXT_UNKNOWN, "Unknown"));
             id = 0;
             for (i = 0; i < MPlayerCount; i++) {
                 house = MPlayerHouses[i];
                 if (HouseClass::As_Pointer(house) == this) {
-                    sprintf(txt,
+                    snprintf(txt, sizeof(txt),
                             OpenCNC3D_Text_Or(TXT_PLAYER_DEFEATED, "%s has been defeated."),
                             MPlayerNames[i]);
                     id = MPlayerID[i];

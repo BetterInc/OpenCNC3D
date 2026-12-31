@@ -1319,7 +1319,7 @@ bool MapClass::Read_Binary(Straw& straw)
 void MapClass::Logic(void)
 {
     if (Debug_Force_Crash) {
-        *((int*)0) = 1;
+        abort();
     }
     /*
     **	Crate regeneration is handled here.

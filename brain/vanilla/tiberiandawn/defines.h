@@ -2708,7 +2708,7 @@ typedef enum CommProtocolEnum : unsigned char
 #define BAUDBUF_MAX     7
 #define INITSTRBUF_MAX  41
 #define CWAITSTRBUF_MAX 16
-#define CREDITSBUF_MAX  5
+#define CREDITSBUF_MAX  6
 #define MODEM_NAME_MAX  PORTBUF_MAX - 1 // Max length of modem name in list box
 
 typedef enum DetectPortType : unsigned char

@@ -61,9 +61,9 @@ static inline unsigned int GetTickCount(void)
 static inline char* itoa(int value, char* str, int base)
 {
     if (base == 10) {
-        sprintf(str, "%d", value);
+        snprintf(str, 12, "%d", value);
     } else if (base == 16) {
-        sprintf(str, "%x", value);
+        snprintf(str, 9, "%x", value);
     } else {
         // Generic fallback for the bases MSVC would accept.
         char buf[64];

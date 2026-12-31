@@ -413,16 +413,16 @@ void EventClass::Execute(void)
     //#if (0)
     if (Type < 0 || Type >= LAST_EVENT) {
         char tempbuf[128];
-        sprintf(tempbuf, "Packet type %d received\n", Type);
+        snprintf(tempbuf, sizeof(tempbuf), "Packet type %d received\n", Type);
         CCDebugString(tempbuf);
 
-        sprintf(tempbuf, "	ID = %d\n", ID);
+        snprintf(tempbuf, sizeof(tempbuf), "	ID = %d\n", ID);
         CCDebugString(tempbuf);
 
-        sprintf(tempbuf, "	Frame = %d\n", Frame);
+        snprintf(tempbuf, sizeof(tempbuf), "	Frame = %d\n", Frame);
         CCDebugString(tempbuf);
 
-        sprintf(tempbuf, "	MPlayer ID = %d\n", MPlayerID);
+        snprintf(tempbuf, sizeof(tempbuf), "	MPlayer ID = %d\n", MPlayerID);
         CCDebugString(tempbuf);
     }
     //#endif	//(0)
@@ -518,7 +518,7 @@ void EventClass::Execute(void)
         Special = Data.Options.Data;
         HouseClass* house = Houses.Raw_Ptr(ID);
 
-        sprintf(txt, Text_String(TXT_SPECIAL_WARNING), house->Name);
+        snprintf(txt, sizeof(txt), Text_String(TXT_SPECIAL_WARNING), house->Name);
         Messages.Add_Message(
             txt, MPlayerTColors[house->RemapColor], TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW, 1200, 0, 0);
         Map.Flag_To_Redraw(false);
@@ -823,7 +823,7 @@ void EventClass::Execute(void)
     */
     case RESPONSE_TIME:
         char flip[128];
-        sprintf(flip, "C&C95 - Changing MaxAhead to %d frames\n", Data.FrameInfo.Delay);
+        snprintf(flip, sizeof(flip), "C&C95 - Changing MaxAhead to %d frames\n", Data.FrameInfo.Delay);
         CCDebugString(flip);
         MPlayerMaxAhead = Data.FrameInfo.Delay;
         break;
@@ -852,9 +852,9 @@ void EventClass::Execute(void)
         DesiredFrameRate = Data.Timing.DesiredFrameRate;
         MPlayerMaxAhead = Data.Timing.MaxAhead;
 
-        sprintf(flip, "C&C95 -  Timing packet: DesiredFrameRate = %d\n", Data.Timing.DesiredFrameRate);
+        snprintf(flip, sizeof(flip), "C&C95 -  Timing packet: DesiredFrameRate = %d\n", Data.Timing.DesiredFrameRate);
         CCDebugString(flip);
-        sprintf(flip, "C&C95 -  Timing packet: MaxAhead = %d\n", Data.Timing.MaxAhead);
+        snprintf(flip, sizeof(flip), "C&C95 -  Timing packet: MaxAhead = %d\n", Data.Timing.MaxAhead);
         CCDebugString(flip);
         break;
 
@@ -869,7 +869,7 @@ void EventClass::Execute(void)
                 TheirProcessTime[i] = Data.ProcessTime.AverageTicks;
 
                 char flip[128];
-                sprintf(flip, "C&C95 - Received PROCESS_TIME packet of %04x ticks\n", Data.ProcessTime.AverageTicks);
+                snprintf(flip, sizeof(flip), "C&C95 - Received PROCESS_TIME packet of %04x ticks\n", Data.ProcessTime.AverageTicks);
                 CCDebugString(flip);
 
                 break;

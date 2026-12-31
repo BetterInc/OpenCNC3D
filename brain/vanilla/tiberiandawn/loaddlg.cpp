@@ -452,7 +452,7 @@ int LoadOptionsClass::Process(void)
             game_idx = listbtn.Current_Index();
             game_num = Files[game_idx]->Num;
             if (WWMessageBox().Process(TXT_DELETE_FILE_QUERY, TXT_YES, TXT_NO) == 0) {
-                sprintf(fname, "savegame.%03d", game_num);
+                snprintf(fname, sizeof(fname), "savegame.%03d", game_num);
                 Delete_File(fname);
                 Clear_List(&listbtn);
                 Fill_List(&listbtn);
@@ -632,9 +632,9 @@ void LoadOptionsClass::Fill_List(ListClass* list)
                 strcpy(fdata->Descr, Text_String(TXT_OLD_GAME));
             } else {
                 if (house == HOUSE_BAD) {
-                    sprintf(fdata->Descr, "(%s) ", Text_String(TXT_N_O_D));
+                    snprintf(fdata->Descr, sizeof(fdata->Descr), "(%s) ", Text_String(TXT_N_O_D));
                 } else {
-                    sprintf(fdata->Descr, "(%s) ", Text_String(TXT_G_D_I));
+                    snprintf(fdata->Descr, sizeof(fdata->Descr), "(%s) ", Text_String(TXT_G_D_I));
                 }
             }
             strncat(fdata->Descr, descr, (sizeof(fdata->Descr) - strlen(fdata->Descr)) - 1);

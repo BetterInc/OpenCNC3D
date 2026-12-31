@@ -406,7 +406,7 @@ void Window_Print(char const string[], ...)
 {
     int oldcx, x, y;  // Scratch variables.
     char c;           // Current character.
-    char buffer[10];  // Working %d buffer.
+    char buffer[12];  // Working %d buffer.
     int old_c, old_b; // Original window colors.
     va_list arg;      // Argument list var.
 
@@ -450,7 +450,7 @@ void Window_Print(char const string[], ...)
 
                 case 'd':
                     AltSource = buffer;
-                    sprintf(buffer, "%d", va_arg(arg, int));
+                    snprintf(buffer, sizeof(buffer), "%d", va_arg(arg, int));
                     Stack = Char[1];
                     Char[0] = Char[1] = '\0';
                     c = Fetch_Char();

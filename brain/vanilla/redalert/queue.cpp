@@ -4344,7 +4344,7 @@ void Check_Mirror(void)
     ptr = (unsigned int*)(DoList.Get_Array());
     for (i = 0; i < (MAX_EVENTS * 64 * sizeof(EventClass)) / sizeof(unsigned int); i++) {
         if (ptr[i] == 0x55555555) {
-            sprintf(txt, "55555555 found in DoList! Addr:%p", &(ptr[i]));
+            snprintf(txt, sizeof(txt), "55555555 found in DoList! Addr:%p", &(ptr[i]));
             WWMessageBox().Process(txt);
             found_5s = 1;
         }
@@ -4353,7 +4353,7 @@ void Check_Mirror(void)
     ptr = (unsigned int*)(MirrorList.Get_Array());
     for (i = 0; i < (MAX_EVENTS * 64 * sizeof(EventClass)) / sizeof(unsigned int); i++) {
         if (ptr[i] == 0x55555555) {
-            sprintf(txt, "55555555 found in MirrorList! Addr:%p", &(ptr[i]));
+            snprintf(txt, sizeof(txt), "55555555 found in MirrorList! Addr:%p", &(ptr[i]));
             WWMessageBox().Process(txt);
             found_5s = 1;
         }
@@ -4362,7 +4362,7 @@ void Check_Mirror(void)
     ptr = (unsigned int*)(DoList.Get_Array());
     for (i = 0; i < (MAX_EVENTS * 64 * sizeof(EventClass)) / sizeof(unsigned int); i++) {
         if (ptr[i] == 0xAAAAAAAA) {
-            sprintf(txt, "AAAAAAAA found in DoList! Addr:%p", &(ptr[i]));
+            snprintf(txt, sizeof(txt), "AAAAAAAA found in DoList! Addr:%p", &(ptr[i]));
             WWMessageBox().Process(txt);
             found_5s = 1;
         }
@@ -4371,7 +4371,7 @@ void Check_Mirror(void)
     ptr = (unsigned int*)(MirrorList.Get_Array());
     for (i = 0; i < (MAX_EVENTS * 64 * sizeof(EventClass)) / sizeof(unsigned int); i++) {
         if (ptr[i] == 0xAAAAAAAA) {
-            sprintf(txt, "AAAAAAAA found in MirrorList! Addr:%p", &(ptr[i]));
+            snprintf(txt, sizeof(txt), "AAAAAAAA found in MirrorList! Addr:%p", &(ptr[i]));
             WWMessageBox().Process(txt);
             found_5s = 1;
         }
@@ -4379,7 +4379,7 @@ void Check_Mirror(void)
 
     for (i = 0; i < DoList.Count; i++) {
         if (memcmp(&DoList[i], &MirrorList[i], sizeof(EventClass)) != 0) {
-            sprintf(txt,
+            snprintf(txt, sizeof(txt),
                     "Queue Memory Trashed!  Head:%d Tail:%d, Addr:%p or %p",
                     DoList.Get_Head(),
                     DoList.Get_Tail(),

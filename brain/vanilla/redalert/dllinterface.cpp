@@ -1753,7 +1753,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Read_INI(int scenario_index,
         return false;
     }
 
-    memset(ini_buffer, _ini_buffer_size, 0);
+    memset(ini_buffer, 0, _ini_buffer_size);
 
     CCFileClass file(Scen.ScenarioName);
     if (!file.Is_Available()) {
@@ -2011,7 +2011,7 @@ bool Debug_Write_Shape_Type(const ObjectTypeClass* type, int shapenum)
 
     if (type->ImageData != NULL) {
 
-        sprintf(buffer, "%s_%d", type->IniName, shapenum);
+        snprintf(buffer, sizeof(buffer), "%s_%d", type->IniName, shapenum);
         _makepath(fullname, NULL, NULL, buffer, ".PCX");
 
         return Debug_Write_Shape(fullname, type->ImageData, shapenum);

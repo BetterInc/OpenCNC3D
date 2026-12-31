@@ -1191,7 +1191,7 @@ void TriggerClass::Write_INI(CCINIClass& ini, bool refresh)
             tname = trigger->Team->IniName;
         }
 
-        sprintf(buf,
+        snprintf(buf, sizeof(buf),
                 "%s,%s,%d,%s,%s,%d",
                 TriggerClass::Name_From_Event(trigger->Event),
                 TriggerClass::Name_From_Action(trigger->Action),

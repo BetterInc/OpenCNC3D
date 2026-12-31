@@ -2165,8 +2165,8 @@ void VesselClass::Write_INI(CCINIClass& ini)
             char uname[12];
             char buf[128];
 
-            sprintf(uname, "%d", index);
-            sprintf(buf,
+            snprintf(uname, sizeof(uname), "%d", index);
+            snprintf(buf, sizeof(buf),
                     "%s,%s,%d,%u,%d,%s,%s",
                     vessel->House->Class->IniName,
                     vessel->Class->IniName,

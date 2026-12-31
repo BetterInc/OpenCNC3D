@@ -2484,13 +2484,39 @@ void camp_match_ordinal(int place, int upper, char *buf, int buflen)
 /* The column right edges, and the row geometry. 320 wide with a seven pixel advance
    leaves 45 characters, so the name is capped at nine and the four figures take the rest. */
 
+/* The width of a line of the score font, by its own glyphs. */
+static int camp_ms_width(Camp *c, const char *text)
+{
+    const DB_Font *f = c->fonts ? db_font((DB_Pack *)c->fonts, "SCOREFNT") : NULL;
+    return f ? db_string_width(f, text, 0) : (int)strlen(text) * 7;
+}
+
+/* Break `text` at a space so that both lines fit beside the medallion. `b` stays empty when
+   it all fits in `a`, and gets the rest when nothing else fits. */
+static void camp_ms_wrap(Camp *c, const char *text, char *a, size_t na, char *b, size_t nb)
+{
+    size_t i, cut = 0;
+    b[0] = 0;
+    snprintf(a, na, "%s", text);
+    if (camp_ms_width(c, a) <= 311 - MS_HEAD_X) return;
+    for (i = 1; text[i] && i < na; i++) {
+        if (text[i] != ' ') continue;
+        snprintf(a, na, "%.*s", (int)i, text);
+        if (camp_ms_width(c, a) > 311 - MS_HEAD_X) break;
+        cut = i;
+    }
+    if (!cut) { snprintf(a, na, "%s", text); return; }
+    snprintf(a, na, "%.*s", (int)cut, text);
+    snprintf(b, nb, "%s", text + cut + 1);
+}
+
 int camp_match_score(Camp *c, const CampMatch *m, int side)
 {
     const CampEntry *bg = camp_entry(c, "SCORE_N");
     CampCtx k;
     int order[8];
     int i, j, frame, best = 1, steps, skip = 0;
-    char buf[48];
+    char buf[96], why1[96], why2[96];
 
     if (!bg || !m || m->nrows <= 0) return 0;
 
@@ -2567,8 +2593,11 @@ int camp_match_score(Camp *c, const CampMatch *m, int side)
                  camp_sc_greenpal);
     /* THE ONE NUMBER KEPT FROM THE MISSION TALLY: how long it took. */
     snprintf(buf, sizeof buf, "TIME %d:%02d", m->seconds / 60, m->seconds % 60);
+    /* A long reason for the end of the match needs this line as well as the next. */
+    camp_ms_wrap(c, m->ended, why1, sizeof why1, why2, sizeof why2);
+    if (why2[0]) snprintf(buf, sizeof buf, "%s", why1);
     camp_print16(c, "SCOREFNT", buf,
-                 MS_HEAD_X + (311 - MS_HEAD_X - (int)strlen(buf) * 7) / 2, 36,
+                 MS_HEAD_X + (311 - MS_HEAD_X - camp_ms_width(c, buf)) / 2, 36,
                  camp_sc_greenpal);
 
     /* THE PLAYER'S OWN RESULT: their score and where it put them, "YOUR SCORE 1062 - 1ST
@@ -2586,7 +2615,7 @@ int camp_match_score(Camp *c, const CampMatch *m, int side)
         int place = 0;
         const int me = camp_match_standing(m->row, m->nrows, &place);
         if (m->ended[0]) {
-            snprintf(buf, sizeof buf, "%s", m->ended);
+            snprintf(buf, sizeof buf, "%s", why2[0] ? why2 : why1);
         } else if (me >= 0) {
             char ord[8];
             camp_match_ordinal(place, 1, ord, sizeof ord);
@@ -2608,7 +2637,7 @@ int camp_match_score(Camp *c, const CampMatch *m, int side)
     }
     /* THE LINE AS DRAWN, for a log to read: the player's result, the reason a broken
        match ended, or the plain title when this machine has no row. */
-    printf("CAMPAIGN|matchscore|header=%s\n", buf);
+    printf("CAMPAIGN|matchscore|header=%s\n", m->ended[0] ? m->ended : buf);
     fflush(stdout);
 
     camp_fill(c, MS_X0, 60, 311, 60, 0x18);   /* the rule under the header */

@@ -548,7 +548,7 @@ void Assert_Failure(const char* expression, int line, const char* file)
     SYSTEMTIME time;
 #endif
 
-    sprintf(assertbuf, "assert '%s' failed at line %d in module %s.\n", expression, line, file);
+    snprintf(assertbuf, sizeof(assertbuf), "assert '%s' failed at line %d in module %s.\n", expression, line, file);
 
 #ifdef _WIN32
 
@@ -562,7 +562,7 @@ void Assert_Failure(const char* expression, int line, const char* file)
 
     GetLocalTime(&time);
 
-    sprintf(timebuff,
+    snprintf(timebuff, sizeof(timebuff),
             "%02d/%02d/%04d %02d:%02d:%02d - %s",
             time.wMonth,
             time.wDay,

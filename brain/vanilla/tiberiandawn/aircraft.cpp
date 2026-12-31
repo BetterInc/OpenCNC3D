@@ -600,8 +600,8 @@ void AircraftClass::Write_INI(CCINIClass& ini)
             char uname[12];
             char buf[128];
 
-            sprintf(uname, "%03d", index);
-            sprintf(buf,
+            snprintf(uname, sizeof(uname), "%03d", index);
+            snprintf(buf, sizeof(buf),
                     "%s,%s,%d,%u,%d,%s",
                     unit->House->Class->IniName,
                     unit->Class->IniName,

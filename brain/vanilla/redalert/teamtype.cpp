@@ -767,7 +767,7 @@ bool TeamTypeClass::Edit(void)
     /*
     **	Recruit priority for this team.
     */
-    char recr_buf[4];
+    char recr_buf[12];
     EditClass recr_edt(BUTTON_RECRUIT,
                        recr_buf,
                        sizeof(recr_buf),
@@ -777,13 +777,13 @@ bool TeamTypeClass::Edit(void)
                        ED_WIDTH,
                        9,
                        EditClass::NUMERIC);
-    sprintf(recr_buf, "%d", RecruitPriority);
+    snprintf(recr_buf, sizeof(recr_buf), "%d", RecruitPriority);
     recr_edt.Add(*commands);
 
     /*
     **	Maximum allowed for this team type.
     */
-    char maxnum_buf[4];
+    char maxnum_buf[12];
     EditClass maxnum_edt(BUTTON_MAXNUM,
                          maxnum_buf,
                          sizeof(maxnum_buf),
@@ -793,13 +793,13 @@ bool TeamTypeClass::Edit(void)
                          ED_WIDTH,
                          9,
                          EditClass::NUMERIC);
-    sprintf(maxnum_buf, "%d", MaxAllowed);
+    snprintf(maxnum_buf, sizeof(maxnum_buf), "%d", MaxAllowed);
     maxnum_edt.Add(*commands);
 
     /*
     **	Initial number for this team type.
     */
-    char initnum_buf[4];
+    char initnum_buf[12];
     EditClass initnum_edt(BUTTON_INITNUM,
                           initnum_buf,
                           sizeof(initnum_buf),
@@ -809,13 +809,13 @@ bool TeamTypeClass::Edit(void)
                           ED_WIDTH,
                           9,
                           EditClass::NUMERIC);
-    sprintf(initnum_buf, "%d", InitNum);
+    snprintf(initnum_buf, sizeof(initnum_buf), "%d", InitNum);
     initnum_edt.Add(*commands);
 
     /*
     **	Waypoint preference to create/reinforce this team.
     */
-    char origin[4];
+    char origin[12];
     EditClass originbtn(BUTTON_ORIGIN,
                         origin,
                         sizeof(origin),
@@ -828,9 +828,9 @@ bool TeamTypeClass::Edit(void)
     *originbtn.Get_Text() = '\0';
     if (Origin != -1) {
         if (Origin < 26) {
-            sprintf(originbtn.Get_Text(), "%c", Origin + 'A');
+            snprintf(originbtn.Get_Text(), sizeof(origin), "%c", Origin + 'A');
         } else {
-            sprintf(originbtn.Get_Text(), "%c%c", (Origin / 26) + 'A' - 1, Origin % 26 + 'A');
+            snprintf(originbtn.Get_Text(), sizeof(origin), "%c%c", (Origin / 26) + 'A' - 1, Origin % 26 + 'A');
         }
     }
     originbtn.Add(*commands);
@@ -945,7 +945,7 @@ bool TeamTypeClass::Edit(void)
     /*
     **	Optional mission argument entry field.
     */
-    char arg_buf[6] = {0};
+    char arg_buf[12] = {0};
     EditClass arg_edt(BUTTON_ARG,
                       arg_buf,
                       sizeof(arg_buf),
@@ -1203,11 +1203,11 @@ bool TeamTypeClass::Edit(void)
                     break;
 
                 case NEED_NUMBER:
-                    sprintf(arg_edt.Get_Text(), "%d", missionlist2.Current_Item()->Data.Value);
+                    snprintf(arg_edt.Get_Text(), sizeof(arg_buf), "%d", missionlist2.Current_Item()->Data.Value);
                     break;
 
                 case NEED_HEX_NUMBER:
-                    sprintf(arg_edt.Get_Text(), "%x", missionlist2.Current_Item()->Data.Value);
+                    snprintf(arg_edt.Get_Text(), sizeof(arg_buf), "%x", missionlist2.Current_Item()->Data.Value);
                     break;
 
                 case NEED_QUARRY:
@@ -1216,9 +1216,9 @@ bool TeamTypeClass::Edit(void)
 
                 case NEED_WAYPOINT:
                     if (missionlist2.Current_Item()->Data.Value < 26) {
-                        sprintf(arg_edt.Get_Text(), "%c", missionlist2.Current_Item()->Data.Value + 'A');
+                        snprintf(arg_edt.Get_Text(), sizeof(arg_buf), "%c", missionlist2.Current_Item()->Data.Value + 'A');
                     } else {
-                        sprintf(arg_edt.Get_Text(),
+                        snprintf(arg_edt.Get_Text(), sizeof(arg_buf),
                                 "%c%c",
                                 (missionlist2.Current_Item()->Data.Value) / 26 + 'A' - 1,
                                 (missionlist2.Current_Item()->Data.Value % 26) + 'A');
@@ -1555,12 +1555,12 @@ char const* TeamTypeClass::Member_Description(void) const
     **	Fill in class & count for all classes
     */
     for (int index = 0; index < ClassCount; index++) {
-        char txt[10];
+        char txt[12];
 
         strcat(buffer, Members[index].Class->IniName);
         strcat(buffer, ":");
 
-        sprintf(txt, "%d", Members[index].Quantity);
+        snprintf(txt, sizeof(txt), "%d", Members[index].Quantity);
         strcat(buffer, txt);
 
         if (index < ClassCount - 1) {
@@ -1609,7 +1609,7 @@ char const* TeamTypeClass::Description(void) const
         }
     }
 
-    sprintf(_buffer,
+    snprintf(_buffer, sizeof(_buffer),
             "%s\t%s\t%c%s\t%d\t%s",
             IniName,
             HouseTypeClass::As_Reference(House).Suffix,
@@ -1640,7 +1640,7 @@ char const* TeamMissionClass::Description(int index) const
 {
     static char buffer[64];
 
-    sprintf(buffer, "%d\t%s", index, TeamTypeClass::Name_From_Mission(Mission));
+    snprintf(buffer, sizeof(buffer), "%d\t%s", index, TeamTypeClass::Name_From_Mission(Mission));
 
     switch (TeamMission_Needs(Mission)) {
     case NEED_MISSION:
@@ -1652,11 +1652,11 @@ char const* TeamMissionClass::Description(int index) const
         break;
 
     case NEED_NUMBER:
-        sprintf(&buffer[strlen(buffer)], "%d", Data.Value);
+        snprintf(&buffer[strlen(buffer)], sizeof(buffer) - strlen(buffer), "%d", Data.Value);
         break;
 
     case NEED_HEX_NUMBER:
-        sprintf(&buffer[strlen(buffer)], "%x", Data.Value);
+        snprintf(&buffer[strlen(buffer)], sizeof(buffer) - strlen(buffer), "%x", Data.Value);
         break;
 
     case NEED_QUARRY:
@@ -1665,9 +1665,9 @@ char const* TeamMissionClass::Description(int index) const
 
     case NEED_WAYPOINT:
         if (Data.Value < 26) {
-            sprintf(&buffer[strlen(buffer)], "%c", Data.Value + 'A');
+            snprintf(&buffer[strlen(buffer)], sizeof(buffer) - strlen(buffer), "%c", Data.Value + 'A');
         } else {
-            sprintf(&buffer[strlen(buffer)], "%c%c", (Data.Value / 26) + 'A' - 1, (Data.Value % 26) + 'A');
+            snprintf(&buffer[strlen(buffer)], sizeof(buffer) - strlen(buffer), "%c%c", (Data.Value / 26) + 'A' - 1, (Data.Value % 26) + 'A');
         }
         break;
     }

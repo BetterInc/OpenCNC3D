@@ -2400,7 +2400,7 @@ void HouseClass::Make_Ally(HousesType house)
             }
 
             if (IsHuman) {
-                sprintf(buffer, Text_String(TXT_HAS_ALLIED), IniName, HouseClass::As_Pointer(house)->IniName);
+                snprintf(buffer, sizeof(buffer), Text_String(TXT_HAS_ALLIED), IniName, HouseClass::As_Pointer(house)->IniName);
                 //				sprintf(buffer, Text_String(TXT_HAS_ALLIED), Session.Players[Class->House -
                 //HOUSE_MULTI1]->Name, Session.Players[((HouseClass::As_Pointer(house))->Class->House) -
                 //HOUSE_MULTI1]->Name);
@@ -2459,7 +2459,7 @@ void HouseClass::Make_Enemy(HousesType house)
         if ((Debug_Flag || Session.Type != GAME_NORMAL) && !ScenarioInit && IsHuman) {
             char buffer[80];
 
-            sprintf(buffer, Text_String(TXT_AT_WAR), IniName, HouseClass::As_Pointer(house)->IniName);
+            snprintf(buffer, sizeof(buffer), Text_String(TXT_AT_WAR), IniName, HouseClass::As_Pointer(house)->IniName);
             //			sprintf(buffer, Text_String(TXT_AT_WAR), Session.Players[Class->House - HOUSE_MULTI1]->Name,
             //Session.Players[enemy->Class->House - HOUSE_MULTI1]->Name);
             Session.Messages.Add_Message(NULL,
@@ -3951,7 +3951,7 @@ void HouseClass::MPlayer_Defeated(void)
         /*
         **	Pop up a message showing that I was defeated
         */
-        sprintf(txt, Text_String(TXT_PLAYER_DEFEATED), IniName);
+        snprintf(txt, sizeof(txt), Text_String(TXT_PLAYER_DEFEATED), IniName);
         if (Session.Type == GAME_NORMAL) {
             Session.Messages.Add_Message(NULL,
                                          0,
@@ -3974,7 +3974,7 @@ void HouseClass::MPlayer_Defeated(void)
         **	If it wasn't me, find out who was defeated
         */
         if (IsHuman) {
-            sprintf(txt, Text_String(TXT_PLAYER_DEFEATED), IniName);
+            snprintf(txt, sizeof(txt), Text_String(TXT_PLAYER_DEFEATED), IniName);
 
             // Session.Messages.Add_Message(NULL, 0, txt, RemapColor,
             //	TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW, Rule.MessageDelay * TICKS_PER_MINUTE);
@@ -4675,7 +4675,7 @@ BuildingClass* HouseClass::Find_Building(StructType type, ZoneType zone) const
     **	Only scan if we KNOW there is at least one building of the type
     **	requested.
     */
-    if (BQuantity[type] > 0) {
+    if (QuantityB(type) > 0) {
 
         /*
         **	Search for a suitable launch site for this missile.
@@ -6753,7 +6753,9 @@ void HouseClass::Tracking_Remove(TechnoClass const* techno)
     switch (techno->What_Am_I()) {
     case RTTI_BUILDING:
         CurBuildings--;
-        BQuantity[((BuildingTypeClass const&)techno->Class_Of()).Type]--;
+        type = ((BuildingTypeClass const&)techno->Class_Of()).Type;
+        if (type < BQUANTITY_COUNT)
+            BQuantity[type]--;
         break;
 
     case RTTI_AIRCRAFT:
@@ -6780,7 +6782,8 @@ void HouseClass::Tracking_Remove(TechnoClass const* techno)
         if (type >= UNIT_RA_COUNT)
             type -= UNIT_RA_COUNT;
 #endif
-        UQuantity[type]--;
+        if (type < UQUANTITY_COUNT)
+            UQuantity[type]--;
         break;
 
     case RTTI_VESSEL:
@@ -6829,7 +6832,8 @@ void HouseClass::Tracking_Add(TechnoClass const* techno)
     case RTTI_BUILDING:
         CurBuildings++;
         building = ((BuildingTypeClass const&)techno->Class_Of()).Type;
-        BQuantity[building]++;
+        if (building < BQUANTITY_COUNT)
+            BQuantity[building]++;
         BScan |= (1L << building);
         if (Session.Type == GAME_INTERNET) {
             BuildingTotals.Increment_Unit_Total(techno->Class_Of().ID);
@@ -6872,7 +6876,8 @@ void HouseClass::Tracking_Add(TechnoClass const* techno)
         quant = unit;
         if (quant >= UNIT_RA_COUNT)
             quant -= UNIT_RA_COUNT;
-        UQuantity[quant]++;
+        if (quant < UQUANTITY_COUNT)
+            UQuantity[quant]++;
 #else
         UQuantity[unit]++;
 #endif
@@ -7509,7 +7514,34 @@ int HouseClass::Factory_Count(RTTIType rtti) const
  *=============================================================================================*/
 int HouseClass::Get_Quantity(StructType building)
 {
-    return (BQuantity[building]);
+    return (QuantityB(building));
+}
+
+/*
+**	Count what the quantity lists have no room for: the buildings and units of the ants.
+*/
+int HouseClass::Count_Untracked_Buildings(int type) const
+{
+    int count = 0;
+    for (int index = 0; index < Buildings.Count(); index++) {
+        BuildingClass const* building = Buildings.Ptr(index);
+        if (building != NULL && !building->IsInLimbo && building->House == this && building->Class->Type == type) {
+            count++;
+        }
+    }
+    return (count);
+}
+
+int HouseClass::Count_Untracked_Units(int type) const
+{
+    int count = 0;
+    for (int index = 0; index < Units.Count(); index++) {
+        UnitClass const* unit = Units.Ptr(index);
+        if (unit != NULL && !unit->IsInLimbo && unit->House == this && unit->Class->Type == type) {
+            count++;
+        }
+    }
+    return (count);
 }
 
 /***********************************************************************************************

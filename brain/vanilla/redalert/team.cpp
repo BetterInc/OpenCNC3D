@@ -1399,7 +1399,7 @@ void TeamClass::Calc_Center(TARGET& center, TARGET& close_member) const
     **	team's "center" will actually be that unit. Otherwise, calculated the
     **	average center location for the team.
     */
-    if (Class->MissionList[CurrentMission].Mission == TMISSION_HOUND_DOG) {
+    if (CurrentMission >= 0 && Class->MissionList[CurrentMission].Mission == TMISSION_HOUND_DOG) {
 
         /*
         **	First pick a member of the team. The closest friendly object to that member
@@ -2595,9 +2595,9 @@ int TeamClass::TMission_Formation(void)
     ** Now calculate the group's movement type and speed
     */
     if (Formation != FORMATION_NONE && house != HOUSE_NONE) {
-        TeamFormDataStruct& team_form_data = TeamFormData[house];
-        team_form_data.TeamSpeed[group] = SPEED_WHEEL;
-        team_form_data.TeamMaxSpeed[group] = MPH_LIGHT_SPEED;
+        // Not kept in TeamFormData: that has room for the player's own groups only.
+        SpeedType teamspeed = SPEED_WHEEL;
+        MPHType teammaxspeed = MPH_LIGHT_SPEED;
         member = Member;
         while (member != NULL) {
             RTTIType mytype = member->What_Am_I();
@@ -2623,9 +2623,9 @@ int TeamClass::TMission_Formation(void)
             }
 
             if (speedcheck) {
-                if (memmax < team_form_data.TeamMaxSpeed[group]) {
-                    team_form_data.TeamMaxSpeed[group] = memmax;
-                    team_form_data.TeamSpeed[group] = memspeed;
+                if (memmax < teammaxspeed) {
+                    teammaxspeed = memmax;
+                    teamspeed = memspeed;
                 }
             }
             member = member->Member;
@@ -2637,8 +2637,8 @@ int TeamClass::TMission_Formation(void)
         */
         member = Member;
         while (member != NULL) {
-            member->FormationSpeed = team_form_data.TeamSpeed[group];
-            member->FormationMaxSpeed = team_form_data.TeamMaxSpeed[group];
+            member->FormationSpeed = teamspeed;
+            member->FormationMaxSpeed = teammaxspeed;
             if (member->What_Am_I() == RTTI_INFANTRY) {
                 member->FormationSpeed = SPEED_FOOT;
                 member->FormationMaxSpeed = MPH_SLOW_ISH;

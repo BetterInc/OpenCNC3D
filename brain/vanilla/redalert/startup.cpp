@@ -640,7 +640,7 @@ void Prog_End(const char* why, bool fatal)
         GlyphX_Debug_Print(why);
     }
     if (fatal) {
-        *((int*)0) = 0;
+        abort();
     }
 
     if (Session.Type == GAME_GLYPHX_MULTIPLAYER) {
@@ -778,7 +778,7 @@ void Get_OS_Version(void)
     } else {
         OutputDebugString("RA95 - Failed to get OS version\n");
         char debugstr[128];
-        sprintf(debugstr, "RA95 - Error code is %d\n", GetLastError());
+        snprintf(debugstr, sizeof(debugstr), "RA95 - Error code is %d\n", GetLastError());
         OutputDebugString(debugstr);
     }
 #endif //(0)

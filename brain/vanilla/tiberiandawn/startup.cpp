@@ -557,7 +557,7 @@ void Prog_End(const char* why, bool fatal) // Added why and fatal parameters. ST
         GlyphX_Debug_Print(why);
     }
     if (fatal) {
-        *((int*)0) = 0;
+        abort();
     }
 
 #ifndef DEMO

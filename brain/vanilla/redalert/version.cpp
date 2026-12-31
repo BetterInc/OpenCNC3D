@@ -236,7 +236,7 @@ unsigned short VersionClass::Major_Version(void)
     // Convert the month number to a hex counterpart (so, when it's printed
     // in hex, it will read correctly.)
     //........................................................................
-    sprintf(buf, "%d", monthnum);
+    snprintf(buf, sizeof(buf), "%d", monthnum);
     sscanf(buf, "%x", &monthnum);
 
     //........................................................................
@@ -252,7 +252,7 @@ unsigned short VersionClass::Major_Version(void)
     //........................................................................
     // Convert the day number to a hex counterpart
     //........................................................................
-    sprintf(buf, "%d", daynum);
+    snprintf(buf, sizeof(buf), "%d", daynum);
     sscanf(buf, "%x", &daynum);
 
     MajorVer = ((monthnum << 8) | daynum);
@@ -329,7 +329,7 @@ unsigned short VersionClass::Minor_Version(void)
     // Convert the hour number to a hex counterpart (so, when it's printed
     // in hex, it will read correctly.)
     //........................................................................
-    sprintf(buf, "%d", hournum);
+    snprintf(buf, sizeof(buf), "%d", hournum);
     sscanf(buf, "%x", &hournum);
 
     //........................................................................
@@ -345,7 +345,7 @@ unsigned short VersionClass::Minor_Version(void)
     //........................................................................
     // Convert the minute number to a hex counterpart
     //........................................................................
-    sprintf(buf, "%d", minnum);
+    snprintf(buf, sizeof(buf), "%d", minnum);
     sscanf(buf, "%x", &minnum);
 
     MinorVer = ((hournum << 8) | minnum);
