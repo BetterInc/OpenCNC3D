@@ -71,7 +71,7 @@ compile_c() {
     std=$1; shift
     for f in "$@"; do
         o="$OBJ/$(basename "$f" .c).o"
-        $CC -std=$std -O2 -g -Wall $CDEFS $INC -c "$f" -o "$o"
+        $CC -std=$std -O2 -g -Wall -Wno-format-truncation $CDEFS $INC -c "$f" -o "$o"
         COBJ="$COBJ $o"
     done
 }
@@ -103,7 +103,7 @@ done
 # ("-D__int64=long long"), and an unquoted variable would split on the space.
 # -fno-var-tracking: with it cnc_eyes.cpp took 177 s and 3.6 GB in GCC 12, without it
 # 279 s and 3.9 GB. Backtraces keep functions and lines; a debugger shows fewer locals.
-CXXFLAGS="-std=c++14 -O2 -g -fno-var-tracking -fms-extensions -fpermissive"
+CXXFLAGS="-std=c++14 -O2 -g -fno-var-tracking -fms-extensions -fpermissive -Wno-format-truncation"
 INT64='-D__int64=long long'
 
 echo "== renderer (cnc_eyes.cpp, about 3 minutes with no output but warnings)"
@@ -139,7 +139,7 @@ sh "$ROOT/tools/launcher/make-config.sh"
     . ./sources.sh
     # gnu99: the launcher is written the way Apple clang accepts under gnu89,
     # which GCC rejects (declarations inside for, and mixed declarations).
-    gcc -O2 -g -Wall -std=gnu99 -I. -I../game -I../menu -I../video \
+    gcc -O2 -g -Wall -Wno-misleading-indentation -std=gnu99 -I. -I../game -I../menu -I../video \
         -DGL_SILENCE_DEPRECATION $PATHMAP \
         -o "$OUT/opencnc3d-launcher" $LAUNCHER_SOURCES \
         $(sdl2-config --cflags --libs) -lGL -lcurl -lz -lm

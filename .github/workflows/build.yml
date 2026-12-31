@@ -131,6 +131,9 @@ jobs:
     needs: linux
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      # Worked out once: Windows checks VERSION out with other line endings, so its hash differs.
+      key: ${{ steps.cache.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v7
       - id: cache
@@ -189,7 +192,7 @@ jobs:
       - uses: actions/cache/restore@v6
         with:
           path: playdata
-          key: playdata-1-${{ hashFiles('VERSION') }}
+          key: ${{ needs.data.outputs.key }}
           enableCrossOsArchive: true
           fail-on-cache-miss: true
 

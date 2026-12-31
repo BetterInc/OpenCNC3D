@@ -18,10 +18,12 @@
 #    on purpose; on the Voodoo 2 target it is the only thing there is.
 set -e
 cd "$(dirname "$0")"
-python3 ../tools/ra3d/bake-enhanced-hud.py ../game/ra-enhanced-hud.pack --header ../game/ra_hud_layout.h >/dev/null
+# tools/mac/package.sh sets OPENCNC3D_NO_ART: a download holds only programs, and baking the
+# art needs Python's image library.
+[ -n "$OPENCNC3D_NO_ART" ] || python3 ../tools/ra3d/bake-enhanced-hud.py ../game/ra-enhanced-hud.pack --header ../game/ra_hud_layout.h >/dev/null
 
 # A current executable also needs the calibrated approved building bibs.
-python3 ../tools/art/remaster/bib/bake_bibenh.py --pack ../game/bibenh.pack >/dev/null
+[ -n "$OPENCNC3D_NO_ART" ] || python3 ../tools/art/remaster/bib/bake_bibenh.py --pack ../game/bibenh.pack >/dev/null
 
 # THE OLDEST macOS THIS BINARY RUNS ON. Without it clang stamps LC_BUILD_VERSION minos
 # with whatever SDK it finds (whatever is installed), and dyld refuses a Mach-O whose minos
@@ -118,7 +120,7 @@ clang++ $OPENCNC3D_ARCH -std=c++14 -O2 -g -DGL_SILENCE_DEPRECATION $CDEFS $INC $
 
 # The C++ half: the tactical renderer as a library, plus the state machine.
 clang++ $OPENCNC3D_ARCH -std=c++14 -O3 -g \
-    -fms-extensions -fdeclspec -D__int64="long long" -DOPENCNC3D_NO_MAIN $CDEFS \
+    -fms-extensions -fdeclspec -D__int64="long long" -DOPENCNC3D_NO_MAIN $OPENCNC3D_EYES_DEFS $CDEFS \
     -include "$BUILD_STAMP" -c ../game/cnc_eyes.cpp -o cnc_eyes.o \
     -I"$HDR" $INC $(sdl2-config --cflags)
 
