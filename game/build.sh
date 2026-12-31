@@ -36,6 +36,7 @@ python3 ../tools/art/remaster/decals/build-runtime.py --pack decalenh.pack >/dev
 # before main() runs. tools/mac/deployment-target.sh carries the full account and the
 # reason the floor is 14.0 rather than lower. Sourced, so there is one number.
 . ../tools/mac/deployment-target.sh
+. ../tools/build-parts.sh
 opencnc3d_need_mac_sdl
 
 # THE BUILD NUMBER, regenerated before anything compiles. tools/version.sh reads the
@@ -198,11 +199,14 @@ AUDOBJ="$AUDOBJ aud_sdl.o"
 
 # -headerpad_max_install_names: reserve room in the Mach-O header so the dylib paths can
 # be rewritten after the link without relinking. Same flag and same reason as app/build.sh.
-clang++ $OPENCNC3D_ARCH -std=c++14 -O3 -g \
+echo "== renderer (game/eyes_sources.txt)"
+parts_compile .. game/eyes_sources.txt ../ . "$(build_jobs 1024)" \
+    clang++ $OPENCNC3D_ARCH -std=c++14 -O3 -g \
     -fms-extensions -fdeclspec -D__int64="long long" $CDEFS \
-    -o cnc_eyes cnc_eyes.cpp dosbar.o hud640.o dosopt.o dossave.o dosmenu.o dosops.o doslobby.o dosmp.o enhanced_menu.o pngwrite.o logo3d.o lockstep.o net_udp.o netmatch.o netbeacon.o roomcode.o $AUDOBJ \
-    -I"$HDR" -I. -I../audio -I../menu \
-    $(sdl2-config --cflags) $(sdl2-config --libs) \
+    -I"$HDR" -I. -I../audio -I../menu $(sdl2-config --cflags)
+EYES_CPP=$(part_sources .. game/eyes_sources.txt)
+clang++ $OPENCNC3D_ARCH -g -o cnc_eyes $(part_objects . $EYES_CPP) dosbar.o hud640.o dosopt.o dossave.o dosmenu.o dosops.o doslobby.o dosmp.o enhanced_menu.o pngwrite.o logo3d.o lockstep.o net_udp.o netmatch.o netbeacon.o roomcode.o $AUDOBJ \
+    $(sdl2-config --libs) \
     -Wl,-headerpad_max_install_names \
     -framework OpenGL -lz
 
@@ -237,6 +241,10 @@ edit_emblem.h codex_mod.h codex_table.h unitcard_mod.h gmwipe_mod.h dosclassic_m
 rally_mod.h rally_icons.h rally_abi.h \
 ../net/lockstep.c ../net/net_udp.c ../net/lockstep.h ../net/net_udp.h \
 ../net/netmatch.c ../net/netmatch.h ../net/netbeacon.c ../net/netbeacon.h"
+# The renderer files that are not named above.
+for f in eyes_sources.txt $(for p in $EYES_CPP; do echo "../$p" | sed 's|^\.\./game/||'; done); do
+    case " $(echo $BUILD_SOURCES) " in *" $f "*) ;; *) BUILD_SOURCES="$BUILD_SOURCES $f" ;; esac
+done
 {
     cat $BUILD_SOURCES 2>/dev/null | shasum -a 1 | cut -d" " -f1
     echo "$BUILD_SOURCES"

@@ -41,6 +41,9 @@ echo '#include <curl/curl.h>' | gcc -E - >/dev/null 2>&1 \
     || { echo "libcurl headers are missing (libcurl4-openssl-dev)" >&2; exit 1; }
 
 . tools/win/sources.sh
+. tools/build-parts.sh
+JOBS=$(build_jobs)              # for the engine, whose files are large
+PART_JOBS=$(build_jobs 1024)    # for our own files
 
 HDR=""
 for c in brain/vanilla/tiberiandawn; do
@@ -106,25 +109,28 @@ done
 CXXFLAGS="-std=c++14 -O2 -g -fno-var-tracking -fms-extensions -fpermissive -Wno-format-truncation"
 INT64='-D__int64=long long'
 
-echo "== renderer (cnc_eyes.cpp, about 3 minutes with no output but warnings)"
+echo "== renderer (game/eyes_sources.txt)"
 date "+   started %H:%M:%S"
-# One object serves both programs, because this file takes minutes. Its main() is made
-# weak: opencnc3d.o has a main() of its own, which wins, and cnc_eyes uses this one.
-$CXX $CXXFLAGS "$INT64" -DOPENCNC3D_NO_MAIN -DOPENCNC3D_KEEP_MAIN \
-     $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" \
-     -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes.o"
-objcopy --weaken-symbol=main "$OBJ/cnc_eyes.o"
+# Each file is compiled once and the objects serve both programs, because this takes
+# minutes. Their main() is renamed: opencnc3d.o has a main() of its own, and
+# app/eyes_main.cpp gives cnc_eyes one that calls the renamed one.
+parts_compile "$ROOT" game/eyes_sources.txt "" "$OBJ" "$PART_JOBS" \
+     $CXX $CXXFLAGS "$INT64" -DOPENCNC3D_NO_MAIN -DOPENCNC3D_KEEP_MAIN -Dmain=cnc_eyes_main \
+     $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR"
+EYES_OBJ=$(part_objects "$OBJ" $WIN_EYES_CPP)
+$CXX $CXXFLAGS $CDEFS $INC -c app/eyes_main.cpp -o "$OBJ/eyes_main.o"
 date "+   finished %H:%M:%S"
 echo "== menu and game program"
-$CXX $CXXFLAGS "$INT64" \
-     $CDEFS $INC -I"$HDR" -c "$WIN_APP_CPP" -o "$OBJ/opencnc3d.o"
+parts_compile "$ROOT" app/oc3d_sources.txt "" "$OBJ" "$PART_JOBS" \
+     $CXX $CXXFLAGS "$INT64" $CDEFS $INC -I"$HDR"
+APP_OBJ=$(part_objects "$OBJ" $WIN_APP_CPP)
 
 # SDL2, OpenGL, zlib (the pack reader), libcurl (the game list), libdl (the brain).
 LIBS="$(sdl2-config --libs) -lGL -lz -lcurl -ldl -lm"
 
 echo "== link"
-$CXX -o "$OUT/cnc_eyes" "$OBJ/cnc_eyes.o" $COBJ $LIBS
-$CXX -o "$OUT/opencnc3d" "$OBJ/opencnc3d.o" "$OBJ/cnc_eyes.o" $COBJ $LIBS
+$CXX -o "$OUT/cnc_eyes" "$OBJ/eyes_main.o" $EYES_OBJ $COBJ $LIBS
+$CXX -o "$OUT/opencnc3d" $APP_OBJ $EYES_OBJ $COBJ $LIBS
 
 echo "== netcheck"
 $CC -std=gnu89 -O2 -g -Wall $PATHMAP -o "$OUT/netcheck" \
@@ -158,23 +164,6 @@ if [ $DO_BRAIN -eq 1 ]; then
             rm -rf "$BUILD"
         fi
     fi
-    # One job per core, but no more than one per 2 GB of memory that is free now, or
-    # that the container allows. BUILD_JOBS overrides it.
-    JOBS=${BUILD_JOBS:-}
-    if [ -z "$JOBS" ]; then
-        JOBS=$(nproc 2>/dev/null || echo 2)
-        MEM_KB=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo 2>/dev/null || true)
-        LIMIT=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
-        case "$LIMIT" in
-            ''|*[!0-9]*) ;;
-            *) LIMIT=$((LIMIT / 1024))
-               if [ "$LIMIT" -lt "${MEM_KB:-$((LIMIT + 1))}" ]; then MEM_KB=$LIMIT; fi ;;
-        esac
-        if [ -n "$MEM_KB" ]; then
-            MOST=$((MEM_KB / 2097152)); [ "$MOST" -ge 1 ] || MOST=1
-            [ "$JOBS" -le "$MOST" ] || JOBS=$MOST
-        fi
-    fi
     echo "   compiling with $JOBS job(s)"
     cmake -S brain/vanilla -B "$BUILD" \
           -DCMAKE_BUILD_TYPE=RelWithDebInfo \
@@ -198,5 +187,5 @@ echo
 echo "built:"
 for f in "$OUT/opencnc3d" "$OUT/cnc_eyes" "$OUT/opencnc3d-launcher" \
          "$OUT/netcheck" "$OUT/TiberianDawn.so" "$OUT/RedAlert.so"; do
-    [ -f "$f" ] && echo "  $f"
+    [ ! -f "$f" ] || echo "  $f"
 done

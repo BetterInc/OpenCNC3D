@@ -57,6 +57,39 @@ mac_list=$( { grep -oE '\.\./[a-z]+/[a-zA-Z0-9_]+\.(c|cpp)|(^|[ 	])[a-zA-Z0-9_]+
             } | xargs -n1 basename 2>/dev/null | sort -u \
                 | grep -vE '^(audio_null|playvqa|gate_optlayout|gate_lockstep|gate_netloop|gate_tunnel|netcheck|gate_beacon|gate_lobby|gate_roomcode|gate_mpbrowse)\.c$' | grep -vx 'gate_enhanced_menu\.cpp' )
 
+# THE RENDERER AND THE MENU AND GAME PROGRAM are not named file by file in the Mac scripts:
+# every build reads their lists through tools/build-parts.sh. So those files count as
+# compiled by the Mac when its scripts hand the lists to parts_compile, and a name in a
+# comment there makes no difference.
+for want in "app/build.sh game/eyes_sources.txt" "game/build.sh game/eyes_sources.txt" \
+            "app/build.sh app/oc3d_sources.txt"; do
+    grep -qE "^parts_compile [^ ]+ ${want#* } " "${want% *}" || {
+        echo "SOURCE DRIFT: ${want% *} does not compile ${want#* } (no parts_compile call)" >&2
+        exit 1; }
+done
+listed="$WIN_EYES_CPP
+$WIN_APP_CPP"
+mac_list=$( { printf '%s\n' "$mac_list"; for f in $listed; do basename "$f"; done; } | sort -u)
+# A file that nobody listed fails at the link, or worse, is simply not there.
+unlisted=$(for f in game/*.cpp app/*.cpp; do
+               # Test programs, the small main() of cnc_eyes, which the scripts name, and the
+               # file that includes all the others (checked below).
+               case "$f" in game/gate_*|app/eyes_main.cpp|game/eyes_all.cpp) continue ;; esac
+               printf '%s\n' "$listed" | grep -qxF "$f" || echo "$f"
+           done)
+if [ -n "$unlisted" ]; then
+    echo "SOURCE DRIFT: on neither game/eyes_sources.txt nor app/oc3d_sources.txt:" >&2
+    echo "$unlisted" | sed 's/^/  /' >&2
+    exit 1
+fi
+
+# iOS and two test programs take the renderer as one file, game/eyes_all.cpp.
+all=$(sed -n 's|^#include "\(.*\.cpp\)".*|game/\1|p' game/eyes_all.cpp | sort)
+if [ "$all" != "$(printf '%s\n' "$WIN_EYES_CPP" | sort)" ]; then
+    echo "SOURCE DRIFT: game/eyes_all.cpp does not include the files of game/eyes_sources.txt" >&2
+    exit 1
+fi
+
 missing=$(comm -13 "$(echo "$win_list" > /tmp/.w$$; echo /tmp/.w$$)" \
                    "$(echo "$mac_list" > /tmp/.m$$; echo /tmp/.m$$)")
 extra=$(comm -23 /tmp/.w$$ /tmp/.m$$)

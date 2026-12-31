@@ -31,6 +31,7 @@ cd "$(dirname "$0")"
 # before main() runs. tools/mac/deployment-target.sh carries the full account and the
 # reason the floor is 14.0 rather than lower. Sourced, so there is one number.
 . ../tools/mac/deployment-target.sh
+. ../tools/build-parts.sh
 opencnc3d_need_mac_sdl
 
 # THE BUILD NUMBER, regenerated before anything compiles. tools/version.sh reads the
@@ -120,19 +121,25 @@ clang++ $OPENCNC3D_ARCH -std=c++14 -O2 -g -DGL_SILENCE_DEPRECATION $CDEFS $INC $
 clang++ $OPENCNC3D_ARCH -std=c++14 -O2 -g -DGL_SILENCE_DEPRECATION $CDEFS $INC $(sdl2-config --cflags) -c ../menu/map_import_ui.cpp -o map_import_ui.o
 
 # The C++ half: the tactical renderer as a library, plus the state machine.
-clang++ $OPENCNC3D_ARCH -std=c++14 -O3 -g \
+echo "== renderer (game/eyes_sources.txt)"
+parts_compile .. game/eyes_sources.txt ../ . "$(build_jobs 1024)" \
+    clang++ $OPENCNC3D_ARCH -std=c++14 -O3 -g \
     -fms-extensions -fdeclspec -D__int64="long long" -DOPENCNC3D_NO_MAIN $OPENCNC3D_EYES_DEFS $CDEFS \
-    -include "$BUILD_STAMP" -c ../game/cnc_eyes.cpp -o cnc_eyes.o \
-    -I"$HDR" $INC $(sdl2-config --cflags)
+    -include "$BUILD_STAMP" -I"$HDR" $INC $(sdl2-config --cflags)
+EYES_OBJ=$(part_objects . $(part_sources .. game/eyes_sources.txt))
 
-clang++ $OPENCNC3D_ARCH -std=c++14 -O2 -g -include "$BUILD_STAMP" -c opencnc3d.cpp -o opencnc3d.o $CDEFS -I"$HDR" $INC $(sdl2-config --cflags)
+echo "== menu and game program (app/oc3d_sources.txt)"
+parts_compile .. app/oc3d_sources.txt ../ . "$(build_jobs 1024)" \
+    clang++ $OPENCNC3D_ARCH -std=c++14 -O2 -g -include "$BUILD_STAMP" \
+    $CDEFS -I"$HDR" $INC $(sdl2-config --cflags)
+APP_OBJ=$(part_objects . $(part_sources .. app/oc3d_sources.txt))
 
 # -headerpad_max_install_names: reserve room in the Mach-O header so the dylib paths can
 # be rewritten afterwards without relinking. Today's rewrite happens to shrink the string
 # (a 50 character Homebrew path becomes a 36 character @executable_path one) so it would
 # fit anyway, but that is luck, not a property, and it stops being true the moment the
 # library or the prefix is renamed.
-clang++ $OPENCNC3D_ARCH -o opencnc3d opencnc3d.o $MODULE_OBJ cnc_eyes.o dosbar.o hud640.o dosopt.o dossave.o dosmenu.o dosops.o doslobby.o dosmp.o dosmenu_shell.o enhanced_menu.o map_import_ui.o \
+clang++ $OPENCNC3D_ARCH -o opencnc3d $APP_OBJ $MODULE_OBJ $EYES_OBJ dosbar.o hud640.o dosopt.o dossave.o dosmenu.o dosops.o doslobby.o dosmp.o dosmenu_shell.o enhanced_menu.o map_import_ui.o \
     vqaplay.o movieplay.o moviesnd.o pngwrite.o campaign.o logo3d.o lockstep.o net_udp.o netmatch.o netbeacon.o roomcode.o \
     mpbrowse.o lnet.o ljson.o $AUDIO_OBJ \
     $ARCHIVE_LIBS $(sdl2-config --libs) -Wl,-headerpad_max_install_names -framework OpenGL -lz -lcurl \

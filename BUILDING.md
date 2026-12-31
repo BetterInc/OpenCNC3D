@@ -186,11 +186,17 @@ To make a release, set the number in `VERSION` and publish a GitHub release whos
 number, such as `v0.9.12`. The same workflow then builds and tests everything, and attaches
 the packages and their SHA-256 sums to the release.
 
-`game/cnc_eyes.cpp` is the heavy step. With the headers it includes it is one translation
-unit of about 268,000 lines, and GCC 12 needs about 3.5 GB and three minutes for it. The
-Linux script compiles it once, with `OPENCNC3D_KEEP_MAIN`, and links that object into both
-`opencnc3d` and `cnc_eyes`. Do not run several of these compiles at once on a machine with
-little memory.
+The renderer is the heavy step. Its files are listed in `game/eyes_sources.txt`, those of the
+menu and game program in `app/oc3d_sources.txt`. Every build on Linux, Windows and macOS
+reads these lists, so a new file is added there and nowhere else (one of the launcher in
+`launcher/sources.sh`). `tools/build-parts.sh` compiles them side by side, one per core but no more
+than one per 1 GB of memory; `BUILD_JOBS` (`OPENCNC3D_WIN_JOBS` for Windows) sets the number.
+The messages of each file are shown in one piece when it is done, and a file that fails stops
+the build.
+
+Each renderer file is compiled once for both programs, with `OPENCNC3D_NO_MAIN` and
+`OPENCNC3D_KEEP_MAIN`. The `main()` of the renderer is renamed on the way, the game keeps its
+own in `app/opencnc3d.cpp`, and `app/eyes_main.cpp` starts `cnc_eyes`.
 
 `game/make-build.sh` takes the destination as its first argument and reads the baked data
 from `OPENCNC3D_DATA`. The Windows zip expands to `OpenCNC3D-windows-<commit>/`, whose one

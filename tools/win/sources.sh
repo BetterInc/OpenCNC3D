@@ -71,7 +71,10 @@ WIN_NET_C="net/lockstep.c net/net_udp.c net/netmatch.c net/netbeacon.c net/roomc
 WIN_HTTP_C="launcher/lnet.c launcher/ljson.c"
 
 # The C++ half.
-WIN_EYES_CPP="game/cnc_eyes.cpp"
-WIN_APP_CPP="app/opencnc3d.cpp"
+# The renderer is a list of its own, game/eyes_sources.txt, because every platform compiles
+# the same files with its own flags. tools/build-parts.sh reads it.
+WIN_EYES_CPP=$(. tools/build-parts.sh; part_sources . game/eyes_sources.txt) || exit 1
+# So is the menu and game program.
+WIN_APP_CPP=$(. tools/build-parts.sh; part_sources . app/oc3d_sources.txt) || exit 1
 
 WIN_MENU_CPP="menu/enhanced_menu.cpp menu/map_import_ui.cpp"
