@@ -10,9 +10,18 @@ For macOS installation and Apple Silicon startup, see the [Mac launch instructio
 
 ## Linux
 
-There are packages for Debian 12 and 13, Ubuntu 24.04 and 26.04, and Arch, all 64-bit.
+The easiest way is the **AppImage**: one file that runs without installing, on Ubuntu 22.04
+or newer, Debian 12 or newer, Fedora, openSUSE, Arch and most others of that age. Make it
+executable and start it:
+
+```sh
+chmod +x OpenCNC3D-*-x86_64.AppImage
+./OpenCNC3D-*-x86_64.AppImage
+```
+
+There are also packages for Debian 12 and 13, Ubuntu 24.04 and 26.04, and Arch, all 64-bit.
 With Docker, one command builds a package and tests it on a clean system. Name your own
-release:
+release; `debian:12` makes the AppImage too:
 
 ```sh
 tools/linux/package-all.sh debian:12      # or debian:13, ubuntu:24.04, ubuntu:26.04, archlinux:latest

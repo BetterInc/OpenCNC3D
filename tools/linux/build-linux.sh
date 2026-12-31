@@ -105,13 +105,16 @@ done
 CXXFLAGS="-std=c++14 -O2 -g -fno-var-tracking -fms-extensions -fpermissive"
 INT64='-D__int64=long long'
 
-echo "== renderer"
+echo "== renderer (cnc_eyes.cpp, about 3 minutes with no output but warnings)"
+date "+   started %H:%M:%S"
 # One object serves both programs, because this file takes minutes. Its main() is made
 # weak: opencnc3d.o has a main() of its own, which wins, and cnc_eyes uses this one.
 $CXX $CXXFLAGS "$INT64" -DOPENCNC3D_NO_MAIN -DOPENCNC3D_KEEP_MAIN \
      $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" \
      -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes.o"
 objcopy --weaken-symbol=main "$OBJ/cnc_eyes.o"
+date "+   finished %H:%M:%S"
+echo "== menu and game program"
 $CXX $CXXFLAGS "$INT64" \
      $CDEFS $INC -I"$HDR" -c "$WIN_APP_CPP" -o "$OBJ/opencnc3d.o"
 

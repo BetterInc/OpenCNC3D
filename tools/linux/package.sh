@@ -30,6 +30,7 @@ case " $ID ${ID_LIKE:-} " in
 esac
 
 if [ $DEPS -eq 1 ]; then
+    echo "== installing the build tools"
     [ "$(id -u)" -eq 0 ] || { echo "--install-deps needs root" >&2; exit 1; }
     if [ $KIND = deb ]; then
         export DEBIAN_FRONTEND=noninteractive

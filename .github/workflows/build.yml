@@ -1,5 +1,5 @@
 # One run for every system. Linux: a package per distribution release, built and then
-# installed on a clean system; publishing a GitHub release attaches them to it. Windows and
+# installed on a clean system, and an AppImage for the rest; publishing a GitHub release attaches them to it. Windows and
 # macOS: compile only, so that a change made for Linux cannot break them unseen. Their
 # release packages come from tools/release.sh.
 name: Build
@@ -65,6 +65,7 @@ jobs:
           path: |
             dist/linux/*.deb
             dist/linux/*.pkg.tar.*
+            dist/linux/*.AppImage
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -91,7 +92,7 @@ jobs:
             libraries: tools/win/setup-toolchain.sh
             build: tools/win/build-win.sh
           - name: macOS
-            runner: macos-15
+            runner: macos-latest
             tools: brew install cmake ninja
             libraries: tools/mac/setup-sdl-mac.sh
             build: app/build.sh && tools/mac/build-brain-mac.sh

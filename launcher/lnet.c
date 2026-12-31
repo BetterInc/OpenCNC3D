@@ -922,6 +922,19 @@ static void ln_curl_err(char *err, int errlen, CURLcode rc, long status,
     snprintf(err, (size_t)errlen, "%s", detail && *detail ? detail : curl_easy_strerror(rc));
 }
 
+/* A handle that trusts the certificates of the system it runs on. A distribution's own
+ * libcurl knows where they are. The AppImage carries Debian's, which looks only where
+ * Debian keeps them, so its AppRun finds the file and names it in SSL_CERT_FILE. */
+static CURL *ln_curl_new(void)
+{
+    CURL *c = curl_easy_init();
+#if defined(__linux__)
+    const char *ca = getenv("SSL_CERT_FILE");
+    if (c && ca && *ca) curl_easy_setopt(c, CURLOPT_CAINFO, ca);
+#endif
+    return c;
+}
+
 char *ln_get_text(const char *url, const char *key, long cap, char *err, int errlen)
 {
     return ln_get_text_reach(url, key, cap, NULL, err, errlen);
@@ -930,7 +943,7 @@ char *ln_get_text(const char *url, const char *key, long cap, char *err, int err
 char *ln_get_text_reach(const char *url, const char *key, long cap, int *unreached, char *err,
                         int errlen)
 {
-    CURL *c = curl_easy_init();
+    CURL *c = ln_curl_new();
     struct curl_slist *hdrs;
     LN_Sink sink;
     char detail[CURL_ERROR_SIZE];
@@ -1000,7 +1013,7 @@ char *ln_get_text_reach(const char *url, const char *key, long cap, int *unreach
 char *ln_post_text(const char *url, const char *key, const char *body,
                    const char *content_type, long cap, char *err, int errlen)
 {
-    CURL *c = curl_easy_init();
+    CURL *c = ln_curl_new();
     struct curl_slist *hdrs = NULL;
     LN_Sink sink;
     char detail[CURL_ERROR_SIZE];
@@ -1073,7 +1086,7 @@ char *ln_post_text(const char *url, const char *key, const char *body,
 int ln_get_file(const char *url, const char *key, const char *path, LN_Progress cb,
                 void *user, char *err, int errlen)
 {
-    CURL *c = curl_easy_init();
+    CURL *c = ln_curl_new();
     struct curl_slist *hdrs;
     LN_FileSink sink;
     char part[1200], detail[CURL_ERROR_SIZE];
@@ -1268,7 +1281,7 @@ int ln_get_range(const char *url, const char *key, const char *part, long long o
     s.cb = cb;
     s.user = user;
 
-    c = curl_easy_init();
+    c = ln_curl_new();
     if (!c) {
         fclose(s.f);
         return ln_range_err(LN_RANGE_NOCONNECT, url, 0, stall_secs, 0, err, errlen);
