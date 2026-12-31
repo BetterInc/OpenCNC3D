@@ -54796,7 +54796,9 @@ void game_shutdown(void)
     memledger_shutdown_note();   /* a test switch: what this mission left behind (memledger_gl.h) */
 }
 
-#ifndef OPENCNC3D_NO_MAIN
+/* OPENCNC3D_KEEP_MAIN, beside NO_MAIN, is one object for both programs: the library with
+   this main() still in it. tools/linux/build-linux.sh then weakens the symbol. */
+#if !defined(OPENCNC3D_NO_MAIN) || defined(OPENCNC3D_KEEP_MAIN)
 /* The standalone renderer, kept exactly as it was from the outside: same flags, same
    headless modes, same exit codes. It is now one caller of the four calls above, so
    every gate that runs ./cnc_eyes is also a test of the seam the menu uses. */

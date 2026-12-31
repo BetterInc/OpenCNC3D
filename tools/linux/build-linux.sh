@@ -100,16 +100,18 @@ done
 # and cnc_eyes.cpp also blanks the macro itself before including the brain header.
 # __int64 is kept as its own quoted argument: it has to be one argv element
 # ("-D__int64=long long"), and an unquoted variable would split on the space.
-CXXFLAGS="-std=c++14 -O2 -g -fms-extensions -fpermissive"
+# -fno-var-tracking: with it cnc_eyes.cpp took 177 s and 3.6 GB in GCC 12, without it
+# 279 s and 3.9 GB. Backtraces keep functions and lines; a debugger shows fewer locals.
+CXXFLAGS="-std=c++14 -O2 -g -fno-var-tracking -fms-extensions -fpermissive"
 INT64='-D__int64=long long'
 
 echo "== renderer"
-$CXX $CXXFLAGS "$INT64" -DOPENCNC3D_NO_MAIN \
+# One object serves both programs, because this file takes minutes. Its main() is made
+# weak: opencnc3d.o has a main() of its own, which wins, and cnc_eyes uses this one.
+$CXX $CXXFLAGS "$INT64" -DOPENCNC3D_NO_MAIN -DOPENCNC3D_KEEP_MAIN \
      $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" \
-     -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes_lib.o"
-$CXX $CXXFLAGS "$INT64" \
-     $CDEFS -include "$ROOT/game/opencnc3d_build.h" $INC -I"$HDR" \
-     -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes_main.o"
+     -c "$WIN_EYES_CPP" -o "$OBJ/cnc_eyes.o"
+objcopy --weaken-symbol=main "$OBJ/cnc_eyes.o"
 $CXX $CXXFLAGS "$INT64" \
      $CDEFS $INC -I"$HDR" -c "$WIN_APP_CPP" -o "$OBJ/opencnc3d.o"
 
@@ -117,8 +119,8 @@ $CXX $CXXFLAGS "$INT64" \
 LIBS="$(sdl2-config --libs) -lGL -lz -lcurl -ldl -lm"
 
 echo "== link"
-$CXX -o "$OUT/cnc_eyes" "$OBJ/cnc_eyes_main.o" $COBJ $LIBS
-$CXX -o "$OUT/opencnc3d" "$OBJ/opencnc3d.o" "$OBJ/cnc_eyes_lib.o" $COBJ $LIBS
+$CXX -o "$OUT/cnc_eyes" "$OBJ/cnc_eyes.o" $COBJ $LIBS
+$CXX -o "$OUT/opencnc3d" "$OBJ/opencnc3d.o" "$OBJ/cnc_eyes.o" $COBJ $LIBS
 
 echo "== netcheck"
 $CC -std=gnu89 -O2 -g -Wall $PATHMAP -o "$OUT/netcheck" \
@@ -152,7 +154,24 @@ if [ $DO_BRAIN -eq 1 ]; then
             rm -rf "$BUILD"
         fi
     fi
-    JOBS=$(nproc 2>/dev/null || echo 4)
+    # One job per core, but no more than one per 2 GB of memory that is free now, or
+    # that the container allows. BUILD_JOBS overrides it.
+    JOBS=${BUILD_JOBS:-}
+    if [ -z "$JOBS" ]; then
+        JOBS=$(nproc 2>/dev/null || echo 2)
+        MEM_KB=$(awk '/^MemAvailable:/{print $2}' /proc/meminfo 2>/dev/null || true)
+        LIMIT=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || echo max)
+        case "$LIMIT" in
+            ''|*[!0-9]*) ;;
+            *) LIMIT=$((LIMIT / 1024))
+               if [ "$LIMIT" -lt "${MEM_KB:-$((LIMIT + 1))}" ]; then MEM_KB=$LIMIT; fi ;;
+        esac
+        if [ -n "$MEM_KB" ]; then
+            MOST=$((MEM_KB / 2097152)); [ "$MOST" -ge 1 ] || MOST=1
+            [ "$JOBS" -le "$MOST" ] || JOBS=$MOST
+        fi
+    fi
+    echo "   compiling with $JOBS job(s)"
     cmake -S brain/vanilla -B "$BUILD" \
           -DCMAKE_BUILD_TYPE=RelWithDebInfo \
           -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
