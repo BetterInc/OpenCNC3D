@@ -39961,6 +39961,50 @@ static void script_tick(int nticks)
 #include "memledger_gl.h"      /* the ledger's texture count and its line at a mission's end */
 #include "memledger_scene.h"   /* the memory ledger's scene readings, for the memledger verb */
 
+/* script_line's verbs are compiled as one function per group of neighbouring verbs,
+   because one 7,000-line function cost the compiler minutes and gigabytes. Each group is
+   a piece of the same if / else-if chain, in the same order. A group that does not know
+   the verb clears script_verb_mine_ and script_line asks the next; a group that knows it
+   returns what script_line returns. They take script_line's own locals by reference, and
+   must never be inlined back into one function. */
+#if defined(__GNUC__) || defined(__clang__)
+#define SCRIPT_VERB_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#define SCRIPT_VERB_NOINLINE __declspec(noinline)
+#else
+#define SCRIPT_VERB_NOINLINE
+#endif
+#define SCRIPT_VERB_PARAMS char*& line, SDL_Window*& win, int& fbw, int& fbh, char*& p, char*& nl, \
+                           char (&cmd)[32], int& n, char*& arg, bool& script_verb_mine_
+#define SCRIPT_VERB_ARGS line, win, fbw, fbh, p, nl, cmd, n, arg, script_verb_mine_
+static bool script_verbs_00_echo(SCRIPT_VERB_PARAMS);
+static bool script_verbs_01_zoom(SCRIPT_VERB_PARAMS);
+static bool script_verbs_02_sbrshade(SCRIPT_VERB_PARAMS);
+static bool script_verbs_03_terrpaint(SCRIPT_VERB_PARAMS);
+static bool script_verbs_04_edgecover(SCRIPT_VERB_PARAMS);
+static bool script_verbs_05_m3lod(SCRIPT_VERB_PARAMS);
+static bool script_verbs_06_silodump(SCRIPT_VERB_PARAMS);
+static bool script_verbs_07_rclick(SCRIPT_VERB_PARAMS);
+static bool script_verbs_08_orderqdump(SCRIPT_VERB_PARAMS);
+static bool script_verbs_09_remission(SCRIPT_VERB_PARAMS);
+static bool script_verbs_10_fields(SCRIPT_VERB_PARAMS);
+static bool script_verbs_11_evhcscreen(SCRIPT_VERB_PARAMS);
+static bool script_verbs_12_watch(SCRIPT_VERB_PARAMS);
+static bool script_verbs_13_shroudsoft(SCRIPT_VERB_PARAMS);
+static bool script_verbs_14_wrenchdump(SCRIPT_VERB_PARAMS);
+static bool script_verbs_15_spydump(SCRIPT_VERB_PARAMS);
+static bool script_verbs_16_blowup(SCRIPT_VERB_PARAMS);
+static bool script_verbs_17_zoom(SCRIPT_VERB_PARAMS);
+static bool script_verbs_18_shroudcache(SCRIPT_VERB_PARAMS);
+static bool script_verbs_19_stagepos(SCRIPT_VERB_PARAMS);
+static bool script_verbs_20_mottledump(SCRIPT_VERB_PARAMS);
+static bool script_verbs_21_radarcolour(SCRIPT_VERB_PARAMS);
+static bool script_verbs_22_shot(SCRIPT_VERB_PARAMS);
+static bool script_verbs_23_ra3dprobe(SCRIPT_VERB_PARAMS);
+static bool script_verbs_24_optvis(SCRIPT_VERB_PARAMS);
+static bool script_verbs_25_opttex(SCRIPT_VERB_PARAMS);
+static bool script_verbs_26_emclick(SCRIPT_VERB_PARAMS);
+
 static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
 {
     char* p = line;
@@ -40072,6 +40116,66 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         if (ga_script_verb(cmd, arg, fbw, fbh, &g_scriptFails)) return true;
     }
 
+    /* Every other verb: the groups below, asked in the chain's own order. */
+    bool script_verb_mine_ = true;
+    bool script_verb_more_ = true;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_00_echo(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_01_zoom(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_02_sbrshade(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_03_terrpaint(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_04_edgecover(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_05_m3lod(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_06_silodump(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_07_rclick(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_08_orderqdump(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_09_remission(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_10_fields(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_11_evhcscreen(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_12_watch(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_13_shroudsoft(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_14_wrenchdump(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_15_spydump(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_16_blowup(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_17_zoom(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_18_shroudcache(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_19_stagepos(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_20_mottledump(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_21_radarcolour(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_22_shot(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_23_ra3dprobe(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_24_optvis(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    script_verb_mine_ = true; script_verb_more_ = script_verbs_25_opttex(SCRIPT_VERB_ARGS);
+    if (script_verb_mine_) return script_verb_more_;
+    return script_verbs_26_emclick(SCRIPT_VERB_ARGS);   /* the last group also answers an unknown verb */
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_00_echo(SCRIPT_VERB_PARAMS)
+{
     if (!strcmp(cmd, "echo")) {
         printf("ECHO|%s\n", arg);
     } else if (!strcmp(cmd, "codex")) {
@@ -40334,7 +40438,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                    g_ambHudLastClip >= 0 ? g_ambNames[g_ambHudLastClip] : "none",
                    uc_hit(x, y, g_fbW, g_fbH, NULL));
         }
-    } else if (!strcmp(cmd, "zoom")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_01_zoom(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "zoom")) {
         /* "min" and "max" mean least and most MAGNIFICATION in both modes, which is the
            far and the near distance respectively under CAM_N64: the console's number
            runs the other way from ours and the script should not have to know that.
@@ -40580,7 +40690,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         printf("PADCHECK|summary|buildings=%d|buried=%d|lifted=%d|maxlift=%d|flat=%d\n",
                nb, nburied, nlifted, maxlift, nflat);
         fflush(stdout);
-    } else if (!strcmp(cmd, "sbrshade")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_02_sbrshade(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "sbrshade")) {
         /* sbrshade X Y -- the baked terrain LIGHT at one corner, built on demand.
            GATE/PROOF ONLY, and it exists because the shading is this brush's entire
            visual read: raising ground and leaving g_shadeReady set means the ground
@@ -40862,7 +40978,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         /* GATE ONLY: pin the no-go overlay, so a screenshot of it needs no keypress. */
         g_nogoPin = (!arg || !*arg || atoi(arg) != 0);
         printf("EDITNOGO|%d\n", g_nogoPin ? 1 : 0);
-    } else if (!strcmp(cmd, "terrpaint")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_03_terrpaint(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "terrpaint")) {
         /* terrpaint NAME X Y [LEN] -- arm a template by name and stroke it eastward, so
            a screenshot can show painted ground without a hand on the mouse. */
         char nm[32] = {0}; int px = 0, py = 0, len = 1;
@@ -41116,7 +41238,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                    fs_overhang_top(&got, &use, 0), fs_overhang_bottom(&got, &use, 0),
                    fs_overhang_top(&got, &use, a[8]), fs_overhang_bottom(&got, &use, a[10]));
         } else { printf("SCRIPT|winfit wants 14 numbers\n"); g_scriptFails++; }
-    } else if (!strcmp(cmd, "edgecover")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_04_edgecover(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "edgecover")) {
         /* edgecover RX RY WW WH DW DH -- edge_cover_decide's answer for a pointer SDL says
            has left the window, at RX,RY points from the window's corner, over a window of
            WW x WH points drawn at DW x DH pixels: whether it presses the bottom edge (a
@@ -41390,7 +41518,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                    ci >= 0 ? (int)(g_m3[mi].clip[ci].flags & 1u) : -1);
             if (ci < 0) g_scriptFails++;
         }
-    } else if (!strcmp(cmd, "m3lod")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_05_m3lod(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "m3lod")) {
         /* Pin every 3D soldier to one level of detail: "auto", "full", or 1.. (the
            coarser levels). For comparing levels on one frame; a live game is always auto. */
         if (!strcmp(arg, "auto"))      g_m3ForceLod = -2;
@@ -41639,7 +41773,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         fflush(stdout);
     } else if (!strcmp(cmd, "bservicedump")) {
         bservice_dump();
-    } else if (!strcmp(cmd, "silodump")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_06_silodump(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "silodump")) {
         /* Which image of the silo's fill book each SILO is showing, and why. `state` is
            the cartridge's own arm; -1 there means the renderer fell back to the clock,
            which is the pre-v0.5.9 behaviour and is what this verb exists to catch. */
@@ -41893,7 +42033,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
             clamp_camera(fbw, fbh);
             print_cam(cmd);
         } else { printf("SCRIPT|%s wants COL ROW\n", cmd); g_scriptFails++; }
-    } else if (!strcmp(cmd, "rclick")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_07_rclick(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "rclick")) {
         float c, r;
         char mods[8] = {0};
         const int got = sscanf(arg, "%f %f %7s", &c, &r, mods);
@@ -42155,7 +42301,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                 }
             }
         } else { printf("SCRIPT|actcell wants CELLX CELLY [sca]\n"); g_scriptFails++; }
-    } else if (!strcmp(cmd, "orderqdump")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_08_orderqdump(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "orderqdump")) {
         /* NOT "queuedump". The SIDEBAR build queue owned that name first, and its
            dispatcher is consulted BEFORE this chain and returns true for it, so every
            queuedump in a script printed SBQUEUEDUMP and this arm never ran at all. */
@@ -42406,7 +42558,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                 g_scriptFails++;
             }
         }
-    } else if (!strcmp(cmd, "remission")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_09_remission(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "remission")) {
         /* remission [SCEN [PACK]] -- end this mission and start the next one, IN THIS
            PROCESS. GATE ONLY, like superrecharge: no key, no menu, no command-line
            switch.
@@ -42647,7 +42805,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                g_crateMesh[0], g_crateMesh[1],
                (g_crateMesh[0] >= 0 && g_crateMesh[1] >= 0) ? "cube" : "sprite");
         fflush(stdout);
-    } else if (!strcmp(cmd, "fields")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_10_fields(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "fields")) {
         /* fields 0|1 -- draw the field overlays or not, as `crates` does for the crates:
            the gate's control leg. The brain still reports every cell and fielddump still
            lists them. */
@@ -42954,7 +43118,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                 printf("\n");
             }
         }
-    } else if (!strcmp(cmd, "evhcscreen")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_11_evhcscreen(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "evhcscreen")) {
         /* where each remastered vehicle stands on screen in the frame just drawn, so a
            picture can be cropped to it: EVHCSCR|TYPE|id=|house=|scr=COL,ROW */
         for (size_t i = 0; i < g_objects.size(); i++) {
@@ -43223,7 +43393,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                 if (!ok) g_scriptFails++;
             }
         } else { printf("SCRIPT|expectcell wants TYPE NTH CX CY\n"); g_scriptFails++; }
-    } else if (!strcmp(cmd, "watch")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_12_watch(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "watch")) {
         /* watch TYPE NTH TICKS -- run the sim and print the cell every time it changes,
            which is the frame-by-frame evidence that a unit walked rather than teleported. */
         char type[32] = {0};
@@ -43466,7 +43642,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         g_shroudRimOn = atoi(arg) ? 1 : 0;
         g_shroudCornersDirty = 1;
         printf("RIM|on=%d\n", g_shroudRimOn);
-    } else if (!strcmp(cmd, "shroudsoft")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_13_shroudsoft(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "shroudsoft")) {
         /* shroudsoft 0|1 -- pick the hard per-cell squares or the N64 vertex fade,
            for A/B screenshots inside one run of one binary. */
         g_shroudSoft = atoi(arg) ? 1 : 0;
@@ -43708,7 +43890,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
             }
         } else { printf("SCRIPT|hurtunit wants TYPE [N] [DAMAGE]\n"); g_scriptFails++; }
         fflush(stdout);
-    } else if (!strcmp(cmd, "wrenchdump")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_14_wrenchdump(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "wrenchdump")) {
         /* TWO LISTS, deliberately. The second is every wrench the NEXT frame will draw,
            from the same collector the draw pass uses, so it cannot claim an undrawn one.
            The first is every building carrying either engine bit whether it draws or not,
@@ -43947,7 +44135,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         }
         printf("GROUPDUMP-END\n");
         fflush(stdout);
-    } else if (!strcmp(cmd, "spydump")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_15_spydump(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "spydump")) {
         /* WHAT A SPY SHOWS (spyinfo_mod.h). First every building that carries anything to
            show, drawn or not, with the brain's own numbers; then what was drawn: in the 3D
            modes from the collector the NEXT frame draws with, in Classic from what the LAST
@@ -44207,7 +44401,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
             printf("ROSTER|%d|name=%s|colour=%d|house=%d|kills=%d|defeated=%d\n",
                    i, rr[i].name, rr[i].colour, rr[i].house, rr[i].kills, rr[i].defeated);
         fflush(stdout);
-    } else if (!strcmp(cmd, "blowup")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_16_blowup(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "blowup")) {
         /* blowup PID -- destroy one player's house, the way a surrender or a departure
            without AI Takeover does. 0 is this machine's own player; a network seat is
            its index plus one, the same key the departure block uses. */
@@ -44455,7 +44655,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                c ? c->u0 : -1, c ? c->v0 : -1, slot,
                slot >= 0 ? x0 / at.uw : -1.0f, slot >= 0 ? y0 / at.uh : -1.0f,
                sea, c ? c->holes : -1);
-    } else if (!strcmp(cmd, "zoom")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_17_zoom(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "zoom")) {
         /* zoom N -- N wheel steps out (negative = in), so the black-on-zoom-out report
            can be reproduced without a hand on the wheel. */
         int n = 0;
@@ -44699,7 +44905,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         if (g_fpOn > 0 && g_fpFrames) fprof_flush();
         else printf("FRAMEPROF|off\n");
         fflush(stdout);
-    } else if (!strcmp(cmd, "shroudcache")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_18_shroudcache(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "shroudcache")) {
         /* shroudcache [reset] -- what the shroud's kept copies did since the last reset
            (shroud_mod.h, OPENCNC3D_SHROUD_CACHE): each pair is built/kept, fogtex is the
            fog field texture sent/not sent, and under verify checks/mismatches count the
@@ -44973,7 +45185,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                 }
             }
         }
-    } else if (!strcmp(cmd, "stagepos")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_19_stagepos(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "stagepos")) {
         /* THE ENGINE'S STAGE COUNTER BESIDE THE SMOOTHED ONE. The rigs that animate off
            dostage clamp and fold their frames, so a gate cannot see the ramp by reading
            the frame alone -- it lands on a plateau. This shows the ramp itself. Same
@@ -45208,7 +45426,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         printf("DECALENH|path=%s|have=%d|on=%d|dial=%d|enhanced=%d|theater=%d|cells=%d|cell=%d\n",
                g_deStat.path ? "enh" : "none", g_deHave ? 1 : 0, g_deOn ? 1 : 0,
                g_fx.decal_enh, g_fx.enabled ? 1 : 0, g_theater, g_deStat.cells, g_deCell);
-    } else if (!strcmp(cmd, "mottledump")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_20_mottledump(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "mottledump")) {
         printf("MOTTLE|theater=%s|bank=%s|materials=%d|available=%d|drawn=%d|density=%.5f|strength=%.5f\n",
                g_pack.theater, g_mottlePath.c_str(), (int)g_mottle.size(),
                g_mottleActive ? 1 : 0, g_mottleDrawn, g_fx.mottle_density, g_fx.mottle_strength);
@@ -45458,7 +45682,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
     } else if (!strcmp(cmd, "minimapoff")) {
         sb_set_radar(false);
         printf("MINIMAP|off\n");
-    } else if (!strcmp(cmd, "radarcolour")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_21_radarcolour(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "radarcolour")) {
         /* THE COLOUR THE RADAR WOULD PAINT ONE CELL, and which atlas that came off.
            The radar only paints when the engine says the player has radar, so on a
            mission that has none the panel draws the house emblem and no picture gate can
@@ -45690,7 +45920,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
         std::sort(ms.begin(), ms.end());
         printf("FRAMEBENCH|n=%d|median=%.2f|p90=%.2f\n", n, ms[ms.size() / 2],
                ms[(ms.size() * 9) / 10]);
-    } else if (!strcmp(cmd, "shot")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_22_shot(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "shot")) {
         int dw = fbw, dh = fbh;
         SDL_GL_GetDrawableSize(win, &dw, &dh);
         /* A scripted shot of a PLAYTEST is the live frame: the game confined to the
@@ -45943,7 +46179,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                    r.name, r.frame, r.ghost, r.trans, r.x0, r.y0, r.x1, r.y1);
         }
         fflush(stdout);
-    } else if (!strcmp(cmd, "ra3dprobe")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_23_ra3dprobe(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "ra3dprobe")) {
         /* What the last Red Alert 3D frame's sprite pass drew (ra3d_sprites_mod.h): its
            cards, the Tesla bolt's pieces among them, and the building parts an imported
            model stood in for. Run it after a `shot`. */
@@ -46190,7 +46432,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                FX_MODE_NAME[g_gmwTarget], g_gmwFrozen, g_gmwSnapW, g_gmwSnapH,
                g_gmwFontW, g_gmwFontH);
         fflush(stdout);
-    } else if (!strcmp(cmd, "optvis")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_24_optvis(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "optvis")) {
         const DOPT_Profile* ovp = &g_optState.vis.prof[g_optState.vis.mode >= 0
                                                         && g_optState.vis.mode < DOPT_MODE_COUNT
                                                         ? g_optState.vis.mode : 0];
@@ -46392,7 +46640,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
                            dopt_item_label(&g_optState, i), x, y, w, h);
         }
         fflush(stdout);
-    } else if (!strcmp(cmd, "opttex") || !strcmp(cmd, "optinf") || !strcmp(cmd, "optpersp")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_25_opttex(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "opttex") || !strcmp(cmd, "optinf") || !strcmp(cmd, "optpersp")) {
         /* One verb per drop list, sharing every leg: `opttex` drives the terrain row and
            `optinf` the infantry one, so a gate can say which it means. */
         const int g_optTexRow = !strcmp(cmd, "optinf")   ? DOPT_VE_INFSET
@@ -46690,7 +46944,13 @@ static bool script_line(char* line, SDL_Window* win, int fbw, int fbh)
             printf("SCRIPT|optrow|no such visible row '%s'\n", arg ? arg : "");
             g_scriptFails++;
         }
-    } else if (!strcmp(cmd, "emclick")) {
+    } else { script_verb_mine_ = false; }
+    return true;
+}
+
+static SCRIPT_VERB_NOINLINE bool script_verbs_26_emclick(SCRIPT_VERB_PARAMS)
+{
+    if (!strcmp(cmd, "emclick")) {
         /* emclick LABEL: press and release the Enhanced dialog's seat with that label the
            way the pointer does (em_to_legacy, the seat's own action), where optclick aims at
            the 1995 rectangle underneath. */
@@ -46971,116 +47231,32 @@ static int ai_level_from_name(const char* value)
 
 static int g_cliNoSky=0,g_cliNoContact=0;
 
-int game_parse_args(int argc, char** argv, GameOpts* out)
+/* THE THREE LONGEST FUNCTIONS OF THIS FILE, IN PIECES: game_parse_args, game_boot and
+   game_loop. A function of thousands of lines is what costs the compiler its memory here.
+   Each piece is a run of the function's own lines moved out unchanged, at the indentation
+   it had, and handed the function's locals by reference under their own names.
+   NOT INLINED, or the compiler would put the function back together. */
+#ifndef GAME_SPLIT_NOINLINE
+#if defined(__GNUC__) || defined(__clang__)
+#define GAME_SPLIT_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#define GAME_SPLIT_NOINLINE __declspec(noinline)
+#else
+#define GAME_SPLIT_NOINLINE
+#endif
+#endif
+
+/* The argument chain, cut in three between two of its arms. -1: no arm here took argv[i].
+   0: one did. 2: one did and refused it, which is game_parse_args' own `return 2`. */
+static GAME_SPLIT_NOINLINE int game_parse_args_a(const int argc, char** const argv,
+        const char*& dylib, const char*& dir, const char*& content, const char*& scen,
+        const char*& packarg, int& build, const char*& shot, const char*& script, bool& radar_off,
+        bool& picktest, int& reskin, int& skirmish, int& side, int& ai_count, int& credits,
+        int& mp_tiberium, int& mp_crates, int& mp_super, int& mp_aitake, int& mp_shortgame,
+        int& mp_gun_game, int& rally, int& rally_laps, int& mp_units, int& edit, int& ra3d,
+        int& seed, int& shroud_regrow, int& ctf, int& ai_difficulty, int (&ai_levels)[8],
+        int (&countries)[8], int (&colours)[8], int (&start_wp)[8], int& i)
 {
-    /* the crash lines first: both programs come here before SDL or a window exists */
-    crash_stage_install();
-    /* TIER 2. The dials get their shipped values BEFORE argv is read, so --gfx
-       overrides a default instead of a default overriding --gfx. Note the master
-       switch in fx_defaults is OFF: nothing on the gate path passes --gfx and nothing
-       on the gate path presses F5, so every existing gate keeps drawing the picture
-       it has always drawn.
-       Red Alert's Enhanced HUD/tree/grass feature defaults when --ra3d is present; the
-       shared visual values still come from fx_defaults. */
-    for (int i = 1; i < argc; i++)
-        if (!strcmp(argv[i], "--ra3d")) fx_red_alert_dials(1);
-    fx_defaults(&g_fx);
-
-    /* THE SHIPPED LAYOUT FIRST, THE DEV TREE SECOND, and this is what lets the game be
-       double-clicked with no arguments at all.
-       Every other data default here is already a bare name resolved against the working
-       directory -- cameos.pack, dossidebar.pack, efx.pack and the rest -- so a package
-       that has them beside the binary just works. These two were the exceptions: they
-       pointed into `../brain/`, which exists in the development tree and in no release.
-       That single fact is why every shipped build has needed a launcher script to pass
-       `--dir` and `--content`, and why the project owner ended up looking at four .bat files and
-       asking which one was the game.
-       Probed rather than switched on a build flag, so one binary serves both layouts. */
-    const char* dylib   = NULL;   /* NULL -> probe, see find_brain() */
-    const char* dir     = dir_exists("missions")     ? "missions/"
-                                                     : "../brain/missions/";
-    const char* content = dir_exists("content")      ? "content/"
-                                                     : "../brain/stubcontent/";
-    const char* scen    = "SCB01EA";
-    const char* packarg = NULL;
-    const char* camarg  = NULL;
-    bool dumpobj = false;
-    const char* posetest = NULL;
-    int build           = 1;
-    const char* shot    = NULL;
-    const char* script  = NULL;
-    const char* cameos  = "cameos.pack";
-    const char* dospack = "dossidebar.pack";
-    const char* dosinf  = "dosinfantry.pack";   /* --nodosinf keeps the N64 art */
-    /* Construction default is the N64 look (mesh assembles section by section, no
-       pack needed). --dosmake FILE opts into the 1995 MAKE.SHP scaffold instead. */
-    const char* dosmake = NULL;
-    const char* efxpack = "efx.pack";
-    const char* efxenhpack = "efx_enh.pack";   /* the remastered art, Enhanced only */
-    const char* verdictpack = "verdict.pack";
-    const char* dostib  = "dostib.pack";  /* the cartridge's real tiberium art */
-    const char* tib3d   = "tib3d.pack";   /* solid crystals, Enhanced only     */
-    /* The authored vehicle art set. A DIRECTORY rather than a file: a model is
-       installed by dropping models3d/<TYPE>.c3m into it, and nothing has to be
-       registered anywhere for the renderer to find it. */
-    const char* models3d = "";            /* authored vehicles, Enhanced only   */
-    const char* sky3d   = "sky.pack";     /* the sky they are lit by            */
-    /* Ground variation on plain terrain, Enhanced only. Named like the other art packs
-       so a folder that has one picks it up with nothing passed; a folder without one is
-       silent and behaves exactly as it did. */
-    const char* mottle  = "mottle.pack";
-    int texset = -1;                      /* --texset: <0 leaves the cartridge's */
-    int enhanced_player = 0;              /* --enhanced: the whole player picture */
-    const char* doscrate = "doscrate.pack"; /* the two bonus-crate overlays    */
-    const char* smudge  = "smudge.pack";  /* scorch marks, craters, building aprons */
-    const char* dosdata = "dosdata";   /* the 1995 sound archives                */
-    const char* audiowav = NULL;       /* record the mix instead of playing it   */
-    int nosound = 0;
-    int musicvol = 255, soundvol = 255; /* the 1995 Game Controls sliders, 0..255 */
-    int musicvol_set = 0;   /* did the caller name a music volume? see the script block */
-
-    bool radar_off = false, radar_strict = false, radar_force = false;
-    bool picktest       = false;
-    int shot_ticks      = 0;
-    int fbw = 1280, fbh = 720;
-    int sizeGiven = 0;   /* --w/--h were passed, so do not choose a default */
-    int reskin = 0;
-    /* SKIRMISH, off unless asked for. The defaults are the 1995 lobby's own: bases on,
-       tiberium on, crates off, superweapons on, and a tech level that opens the whole
-       build list, because a skirmish has no campaign to unlock it. */
-    int skirmish = 0, side = 0, ai_count = 1, credits = 5000;
-    int mp_tiberium = 1, mp_crates = 0, mp_super = 1, mp_bases = 1;
-    /* Both of these are lobby checkboxes with no command line behind them, which left
-       the two things they change -- what happens to a house whose player walks out, and
-       whether a defenceless base is finished -- reachable only by two people and a
-       screen. The gates need them from a script. */
-    int mp_aitake = 0, mp_shortgame = 0, mp_gun_game = 0;
-    int rally = 0, rally_laps = 0;
-    /* MEASURED ACROSS EVERY SHIPPED SKIRMISH MAP AND BOTH START POSITIONS, not chosen.
-       The engine scatters the escort within about four cells of the MCV, and any unit that
-       lands inside the 3x3 Construction Yard pad makes the player's first click do nothing.
-       Sweeping the nine maps at both starts: 0 leaves 17 of 18 starts deployable, 1 leaves
-       10, 2 leaves 9, 5 leaves 4, and 6 or more leaves NONE. There is no universally safe
-       value and no map-side fix, so the default is the measured best and the rest is made
-       legible instead: the cursor shows a refused deploy and the order mark no longer
-       claims the click was accepted. */
-    int mp_units = 0;
-    int edit = 0;
-    int ra3d = 0;
-    int seed = 0, shroud_regrow = 0, ctf = 0, ai_difficulty = 0;
-    int ai_levels[8];
-    for (int w = 0; w < 8; ++w) ai_levels[w] = -1;
-    int countries[8], colours[8];
-    for (int w = 0; w < 8; w++) countries[w] = colours[w] = -1;
-    int start_wp[8];
-    /* SEAT ORDER BY DEFAULT: seat w starts on start w unless --start says otherwise. This
-       is the command line's rule and it is what every skirmish gate's world is built on;
-       -1 ("unpicked, deal it at random") is the LOBBY's word and arrives only from there.
-       Defaulting to -1 here moved both bases in every scripted skirmish
-       and G135's eight-thousand-tick fight never happened. */
-    for (int w = 0; w < 8; w++) start_wp[w] = w;
-
-    for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--dylib") && i + 1 < argc)        dylib = argv[++i];
         else if (!strcmp(argv[i], "--ra3d"))                    ra3d = 1;
         else if (!strcmp(argv[i], "--dir") && i + 1 < argc)     dir = argv[++i];
@@ -47246,6 +47422,20 @@ int game_parse_args(int argc, char** argv, GameOpts* out)
            i.e. the plain modulate this build drew before the tint was recovered. The
            one-flag A/B for the warm shadow, and the control side of the gate. */
         else if (!strcmp(argv[i], "--nocmtint"))                 g_cmTint = false;
+        else return -1;
+    return 0;
+}
+
+static GAME_SPLIT_NOINLINE int game_parse_args_b(const int argc, char** const argv,
+        const char*& camarg, const char*& cameos, const char*& dospack, const char*& dosinf,
+        const char*& dosmake, const char*& efxpack, const char*& efxenhpack,
+        const char*& verdictpack, const char*& dostib, const char*& tib3d, const char*& models3d,
+        const char*& sky3d, const char*& mottle, int& texset, int& enhanced_player,
+        const char*& doscrate, const char*& smudge, const char*& dosdata, const char*& audiowav,
+        int& nosound, int& musicvol, int& soundvol, int& musicvol_set, bool& radar_strict,
+        bool& radar_force, int& shot_ticks, int& fbw, int& fbh, int& sizeGiven, int& i)
+{
+        if (0) { }
         /* --noflatpads: draw the terrain WITHOUT the building pads, i.e. the raw ROM
            heights, so the sunk-apron case can be shown side by side with the fix. */
         else if (!strcmp(argv[i], "--noflatpads"))               g_flatPads = false;
@@ -47423,6 +47613,14 @@ int game_parse_args(int argc, char** argv, GameOpts* out)
         else if (!strcmp(argv[i], "--camflip") && i + 1 < argc) g_camflip = atof(argv[++i]);
         else if (!strcmp(argv[i], "--presskey") && i + 1 < argc) g_pressKey = argv[++i];
         else if (!strcmp(argv[i], "--nopips"))                  g_pipOn = false;
+        else return -1;
+    return 0;
+}
+
+static GAME_SPLIT_NOINLINE int game_parse_args_c(const int argc, char** const argv, bool& dumpobj,
+        const char*& posetest, int& i)
+{
+        if (0) { }
         else if (!strcmp(argv[i], "--autoplay"))                g_autoplay = true;
         else if (!strcmp(argv[i], "--autorestate"))             g_autorestate = true;
         else if (!strcmp(argv[i], "--autoload"))                g_autoload = true;
@@ -47735,6 +47933,131 @@ int game_parse_args(int argc, char** argv, GameOpts* out)
                 "      ESC quit\n");
             return 2;
         }
+    return 0;
+}
+
+int game_parse_args(int argc, char** argv, GameOpts* out)
+{
+    /* the crash lines first: both programs come here before SDL or a window exists */
+    crash_stage_install();
+    /* TIER 2. The dials get their shipped values BEFORE argv is read, so --gfx
+       overrides a default instead of a default overriding --gfx. Note the master
+       switch in fx_defaults is OFF: nothing on the gate path passes --gfx and nothing
+       on the gate path presses F5, so every existing gate keeps drawing the picture
+       it has always drawn.
+       Red Alert's Enhanced HUD/tree/grass feature defaults when --ra3d is present; the
+       shared visual values still come from fx_defaults. */
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--ra3d")) fx_red_alert_dials(1);
+    fx_defaults(&g_fx);
+
+    /* THE SHIPPED LAYOUT FIRST, THE DEV TREE SECOND, and this is what lets the game be
+       double-clicked with no arguments at all.
+       Every other data default here is already a bare name resolved against the working
+       directory -- cameos.pack, dossidebar.pack, efx.pack and the rest -- so a package
+       that has them beside the binary just works. These two were the exceptions: they
+       pointed into `../brain/`, which exists in the development tree and in no release.
+       That single fact is why every shipped build has needed a launcher script to pass
+       `--dir` and `--content`, and why the project owner ended up looking at four .bat files and
+       asking which one was the game.
+       Probed rather than switched on a build flag, so one binary serves both layouts. */
+    const char* dylib   = NULL;   /* NULL -> probe, see find_brain() */
+    const char* dir     = dir_exists("missions")     ? "missions/"
+                                                     : "../brain/missions/";
+    const char* content = dir_exists("content")      ? "content/"
+                                                     : "../brain/stubcontent/";
+    const char* scen    = "SCB01EA";
+    const char* packarg = NULL;
+    const char* camarg  = NULL;
+    bool dumpobj = false;
+    const char* posetest = NULL;
+    int build           = 1;
+    const char* shot    = NULL;
+    const char* script  = NULL;
+    const char* cameos  = "cameos.pack";
+    const char* dospack = "dossidebar.pack";
+    const char* dosinf  = "dosinfantry.pack";   /* --nodosinf keeps the N64 art */
+    /* Construction default is the N64 look (mesh assembles section by section, no
+       pack needed). --dosmake FILE opts into the 1995 MAKE.SHP scaffold instead. */
+    const char* dosmake = NULL;
+    const char* efxpack = "efx.pack";
+    const char* efxenhpack = "efx_enh.pack";   /* the remastered art, Enhanced only */
+    const char* verdictpack = "verdict.pack";
+    const char* dostib  = "dostib.pack";  /* the cartridge's real tiberium art */
+    const char* tib3d   = "tib3d.pack";   /* solid crystals, Enhanced only     */
+    /* The authored vehicle art set. A DIRECTORY rather than a file: a model is
+       installed by dropping models3d/<TYPE>.c3m into it, and nothing has to be
+       registered anywhere for the renderer to find it. */
+    const char* models3d = "";            /* authored vehicles, Enhanced only   */
+    const char* sky3d   = "sky.pack";     /* the sky they are lit by            */
+    /* Ground variation on plain terrain, Enhanced only. Named like the other art packs
+       so a folder that has one picks it up with nothing passed; a folder without one is
+       silent and behaves exactly as it did. */
+    const char* mottle  = "mottle.pack";
+    int texset = -1;                      /* --texset: <0 leaves the cartridge's */
+    int enhanced_player = 0;              /* --enhanced: the whole player picture */
+    const char* doscrate = "doscrate.pack"; /* the two bonus-crate overlays    */
+    const char* smudge  = "smudge.pack";  /* scorch marks, craters, building aprons */
+    const char* dosdata = "dosdata";   /* the 1995 sound archives                */
+    const char* audiowav = NULL;       /* record the mix instead of playing it   */
+    int nosound = 0;
+    int musicvol = 255, soundvol = 255; /* the 1995 Game Controls sliders, 0..255 */
+    int musicvol_set = 0;   /* did the caller name a music volume? see the script block */
+
+    bool radar_off = false, radar_strict = false, radar_force = false;
+    bool picktest       = false;
+    int shot_ticks      = 0;
+    int fbw = 1280, fbh = 720;
+    int sizeGiven = 0;   /* --w/--h were passed, so do not choose a default */
+    int reskin = 0;
+    /* SKIRMISH, off unless asked for. The defaults are the 1995 lobby's own: bases on,
+       tiberium on, crates off, superweapons on, and a tech level that opens the whole
+       build list, because a skirmish has no campaign to unlock it. */
+    int skirmish = 0, side = 0, ai_count = 1, credits = 5000;
+    int mp_tiberium = 1, mp_crates = 0, mp_super = 1, mp_bases = 1;
+    /* Both of these are lobby checkboxes with no command line behind them, which left
+       the two things they change -- what happens to a house whose player walks out, and
+       whether a defenceless base is finished -- reachable only by two people and a
+       screen. The gates need them from a script. */
+    int mp_aitake = 0, mp_shortgame = 0, mp_gun_game = 0;
+    int rally = 0, rally_laps = 0;
+    /* MEASURED ACROSS EVERY SHIPPED SKIRMISH MAP AND BOTH START POSITIONS, not chosen.
+       The engine scatters the escort within about four cells of the MCV, and any unit that
+       lands inside the 3x3 Construction Yard pad makes the player's first click do nothing.
+       Sweeping the nine maps at both starts: 0 leaves 17 of 18 starts deployable, 1 leaves
+       10, 2 leaves 9, 5 leaves 4, and 6 or more leaves NONE. There is no universally safe
+       value and no map-side fix, so the default is the measured best and the rest is made
+       legible instead: the cursor shows a refused deploy and the order mark no longer
+       claims the click was accepted. */
+    int mp_units = 0;
+    int edit = 0;
+    int ra3d = 0;
+    int seed = 0, shroud_regrow = 0, ctf = 0, ai_difficulty = 0;
+    int ai_levels[8];
+    for (int w = 0; w < 8; ++w) ai_levels[w] = -1;
+    int countries[8], colours[8];
+    for (int w = 0; w < 8; w++) countries[w] = colours[w] = -1;
+    int start_wp[8];
+    /* SEAT ORDER BY DEFAULT: seat w starts on start w unless --start says otherwise. This
+       is the command line's rule and it is what every skirmish gate's world is built on;
+       -1 ("unpicked, deal it at random") is the LOBBY's word and arrives only from there.
+       Defaulting to -1 here moved both bases in every scripted skirmish
+       and G135's eight-thousand-tick fight never happened. */
+    for (int w = 0; w < 8; w++) start_wp[w] = w;
+
+    for (int i = 1; i < argc; i++) {
+        { const int r = game_parse_args_a(argc, argv, dylib, dir, content, scen, packarg, build,
+                shot, script, radar_off, picktest, reskin, skirmish, side, ai_count, credits,
+                mp_tiberium, mp_crates, mp_super, mp_aitake, mp_shortgame, mp_gun_game, rally,
+                rally_laps, mp_units, edit, ra3d, seed, shroud_regrow, ctf, ai_difficulty,
+                ai_levels, countries, colours, start_wp,
+                i); if (r >= 0) { if (r) return r; continue; } }
+        { const int r = game_parse_args_b(argc, argv, camarg, cameos, dospack, dosinf, dosmake,
+                efxpack, efxenhpack, verdictpack, dostib, tib3d, models3d, sky3d, mottle, texset,
+                enhanced_player, doscrate, smudge, dosdata, audiowav, nosound, musicvol, soundvol,
+                musicvol_set, radar_strict, radar_force, shot_ticks, fbw, fbh, sizeGiven,
+                i); if (r >= 0) { if (r) return r; continue; } }
+        { const int r = game_parse_args_c(argc, argv, dumpobj, posetest, i); if (r) return r; }
     }
 
     /* Everything argv decided, handed over in one struct. Nothing below this line
@@ -48682,55 +49005,9 @@ static bool map_import_enemy_side(const GameOpts* o)
     fclose(f); return soviet;
 }
 
-int game_boot(SDL_Window* win, const GameOpts* o)
+/* game_boot in pieces: four runs of its lines that no `return` leaves (see game_parse_args_a). */
+static GAME_SPLIT_NOINLINE void game_boot_options(const GameOpts* const o)
 {
-    StartupBootScope startupBoot(o ? o->scen : NULL);
-    crash_stage_install();
-    g_bootStage = "game_boot entry";
-    g_bootAutomated = (o && confine_automated(o)) ? 1 : 0;
-    lowmem_mission_begin();   /* MEM|budget: the room this mission starts with */
-    fatal_guard_tests();
-    livery_reset();  /* no previous match's Multi colours in a new campaign/editor */
-    g_bootRefusal[0] = 0;   /* this start's reason, not the last one's */
-    g_dos2dRa = o && o->ra3d;
-    /* a local skirmish asked for Gun Game: computer players, no room (arm_skirmish); never
-       on a course, which is raced instead */
-    g_gunOnCourse = o && rly_will_race(o, false);
-    g_gunLocal = o && o->skirmish && o->gun_game && !o->ra3d && !o->net_mode && !nm_active() && !g_gunOnCourse;
-    g_ga = GaHud();
-    if (gun_game_match()) {
-        /* the roster ships in evhc/gunra/ beside the models, a folder every module
-           installer accepts; a play folder may still hold it at the top (the engine looks
-           in the same two places, init.cpp) */
-        if (access("evhc/gunra/GUNRA.MIX", R_OK) != 0 && access("GUNRA.MIX", R_OK) != 0) {
-            boot_refuse("Gun Game's roster file %s is missing", "GUNRA.MIX");
-            return 0;
-        }
-        const char* assets[] = {"gunra-sprites.pack", "gunra-cameos.pack"};
-        for (const char* asset : assets) {
-            if (access(asset, R_OK) == 0) continue;
-            boot_refuse("Gun Game's roster file %s is missing", asset);
-            return 0;
-        }
-    }
-    g_raAudio = g_dos2dRa;
-    g_raModule = g_dos2dRa;
-    /* (the sound engine took its language before the game was known: Red Alert's pack now) */
-    lang_apply_audio();
-    /* Red Alert's Enhanced dialogs come from its own kit in a renderer started on its own
-       too; under the frontend, which chose the kit at the title, this changes nothing. */
-    if (g_raModule && !em_red_alert()) em_set_red_alert("OpenCNC3D", "");
-    /* Red Alert's mission names say the side: SCG.. Allied, SCU.. Soviet */
-    if (g_raModule) em_set_mission_side(map_import_enemy_side(o));
-    /* The saves this mission lists, writes and loads are its own game's (dossave.h). */
-    ds_set_game(g_raModule ? DS_GAME_RA : DS_GAME_TD);
-    /* and so the Enhanced pause page's Load, Save and Delete open the slot dialog, as they
-       do under the frontend (shell_select_ra), rather than a notice that they cannot yet */
-    if (g_raModule) em_set_route_ready(EM_ROUTE_SAVES, 1);
-    /* The Soviet score for a Soviet mission, or in a skirmish for a Soviet country. */
-    cnc_music_set_red_alert(g_au, g_raAudio && o && (o->skirmish ? o->side != 0
-                                                     : map_import_enemy_side(o)) ? 2 :
-                                  g_raAudio ? 1 : 0);
     if (o) {
         snprintf(g_bootScen, sizeof g_bootScen, "%s", o->scen ? o->scen : "");
         snprintf(g_bootPack, sizeof g_bootPack, "%s", o->pack ? o->pack : "");
@@ -48828,92 +49105,10 @@ int game_boot(SDL_Window* win, const GameOpts* o)
     g_cashPrev = -1;
     g_cashLastStep = 0;
     g_cashUp = g_cashDown = g_cashNoVoice = g_cashSilent = 0;
+}
 
-    std::string packpath;
-    if (o->pack) packpath = o->pack;
-    else { packpath = o->scen; packpath += ".pack"; }
-
-    /* THE ONE PRECHECK, and only one on purpose. The engine composes the mission file's
-       name exactly as this does (directory and scenario glued with no separator, then
-       .INI) and reads it as a plain file, so a name this cannot open is a name the engine
-       cannot open either, and refusing here says which file rather than "the engine
-       refused". The theater archive is deliberately NOT prechecked: the engine now
-       survives a missing or damaged one, and a check that mirrored its Theater= rules
-       imperfectly would refuse missions the engine plays. */
-    g_bootStage = "boot_precheck (the mission file)";
-    {
-        char ini[1024];
-        snprintf(ini, sizeof ini, "%s%s.INI", o->dir ? o->dir : "", o->scen ? o->scen : "");
-        FILE* pf = fopen(ini, "rb");
-        if (!pf) {
-            boot_refuse("The mission file %s is missing", ini);
-            g_bootStage = "boot_precheck refused this mission start (no mission is running)";
-            return 0;
-        }
-        fclose(pf);
-    }
-
-    g_bootStage = "boot_brain (load dylib, CNC_Init, start scenario)";
-    if (!boot_brain(find_brain(o->dylib), o->content, o->dir, o->scen, o->build, o)) {
-        /* Every refusal inside names itself; this is the floor under the ones that do
-           not (a lobby that could not be armed, a skirmish the engine would not seat). */
-        if (!g_bootRefusal[0])
-            boot_refuse("The engine refused to start mission %s", o->scen ? o->scen : "");
-        /* A REFUSED START IS NOT A RUNNING MISSION, and the breadcrumb has to stop
-           naming the step that refused. game_shutdown clears the stage on the way out of
-           a mission that ran, but no caller runs a shutdown after a boot that turned
-           back, so the stage stayed pointed at this call for the rest of the session and
-           a later crash line would have placed the fault inside it. The reason for the
-           refusal has already been printed by whatever refused. */
-        g_bootStage = "boot_brain refused this mission start (no mission is running)";
-        return 0;
-    }
-
-    /* The audio engine outlives a mission (one device per process), so EVA's queue and
-       its talking-now handle must be cleared here or the second mission of a session is
-       mute: a stale handle reads as still-talking forever and every line is dropped as
-       "someone is already speaking". */
-    cnc_audio_reset_speech(g_au);
-
-    /* Said AFTER the brain is open, because whether it can run them is a property of the
-       brain and the answer is a dlsym away. A map tagged Enhanced whose rules cannot run
-       is a mission with holes in it, and that has to be stated at load rather than
-       discovered as an ambush that never came. */
-    if (!g_editOn && (!g_enh.empty() || g_enhTagged)) {
-        if (BrainSpringTrigger)
-            fprintf(stderr, "enhanced: %s carries %d Enhanced rule%s\n",
-                    o->scen ? o->scen : "", (int)g_enh.size(),
-                    g_enh.size() == 1 ? "" : "s");
-        else
-            fprintf(stderr, "enhanced: *** %s NEEDS ENHANCED SCRIPTING AND THIS BRAIN "
-                            "CANNOT RUN IT. %d rule%s will not fire; the mission will "
-                            "play with holes in it. ***\n",
-                    o->scen ? o->scen : "", (int)g_enh.size(),
-                    g_enh.size() == 1 ? "" : "s");
-    }
-
-    /* The REAL framebuffer, not the requested one. The shell sized this window
-       before any mission existed, and the auto-fit zoom below has to agree with the
-       pixels it is actually going to draw into. */
-    int fbw = o->w, fbh = o->h;
-    SDL_GL_GetDrawableSize(win, &fbw, &fbh);
-
-    set_cam_mode(g_camMode);          /* also builds the billboard basis for the pitch */
-    set_dist(g_dist);
-    g_bootStage = "load_pack (the mission's art)";
-    if (!load_pack(packpath.c_str(), g_pack)) {
-        /* load_pack has already said on stderr exactly which read refused; the player's
-           sentence only has to tell "not there" from "there but unreadable". */
-        if (access(packpath.c_str(), R_OK) != 0)
-            boot_refuse("The mission's art file %s is missing", packpath.c_str());
-        else
-            boot_refuse("The mission's art file %s is damaged or from another build",
-                        packpath.c_str());
-        g_bootStage = "load_pack refused this mission start (no mission is running)";
-        return 0;
-    }
-    load_debug_pack(packpath.c_str());
-    if (!map_import_ra_ground(o)) return 0;
+static GAME_SPLIT_NOINLINE void game_boot_art(const GameOpts* const o)
+{
     fx_lighting_select(&g_fx,fx_lighting_theater(g_pack.theater));
     /* Explicit inspection switches override automatic theater defaults. */
     if(g_cliNoSky)g_fx.m3_env=0;
@@ -49069,6 +49264,11 @@ int game_boot(SDL_Window* win, const GameOpts* o)
     }
     verdict_load(o->verdict);   /* needs the live GL context: it uploads textures */
     dostib_load(o->dostib);
+}
+
+static GAME_SPLIT_NOINLINE void game_boot_art_enhanced(const GameOpts* const o,
+        std::string& packpath)
+{
     /* Enhanced only when it draws, but loaded unconditionally: the panel can turn
        the chain on mid-game and a load needs a live GL context, which this is. */
     /* WHICH TIBERIUM. The remastered Tiberium (a version 3 pack, art/remaster/resources)
@@ -49220,85 +49420,10 @@ int game_boot(SDL_Window* win, const GameOpts* o)
         decalenh_load(dp.c_str(), g_raModule,    /* (Red Alert's snow burns grey) */
                       ra3d_decal_sheets_wanted);
     }
+}
 
-    /* THE LAST OF THE MISSION'S SET-UP, and load_pack has to stop taking the blame for
-       it. The pack is home by here; what is left calls out again -- the sidebar and the
-       DOS cursor upload their own textures, and the score opens the disc after that. */
-    g_bootStage = "sidebar, cursor and score";
-
-    /* The sidebar needs a live GL context (it uploads the cameo and font textures), so
-       it comes up here and not in boot_brain. Everything it is allowed to touch is in
-       this one struct: two brain entry points and the renderer's own projection. */
-    {
-        SbHooks hk;
-        memset(&hk, 0, sizeof(hk));
-        g_scenLabel = (o && o->scen) ? o->scen : "SCRIPT";
-        hk.GetState = BrainGetState;
-        hk.SidebarReq = BrainSidebar;
-        hk.SuperWeaponReq = BrainSuperWeapon;
-        hk.Advance = BrainAdvance;
-        hk.Dump = BrainDump;
-        hk.WorldToScreen = world_to_screen;
-        hk.TerrainCornerY = terrain_corner_y;
-        hk.CellBlocker = place_blocker_name;
-        hk.CellStructure = place_cell_structure;
-        hk.GroundSeen = place_ground_seen;
-        hk.OwnWallKind = place_own_wall_kind;
-        hk.Layout = NULL;          /* the DOS layout depends on nothing but the window */
-        hk.RadarPlot = dos_radar_plot;
-        hk.RadarPlotRGBA = h6_radar_plot;
-        hk.GunPlayers = gun_game_match() ? g_matchRows : 0;
-        /* THE MAP BUTTON'S THIRD STATE, and the hook is deliberately left NULL in a
-           campaign: sidebar.cpp:2635 and :2646 reach the player list only when GameToPlay
-           is not GAME_NORMAL, and a null hook is that test made structural instead of
-           repeated. The seat count is the lobby's, clamped exactly as arm_skirmish clamps
-           it, and it is set OUTSIDE the team-colour test above because --noteamcolours
-           turns paint off, not players. */
-        /* HOW MANY PLAYERS ARE ACTUALLY IN IT, which arm_skirmish has already counted off
-           the seat table. This used to be "computers plus one", which is right for a
-           skirmish and wrong for every match: an all human room has no computers, so an
-           eight player game drew a two row list. */
-        g_rosterSeats = o->skirmish ? (g_matchRows > 0
-                          ? g_matchRows
-                          : (((o->ai_count < 1) ? 1 : (o->ai_count > 7 ? 7 : o->ai_count)) + 1))
-                      : 0;
-        g_rosterN = 0;
-        g_rosterFrame = -2;
-        hk.Roster = o->skirmish ? sb_roster_fetch : 0;
-        hk.StructureReq = BrainStructureReq;
-        hk.EffectTime=eh_effect_time;hk.OwnedBuilding=eh_owned_building;
-        hk.BuildPotential=BrainBuildPotential;
-        hk.Unselect = ui_unselect_for_targeting;
-        hk.Speak = ui_speak_vox;
-        hk.NoFunds = ui_no_funds;
-        /* radar.cpp:348 picks the bezel by house; the scenario letter is the house. */
-        /* radar.cpp:348 picks the bezel by house. In the campaign the scenario letter
-           IS the house, which is why the name is read here. A skirmish map is named for
-           neither side, so the side comes from the lobby instead. */
-        if (o->skirmish) {
-            hk.nod = o->side ? 1 : 0;
-        } else {
-            hk.nod = map_import_enemy_side(o) ? 1 : 0;
-        }
-        hk.mapX = g_mapX; hk.mapY = g_mapY; hk.mapW = g_mapW; hk.mapH = g_mapH;
-        hk.playX = g_playX; hk.playY = g_playY; hk.playW = g_playW; hk.playH = g_playH;
-        hk.SayCannotPlace = say_cannot_deploy;
-        const char* sidebarPack = o->ra3d
-            ? (g_theater == CNC_THEATER_WINTER ? "ra3d/sidebar-snow.pack"
-               : g_theater == CNC_THEATER_NONE ? "ra3d/sidebar-interior.pack"
-                                                 : "ra3d/sidebar-temperat.pack")
-            : o->dospack;
-        if (!sb_init(hk, o->cameos, sidebarPack)) {
-            boot_refuse("The sidebar's art file %s could not be loaded",
-                        o->dospack && *o->dospack ? o->dospack : "dossidebar.pack");
-            g_bootStage = "sb_init refused this mission start (no mission is running)";
-            return 0;
-        }
-        if (o->radar_strict) sb_force_radar(false);
-        if (o->radar_force)  sb_force_radar(true);
-        if (o->radar_off) sb_set_radar(false);
-        sb_poll();
-    }
+static GAME_SPLIT_NOINLINE void game_boot_cursor_camera_audio(const GameOpts* const o)
+{
 
     /* The DOS cursor draws itself from the pack's MOUSE frames; the OS arrow would
        sit on top of it, so it goes away. If the pack predates the MOUSE shape the
@@ -49455,6 +49580,226 @@ int game_boot(SDL_Window* win, const GameOpts* o)
         fprintf(stderr, "posetest: %s at facings 0,32,...,224 (N,NE,E,SE,S,SW,W,NW)\n",
                 o->posetest);
     }
+}
+
+int game_boot(SDL_Window* win, const GameOpts* o)
+{
+    StartupBootScope startupBoot(o ? o->scen : NULL);
+    crash_stage_install();
+    g_bootStage = "game_boot entry";
+    g_bootAutomated = (o && confine_automated(o)) ? 1 : 0;
+    lowmem_mission_begin();   /* MEM|budget: the room this mission starts with */
+    fatal_guard_tests();
+    livery_reset();  /* no previous match's Multi colours in a new campaign/editor */
+    g_bootRefusal[0] = 0;   /* this start's reason, not the last one's */
+    g_dos2dRa = o && o->ra3d;
+    /* a local skirmish asked for Gun Game: computer players, no room (arm_skirmish); never
+       on a course, which is raced instead */
+    g_gunOnCourse = o && rly_will_race(o, false);
+    g_gunLocal = o && o->skirmish && o->gun_game && !o->ra3d && !o->net_mode && !nm_active() && !g_gunOnCourse;
+    g_ga = GaHud();
+    if (gun_game_match()) {
+        /* the roster ships in evhc/gunra/ beside the models, a folder every module
+           installer accepts; a play folder may still hold it at the top (the engine looks
+           in the same two places, init.cpp) */
+        if (access("evhc/gunra/GUNRA.MIX", R_OK) != 0 && access("GUNRA.MIX", R_OK) != 0) {
+            boot_refuse("Gun Game's roster file %s is missing", "GUNRA.MIX");
+            return 0;
+        }
+        const char* assets[] = {"gunra-sprites.pack", "gunra-cameos.pack"};
+        for (const char* asset : assets) {
+            if (access(asset, R_OK) == 0) continue;
+            boot_refuse("Gun Game's roster file %s is missing", asset);
+            return 0;
+        }
+    }
+    g_raAudio = g_dos2dRa;
+    g_raModule = g_dos2dRa;
+    /* (the sound engine took its language before the game was known: Red Alert's pack now) */
+    lang_apply_audio();
+    /* Red Alert's Enhanced dialogs come from its own kit in a renderer started on its own
+       too; under the frontend, which chose the kit at the title, this changes nothing. */
+    if (g_raModule && !em_red_alert()) em_set_red_alert("OpenCNC3D", "");
+    /* Red Alert's mission names say the side: SCG.. Allied, SCU.. Soviet */
+    if (g_raModule) em_set_mission_side(map_import_enemy_side(o));
+    /* The saves this mission lists, writes and loads are its own game's (dossave.h). */
+    ds_set_game(g_raModule ? DS_GAME_RA : DS_GAME_TD);
+    /* and so the Enhanced pause page's Load, Save and Delete open the slot dialog, as they
+       do under the frontend (shell_select_ra), rather than a notice that they cannot yet */
+    if (g_raModule) em_set_route_ready(EM_ROUTE_SAVES, 1);
+    /* The Soviet score for a Soviet mission, or in a skirmish for a Soviet country. */
+    cnc_music_set_red_alert(g_au, g_raAudio && o && (o->skirmish ? o->side != 0
+                                                     : map_import_enemy_side(o)) ? 2 :
+                                  g_raAudio ? 1 : 0);
+    game_boot_options(o);
+
+    std::string packpath;
+    if (o->pack) packpath = o->pack;
+    else { packpath = o->scen; packpath += ".pack"; }
+
+    /* THE ONE PRECHECK, and only one on purpose. The engine composes the mission file's
+       name exactly as this does (directory and scenario glued with no separator, then
+       .INI) and reads it as a plain file, so a name this cannot open is a name the engine
+       cannot open either, and refusing here says which file rather than "the engine
+       refused". The theater archive is deliberately NOT prechecked: the engine now
+       survives a missing or damaged one, and a check that mirrored its Theater= rules
+       imperfectly would refuse missions the engine plays. */
+    g_bootStage = "boot_precheck (the mission file)";
+    {
+        char ini[1024];
+        snprintf(ini, sizeof ini, "%s%s.INI", o->dir ? o->dir : "", o->scen ? o->scen : "");
+        FILE* pf = fopen(ini, "rb");
+        if (!pf) {
+            boot_refuse("The mission file %s is missing", ini);
+            g_bootStage = "boot_precheck refused this mission start (no mission is running)";
+            return 0;
+        }
+        fclose(pf);
+    }
+
+    g_bootStage = "boot_brain (load dylib, CNC_Init, start scenario)";
+    if (!boot_brain(find_brain(o->dylib), o->content, o->dir, o->scen, o->build, o)) {
+        /* Every refusal inside names itself; this is the floor under the ones that do
+           not (a lobby that could not be armed, a skirmish the engine would not seat). */
+        if (!g_bootRefusal[0])
+            boot_refuse("The engine refused to start mission %s", o->scen ? o->scen : "");
+        /* A REFUSED START IS NOT A RUNNING MISSION, and the breadcrumb has to stop
+           naming the step that refused. game_shutdown clears the stage on the way out of
+           a mission that ran, but no caller runs a shutdown after a boot that turned
+           back, so the stage stayed pointed at this call for the rest of the session and
+           a later crash line would have placed the fault inside it. The reason for the
+           refusal has already been printed by whatever refused. */
+        g_bootStage = "boot_brain refused this mission start (no mission is running)";
+        return 0;
+    }
+
+    /* The audio engine outlives a mission (one device per process), so EVA's queue and
+       its talking-now handle must be cleared here or the second mission of a session is
+       mute: a stale handle reads as still-talking forever and every line is dropped as
+       "someone is already speaking". */
+    cnc_audio_reset_speech(g_au);
+
+    /* Said AFTER the brain is open, because whether it can run them is a property of the
+       brain and the answer is a dlsym away. A map tagged Enhanced whose rules cannot run
+       is a mission with holes in it, and that has to be stated at load rather than
+       discovered as an ambush that never came. */
+    if (!g_editOn && (!g_enh.empty() || g_enhTagged)) {
+        if (BrainSpringTrigger)
+            fprintf(stderr, "enhanced: %s carries %d Enhanced rule%s\n",
+                    o->scen ? o->scen : "", (int)g_enh.size(),
+                    g_enh.size() == 1 ? "" : "s");
+        else
+            fprintf(stderr, "enhanced: *** %s NEEDS ENHANCED SCRIPTING AND THIS BRAIN "
+                            "CANNOT RUN IT. %d rule%s will not fire; the mission will "
+                            "play with holes in it. ***\n",
+                    o->scen ? o->scen : "", (int)g_enh.size(),
+                    g_enh.size() == 1 ? "" : "s");
+    }
+
+    /* The REAL framebuffer, not the requested one. The shell sized this window
+       before any mission existed, and the auto-fit zoom below has to agree with the
+       pixels it is actually going to draw into. */
+    int fbw = o->w, fbh = o->h;
+    SDL_GL_GetDrawableSize(win, &fbw, &fbh);
+
+    set_cam_mode(g_camMode);          /* also builds the billboard basis for the pitch */
+    set_dist(g_dist);
+    g_bootStage = "load_pack (the mission's art)";
+    if (!load_pack(packpath.c_str(), g_pack)) {
+        /* load_pack has already said on stderr exactly which read refused; the player's
+           sentence only has to tell "not there" from "there but unreadable". */
+        if (access(packpath.c_str(), R_OK) != 0)
+            boot_refuse("The mission's art file %s is missing", packpath.c_str());
+        else
+            boot_refuse("The mission's art file %s is damaged or from another build",
+                        packpath.c_str());
+        g_bootStage = "load_pack refused this mission start (no mission is running)";
+        return 0;
+    }
+    load_debug_pack(packpath.c_str());
+    if (!map_import_ra_ground(o)) return 0;
+    game_boot_art(o);
+    game_boot_art_enhanced(o, packpath);
+
+    /* THE LAST OF THE MISSION'S SET-UP, and load_pack has to stop taking the blame for
+       it. The pack is home by here; what is left calls out again -- the sidebar and the
+       DOS cursor upload their own textures, and the score opens the disc after that. */
+    g_bootStage = "sidebar, cursor and score";
+
+    /* The sidebar needs a live GL context (it uploads the cameo and font textures), so
+       it comes up here and not in boot_brain. Everything it is allowed to touch is in
+       this one struct: two brain entry points and the renderer's own projection. */
+    {
+        SbHooks hk;
+        memset(&hk, 0, sizeof(hk));
+        g_scenLabel = (o && o->scen) ? o->scen : "SCRIPT";
+        hk.GetState = BrainGetState;
+        hk.SidebarReq = BrainSidebar;
+        hk.SuperWeaponReq = BrainSuperWeapon;
+        hk.Advance = BrainAdvance;
+        hk.Dump = BrainDump;
+        hk.WorldToScreen = world_to_screen;
+        hk.TerrainCornerY = terrain_corner_y;
+        hk.CellBlocker = place_blocker_name;
+        hk.CellStructure = place_cell_structure;
+        hk.GroundSeen = place_ground_seen;
+        hk.OwnWallKind = place_own_wall_kind;
+        hk.Layout = NULL;          /* the DOS layout depends on nothing but the window */
+        hk.RadarPlot = dos_radar_plot;
+        hk.RadarPlotRGBA = h6_radar_plot;
+        hk.GunPlayers = gun_game_match() ? g_matchRows : 0;
+        /* THE MAP BUTTON'S THIRD STATE, and the hook is deliberately left NULL in a
+           campaign: sidebar.cpp:2635 and :2646 reach the player list only when GameToPlay
+           is not GAME_NORMAL, and a null hook is that test made structural instead of
+           repeated. The seat count is the lobby's, clamped exactly as arm_skirmish clamps
+           it, and it is set OUTSIDE the team-colour test above because --noteamcolours
+           turns paint off, not players. */
+        /* HOW MANY PLAYERS ARE ACTUALLY IN IT, which arm_skirmish has already counted off
+           the seat table. This used to be "computers plus one", which is right for a
+           skirmish and wrong for every match: an all human room has no computers, so an
+           eight player game drew a two row list. */
+        g_rosterSeats = o->skirmish ? (g_matchRows > 0
+                          ? g_matchRows
+                          : (((o->ai_count < 1) ? 1 : (o->ai_count > 7 ? 7 : o->ai_count)) + 1))
+                      : 0;
+        g_rosterN = 0;
+        g_rosterFrame = -2;
+        hk.Roster = o->skirmish ? sb_roster_fetch : 0;
+        hk.StructureReq = BrainStructureReq;
+        hk.EffectTime=eh_effect_time;hk.OwnedBuilding=eh_owned_building;
+        hk.BuildPotential=BrainBuildPotential;
+        hk.Unselect = ui_unselect_for_targeting;
+        hk.Speak = ui_speak_vox;
+        hk.NoFunds = ui_no_funds;
+        /* radar.cpp:348 picks the bezel by house; the scenario letter is the house. */
+        /* radar.cpp:348 picks the bezel by house. In the campaign the scenario letter
+           IS the house, which is why the name is read here. A skirmish map is named for
+           neither side, so the side comes from the lobby instead. */
+        if (o->skirmish) {
+            hk.nod = o->side ? 1 : 0;
+        } else {
+            hk.nod = map_import_enemy_side(o) ? 1 : 0;
+        }
+        hk.mapX = g_mapX; hk.mapY = g_mapY; hk.mapW = g_mapW; hk.mapH = g_mapH;
+        hk.playX = g_playX; hk.playY = g_playY; hk.playW = g_playW; hk.playH = g_playH;
+        hk.SayCannotPlace = say_cannot_deploy;
+        const char* sidebarPack = o->ra3d
+            ? (g_theater == CNC_THEATER_WINTER ? "ra3d/sidebar-snow.pack"
+               : g_theater == CNC_THEATER_NONE ? "ra3d/sidebar-interior.pack"
+                                                 : "ra3d/sidebar-temperat.pack")
+            : o->dospack;
+        if (!sb_init(hk, o->cameos, sidebarPack)) {
+            boot_refuse("The sidebar's art file %s could not be loaded",
+                        o->dospack && *o->dospack ? o->dospack : "dossidebar.pack");
+            g_bootStage = "sb_init refused this mission start (no mission is running)";
+            return 0;
+        }
+        if (o->radar_strict) sb_force_radar(false);
+        if (o->radar_force)  sb_force_radar(true);
+        if (o->radar_off) sb_set_radar(false);
+        sb_poll();
+    }
+    game_boot_cursor_camera_audio(o);
     /* A SLOT TO LOAD INTO THIS MISSION, when the shell booted it for that: the main
        menu's Load Mission, or a pause-dialog load of another mission's slot. The boot
        above is the same boot every mission gets, so the load lands on a world whose
@@ -50894,227 +51239,15 @@ static void confine_apply(SDL_Window* win, bool wanted)
     fprintf(stderr, "CONFINE|%s\n", wanted ? "on" : "off");
 }
 
-/* One mission, played. Draws and swaps until the player leaves; never calls exit(),
-   never touches the window or the context it was handed. The return value tells the
-   shell whether to put the menu back (ESC) or close the program (window closed). */
-int game_loop(SDL_Window* win, const GameOpts* o)
+/* game_loop IN PIECES. It was one function of 3,600 lines, and a function that size is what
+   costs the compiler its memory on this file. Each piece below is a run of its lines moved
+   out unchanged, at the indentation it had, and it is handed the loop's own locals by
+   reference under their own names. NOT INLINED, or the compiler would put it back together. */
+
+static GAME_SPLIT_NOINLINE void game_loop_edgeplay(SDL_Window* const win, bool& running,
+        int& frame_count, bool& mdrag, int& mouseC, int& mouseR, bool& edgeArmed, int& dw, int& dh,
+        int& winw, int& winh, const float& mscaleX, const float& mscaleY, int& ptContained)
 {
-    const GlsLoopScope glsLoop;  /* frames kept across only inside this loop (gl_state_cache.h) */
-    /* THE SIZE THE WINDOW WAS ASKED FOR, and it is deliberately named so it cannot be
-       mistaken for the size the window IS. Those two are the same number right up until
-       somebody presses CMD+F: SDL_WINDOW_FULLSCREEN_DESKTOP resizes the window to the
-       display and the drawable follows it, while o->w and o->h go on saying 1280x720
-       for ever. Every screen-space calculation below must use dw/dh, which is read
-       fresh from SDL_GL_GetDrawableSize at the top of every frame.
-
-       This is not a hypothetical. Two lines in the band-select drag passed these
-       instead, so the moment the project owner went fullscreen the selection ribbon unprojected
-       against a 1280x720 viewport that no longer existed and drew nowhere near the
-       pointer. Renaming them to fbw0/fbh0 is what makes that mistake a COMPILE ERROR
-       rather than a picture the project owner has to notice. */
-    const int fbw0 = o->w, fbh0 = o->h;
-    int exit_reason = GAME_EXIT_MENU;
-    /* CLEARED PER MISSION, so a debrief can never print the previous match's reason. */
-    g_netFailWhy[0] = '\0';
-    g_netEndNote[0] = '\0';
-
-    /* Apply the selected interval, retaining the user's policy. The August Windows
-       slowdown once attributed to presentation was resolved by buffered brain dumps
-       (capture_brain_call); it is not evidence that v0.8.4 is present-bound. The actual
-       row default is off, with on/adaptive available. Trace requested/returned values
-       and CPU/GPU/driver/present intervals before attributing new reports. */
-    {
-        /* the F5 row (vsync: 0 off, 1 on, 2 adaptive) unless --vsync named one */
-        int want = g_vsyncCLI ? g_vsyncMode : vsync_from_row();
-        if (SDL_GL_SetSwapInterval(want) != 0 && want == -1) SDL_GL_SetSwapInterval(1);
-        g_vsyncApplied = want;
-        const int got=SDL_GL_GetSwapInterval();
-        perf_trace_swap_state(want,got);
-        fprintf(stderr, "GL_SWAP     = requested %d, got %d\n", want, got);
-    }
-    /* THE GAME SPEED SLIDER, which until v0.6.0 moved and did nothing. It is
-       OptionsClass::GameSpeed, 0..6, and the engine's own clock is the only thing it can
-       mean, so it scales the tick rate here rather than anywhere else.
-
-       THE CURVE IS OURS and is registered as such. 1995 spends the setting as a frame
-       DELAY inside its own main loop, which this build does not share, and the
-       cartridge's own timing was never decoded. What is not ours is the ANCHOR: setting
-       3 is the 1995 default (options.cpp:73-79) and maps to exactly 15.0 Hz, the rate
-       everything in this renderer was built and gated against.
-
-       THE SHIPPED DEFAULT IS NO LONGER THAT ANCHOR. dopt_settings_init ships speed 4,
-       18.0 Hz, so a player who never touches the slider runs a fifth faster than the
-       rate the measurements were taken at. Only the WALL CLOCK moves: this number paces
-       when the next tick is asked for and nothing else, so a run bounded by a tick count
-       does the same work and reaches the same world, and only a run bounded by seconds
-       gets more of it.
-
-       Read fresh each tick rather than latched, so dragging the slider in the pause
-       dialog takes effect immediately, which is what the dialog looks like it promises. */
-    const double* const SPEED_HZ = SPEED_HZ_TABLE;
-    const double TICK_HZ = 15.0;                 /* the anchor; see SPEED_HZ above */
-    const double TICK_MS = 1000.0 / TICK_HZ;
-    (void)TICK_MS;
-    perf_trace_refresh_objects();
-    int prepareWidth = fbw0, prepareHeight = fbh0;
-    SDL_GL_GetDrawableSize(win, &prepareWidth, &prepareHeight);
-    startup_trace_prepare_required(prepareWidth, prepareHeight);
-    startup_trace_prepare_loading();
-    gmw_prewarm_loading();      /* Enhanced's inputs, when the mission starts in another mode */
-    perf_trace_begin_session(win);
-    double start_ms = (double)SDL_GetTicks();
-    double next_tick = start_ms;
-    /* The editor boots into a stopped world on purpose: the mission is loaded and the
-       pack is drawn, but nothing moves, which is the only state a map can be worked on
-       in. SPACE still toggles it, so Play is reachable from the same key the game has
-       always used to stop time. */
-    bool paused = g_editOn, running = true;
-    int tick_count = 0, frame_count = 0;
-    double quit_after_ms = (g_run_seconds > 0.0) ? g_run_seconds * 1000.0 : 0.0;
-    double autoesc_ms = (g_autoesc > 0.0) ? g_autoesc * 1000.0 : 0.0;
-    bool autoesc_sent = false;
-    double autoabort_ms = (g_autoabort > 0.0) ? g_autoabort * 1000.0 : 0.0;
-    double autoleave_dialog_ms = -1.0; /* wall time the dialog was first seen open */
-    double gameover_ms = -1.0;         /* wall time the engine declared the mission over */
-    int    gameover_frame = 0;         /* frame_count at that instant, for the dwell proof */
-    /* The scenario is decided and the sim must stop advancing. Do_Win's announcement
-       dwell (scenario.cpp:426-436) calls Call_Back() and Frame_Limiter() only, never
-       Logic.AI(): the world is FROZEN for those three seconds and the loop reads no
-       keyboard. This latch is what reproduces that here. */
-    bool   sim_over = false;
-    int    real_forcewin_tick = -1;
-    const double camflip_ms = (g_camflip > 0.0) ? g_camflip * 1000.0 : 0.0;
-    double next_flip_ms = camflip_ms;
-    /* --presskey: -1 not asked, 0 waiting, then the frame it was pushed on; done is -2. */
-    int pressKeyFrame = (g_pressKey && *g_pressKey) ? 0 : -1;
-    int pressKeyBefore[5] = { 0, 0, 0, 0, 0 };
-    int autoplay_step = 0;
-    /* --autoplay state: the pixels are resolved once (see the comment at step 0) and the
-       checks are assertions, so a bad interactive path fails the run instead of printing
-       a cheerful narration nobody reads. */
-    float ap_unitC = 0.0f, ap_unitR = 0.0f;
-    float ap_destC = 0.0f, ap_destR = 0.0f;
-    float ap_b0C = 0.0f, ap_b0R = 0.0f, ap_b1C = 0.0f, ap_b1R = 0.0f;
-    int   ap_unitId = -1, ap_destX = -1, ap_destY = -1;
-
-    /* The window is the SDL surface; the drawable can be twice that on a Retina display,
-       and every screen coordinate in the camera and picking code is in DRAWABLE pixels.
-       SDL reports mouse positions in window points, so scale them here, at the one place
-       the platform layer touches the rest of the program. */
-    /* THE CAMERA GRAB IS FILE-SCOPE NOW, because two buttons reach it: the middle one
-       from this loop and the right one from ui_rbtn_move, which a script verb also calls.
-       The name and every reader below are unchanged -- the reference is what lets the
-       right button share the ONE flag that suppresses edge scroll instead of adding a
-       second flag each of those tests would have to learn about. The incremental anchor
-       moved with it, which is why dragC/dragR are gone.
-       RESET FIRST: this function is entered again for the next mission, and a grab left
-       latched by a mission that ended mid-drag would pan the next one. */
-    cam_drag_reset();
-    bool& mdrag = g_camDrag;
-    int  mouseC = -1, mouseR = -1;
-    bool lpress = false;               /* left button held down over the map */
-    /* WAS THE PRESS THAT OPENED THIS DRAG THE SECOND OF A DOUBLE TAP. Latched on the
-       press and read on the release, so the gesture reads the one event this build knows
-       carries a click count. Every synthetic button event pushed from inside this program
-       sets clicks to 1 (push_button, and the pause-dialog auto-clicker), so autoplay and
-       --autoabort can never trip the gesture by accident. */
-    bool ldouble = false;
-    int  pressC = 0, pressR = 0;       /* where it went down: the band's first corner */
-    /* A GUN GAME ABILITY GAME OR THE LAUNCH CODE, ONCE OPEN, TAKES THE BUTTON RELEASES, so
-       a gesture already under way when it opens (the right button's push, the middle
-       grab, a left press or band, a held sidebar plate) would never be let go and would go
-       on moving the map with no button held. It is abandoned the moment either opens. */
-    bool gestureDropped = false;
-    const auto drop_gestures_under_modal = [&]() {
-        const bool modal = ga_open() || g_gunLaunch.active;
-        if (modal && !gestureDropped) {
-            cam_drag_reset();
-            lpress = false;
-            ldouble = false;
-            g_bandOn = false;
-            sb_pointer_up();
-        }
-        gestureDropped = modal;
-    };
-    double last_ms = (double)SDL_GetTicks();
-    /* the camera's own clock (cam_dt_smooth), and its per-frame trace for a player's log */
-    Uint64 camPrevPc = 0;
-    const bool scrollTrace = SDL_getenv("OPENCNC3D_SCROLLTRACE")
-                             && SDL_getenv("OPENCNC3D_SCROLLTRACE")[0] == '1';
-    sprobe_init();
-
-    /* Mission start, 1995 style: the pointer opens PARKED at screen centre, and edge
-       scrolling stays DISARMED until the player actually moves the mouse. Without
-       this the pointer sits wherever the OS left it -- usually a corner -- and the
-       view starts scrolling away from the start position before the first briefing
-       word is read (the project owner's bug). The warp itself synthesises one SDL_MOUSEMOTION,
-       which must not arm the edge, hence the swallow flag. */
-    bool edgeArmed = false, warpPending = false;
-    {
-        int winw0 = fbw0, winh0 = fbh0;
-        SDL_GetWindowSize(win, &winw0, &winh0);
-        if (!fs_background_only()) SDL_WarpMouseInWindow(win, winw0 / 2, winh0 / 2);
-        warpPending = true;
-        mouseC = fbw0 / 2;
-        mouseR = fbh0 / 2;
-        g_mouseScrC = (float)mouseC;
-        g_mouseScrR = (float)mouseR;
-    }
-
-    while (running) {
-        startup_trace_frame_begin();
-        perf_trace_begin_frame(tick_count);
-        destruction_trace_frame_begin();
-        int dw = fbw0, dh = fbh0;
-        SDL_GL_GetDrawableSize(win, &dw, &dh);
-        int winw = fbw0, winh = fbh0;
-        SDL_GetWindowSize(win, &winw, &winh);
-        const float mscaleX = winw > 0 ? (float)dw / (float)winw : 1.0f;
-        const float mscaleY = winh > 0 ? (float)dh / (float)winh : 1.0f;
-
-        /* THE PLAYTEST RUNS INSIDE THE EDITOR'S MAP VIEWPORT. The whole editor stays on
-           screen, byte-identical -- rail, panel, title, view bar -- and the GAME renders
-           into the viewport rectangle between them, exactly where the map was. The game
-           is told its screen is that rectangle (dw/dh shrink), the screen-viewport seam
-           adds the offset and the scissor, and pointer events are shifted at the poll.
-           ESC is the way back; the pause menu stays reachable through the game's own
-           OPTIONS button inside the viewport. */
-        const int dwFull = dw, dhFull = dh;
-        /* THE VIEWPORT'S ORIGIN IN WINDOW POINTS, AND AN INTEGER ONE. It was a float,
-           and the containment test compared the pointer against the float while the
-           shift subtracted its TRUNCATION, so the two disagreed by half a point at every
-           size where the tool rail's width in drawable pixels is odd. Measured over
-           eleven window sizes at a 2x backing: at 7 of them the game's columns 0 and 1
-           could not be reached at all, and at 6 of them the outermost point the test
-           admitted mapped to column dw ITSELF, one past the last, where the scroller
-           returns on its own first line and picking asks about a pixel off the screen.
-           The rows have the same fault at 3 and 2 of the eleven, out of the title bar's
-           height. One origin, used by the test, by the shift and by the wall rule. */
-        int ptOxPts = 0, ptOyPts = 0;
-        int ptContained = 0;
-        if (g_playFromEditor && !g_editOn) {
-            EuiLayout PL;
-            eui_layout(dwFull, dhFull, &PL);
-            const int gx = (int)PL.railW, gy = (int)PL.topH;
-            const int gw = (int)(PL.sideX - PL.railW);
-            const int gh = (int)(PL.barY - PL.topH);
-            if (gw > 64 && gh > 64) {
-                g_vpOffX = gx;
-                g_vpOffY = dhFull - (gy + gh);
-                dw = gw;
-                dh = gh;
-                ptOxPts = (int)((float)gx / (mscaleX > 0 ? mscaleX : 1.0f));
-                ptOyPts = (int)((float)gy / (mscaleY > 0 ? mscaleY : 1.0f));
-                ptContained = 1;
-            }
-        }
-        if (!ptContained) { g_vpOffX = 0; g_vpOffY = 0; }
-        /* DRAWABLE PIXELS PER WINDOW POINT -- 2 on a Retina display. The editor panel is
-           laid out in design units and multiplies by this, which is what makes it the
-           same PHYSICAL size as the browser editor rather than half of it. */
-        g_uiBacking = mscaleX > 0.0f ? mscaleX : 1.0f;
-        hidpi_note_backing(win);
-
         /* --edgeplay: THE EDGE GESTURE, MEASURED WHERE THE PLAYER MAKES IT.
            This exists because the scripted `edge` and `edgeat` verbs cannot see the fault
            they were written to catch. They call edge_scroll_allowed and edge_scroll with
@@ -51456,6 +51589,13 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                 }
             }
         }
+}
+
+static GAME_SPLIT_NOINLINE void game_loop_autoplay(int& frame_count, int& autoplay_step,
+        float& ap_unitC, float& ap_unitR, float& ap_destC, float& ap_destR, float& ap_b0C,
+        float& ap_b0R, float& ap_b1C, float& ap_b1R, int& ap_unitId, int& ap_destX, int& ap_destY,
+        int& dw, int& dh, const float& mscaleX, const float& mscaleY)
+{
         /* --autoplay: push REAL SDL mouse events into SDL's own queue on a timer, so the
            press/drag/release state machine in the handler below is exercised with nobody
            at the mouse. Nothing is special-cased: these events are indistinguishable from
@@ -51628,7 +51768,14 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                 }
             }
         }
+}
 
+static GAME_SPLIT_NOINLINE void game_loop_scripted_input(int& exit_reason, double& start_ms,
+        bool& running, int& frame_count, double& autoesc_ms, bool& autoesc_sent,
+        double& autoabort_ms, double& autoleave_dialog_ms, double& gameover_ms, int& gameover_frame,
+        const double& camflip_ms, double& next_flip_ms, int& pressKeyFrame,
+        int (&pressKeyBefore)[5], const float& mscaleX, const float& mscaleY)
+{
         /* --camflip: push a REAL C keydown on a timer, so the camera toggle can be
            watched (or tested) with nobody at the keyboard. It goes through the same
            handler a hand's C does; nothing is special-cased, which is the point. */
@@ -51863,10 +52010,14 @@ int game_loop(SDL_Window* win, const GameOpts* o)
             opt_push_abort_click(mscaleX, mscaleY, DOPT_CF_ABORT, "Abort (confirmation)");
             g_autoLeave = 3;
         }
+}
 
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            drop_gestures_under_modal();
+/* The events that never reach the handler chain. True is the poll loop's `continue`. */
+static GAME_SPLIT_NOINLINE bool game_loop_event_filter(SDL_Window* const win, int& mouseC,
+        int& mouseR, int& dw, int& dh, const float& mscaleX, const float& mscaleY,
+        const int& dwFull, const int& dhFull, int& ptOxPts, int& ptOyPts, int& ptContained,
+        SDL_Event& e)
+{
             if ((e.type == SDL_MOUSEBUTTONUP && e.button.button == SDL_BUTTON_LEFT)
                 || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_FOCUS_LOST))
                 g_gunHeldChoice = -1;
@@ -51874,7 +52025,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                 if (e.type == SDL_KEYDOWN && !e.key.repeat) gun_game_launch_key(e.key.keysym.sym);
                 if (e.type == SDL_KEYDOWN || e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT
                     || e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP || e.type == SDL_MOUSEWHEEL)
-                    continue;
+                    return true;
             }
             /* THE DATABASE PAGE IS MODAL, and the capture is here rather than woven into
                the branches below because "modal" has to mean every key, not the ones
@@ -51890,9 +52041,9 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                    HELD hotkey still reaches the game's own handlers while the page is
                    up, which is the same bug as not capturing it at all. */
                 if (e.type == SDL_KEYDOWN && codex_key(e.key.keysym.sym))
-                    continue;
-                if (e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT) continue;
-                if (e.type == SDL_MOUSEWHEEL) { codex_wheel(e.wheel.y); continue; }
+                    return true;
+                if (e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT) return true;
+                if (e.type == SDL_MOUSEWHEEL) { codex_wheel(e.wheel.y); return true; }
             }
             if (ptContained) {
                 /* Inside the viewport the event is the game's, shifted into its frame;
@@ -51904,7 +52055,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE &&
                     !g_optOpen) {
                     edit_request_edit();
-                    continue;
+                    return true;
                 }
                 if (e.type == SDL_MOUSEMOTION) {
                     const float fx = (float)e.motion.x, fy = (float)e.motion.y;
@@ -51924,7 +52075,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                            not answered at all. */
                         mouseC = mouseR = -1;
                         g_mouseScrC = g_mouseScrR = -1.0f;
-                        continue;
+                        return true;
                     }
                     /* inside the game: the game's cursor is the only pointer */
                     g_euiHotKind = 0;
@@ -51946,7 +52097,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                                                      dwFull, dhFull, &parg);
                             if (phit == EUI_PLAY) edit_request_edit();
                         }
-                        continue;
+                        return true;
                     }
                     e.button.x -= (int)ptOxPts;
                     e.button.y -= (int)ptOyPts;
@@ -51957,15 +52108,15 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                                     (float)mwx < ptOxPts + gwPts &&
                                     (float)mwy >= ptOyPts &&
                                     (float)mwy < ptOyPts + ghPts;
-                    if (!in) continue;
+                    if (!in) return true;
                 }
             }
             /* Under --autoplay the real mouse is not a player. See AP_WHICH. */
             if (g_autoplay) {
                 if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) &&
-                    e.button.which != AP_WHICH) continue;
-                if (e.type == SDL_MOUSEMOTION && e.motion.which != AP_WHICH) continue;
-                if (e.type == SDL_MOUSEWHEEL) continue;
+                    e.button.which != AP_WHICH) return true;
+                if (e.type == SDL_MOUSEMOTION && e.motion.which != AP_WHICH) return true;
+                if (e.type == SDL_MOUSEWHEEL) return true;
             }
             /* THE MOUSE SCHEME AND THE MAP DRAG BUTTON, and this is the ONE place a
                physical button is turned into the job it does. Every reader below takes
@@ -52014,7 +52165,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                     if (side && e.button.button == side)
                         e.button.button = SDL_BUTTON_MIDDLE;
                     else if (e.button.button == SDL_BUTTON_MIDDLE && e.type == SDL_MOUSEBUTTONDOWN)
-                        continue;
+                        return true;
                 }
             }
             /* AN OPEN GUN GAME ABILITY GAME takes the buttons, the wheel and Escape, and a
@@ -52036,33 +52187,15 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                     taken = ga_input(4, g_mouseScrC, g_mouseScrR, 0, 0, e.key.keysym.sym, e.key.repeat != 0);
                 else if ((e.type == SDL_KEYUP || e.type == SDL_TEXTINPUT) && ga_takes_keys())
                     taken = true;
-                if (taken) continue;
+                if (taken) return true;
             }
-            /* The two ways out are NOT the same any more. Closing the window means
-               close the program; ESC means leave this mission, which under the shell
-               puts the main menu back up. */
-            hud_audio_event(e, dw, dh, mscaleX, mscaleY);
-            if (e.type == SDL_QUIT) { running = false; exit_reason = GAME_EXIT_APP; }
+    return false;
+}
 
-            /* CMD+F / ALT+ENTER, before anything else looks at the keyboard, so no
-               screen can accidentally claim it first. See fullscreen.h. */
-            else if (fs_handle_event(&e)) { /* window resized, nothing else to do */ }
-
-            /* THE F5 TUNING PANEL, and it comes before everything except closing the
-               window. It takes F5 whether it is open or shut -- that is how it opens --
-               and while it IS open it swallows every click and drag that lands on it,
-               the same way the pause dialog does and for exactly the same reason: a
-               click meant for a slider must not also order an attack on whatever
-               happens to be underneath it. It returns 0 for anything it did not want,
-               so the game keeps playing behind it and the dials can be judged on a
-               moving picture, which is the whole point of the instrument. */
-            else if (fxp_event(&e, dw, dh, mscaleX, mscaleY)) { /* consumed */ }
-
-            /* WHILE THE PAUSE DIALOG IS UP it owns the input. Nothing reaches the
-               camera, the sidebar or the selection, which is what a modal dialog is,
-               and it is also what stops a click meant for a slider from ordering an
-               attack on whatever is underneath it. */
-            else if (g_optOpen) {
+static GAME_SPLIT_NOINLINE void game_loop_ev_options(SDL_Window* const win, const GameOpts* const o,
+        int& exit_reason, bool& running, bool& sim_over, int& mouseC, int& mouseR,
+        const float& mscaleX, const float& mscaleY, SDL_Event& e)
+{
                 if (g_optEnhanced) em_sound_event(&e, win);
                 int act = DOPT_ACT_NONE, dx, dy;
                 /* A Key Bindings box waiting for a key takes this one, whatever it is. */
@@ -52277,101 +52410,12 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                     fflush(stdout);
                 }
                 opt_sync_textinput();
-            }
+}
 
-            /* ---- THE EDITOR'S KEYBOARD, AHEAD OF THE GAME'S ------------------------------
-               The browser editor's map key for key, so muscle memory carries over: V M I X
-               pick a tool, 0 frames the playable rectangle, 1/2/3 pick a mode, Tab cycles
-               the owning house, Delete removes what is under the pointer.
-
-               It runs BEFORE the game's own switch because most of these letters already
-               mean something in a C&C game -- X is stop, G is guard -- and inside an
-               editor they have to mean the editor's thing. WASD is deliberately NOT taken:
-               it pans the camera, in this editor and in the browser one. */
-            else if (g_editOn && g_numKind != NUM_NONE && e.type == SDL_KEYDOWN) {
-                const SDL_Keycode nk = e.key.keysym.sym;
-                if (nk == SDLK_RETURN || nk == SDLK_KP_ENTER) {
-                    if (eui_num_is_name()) eui_rename_commit();
-                    else                   eui_num_commit();
-                    if (g_numKind == NUM_NONE) SDL_StopTextInput();
-                } else if (nk == SDLK_ESCAPE) {
-                    /* The map name owns a DIALOG, so throwing the field away has to
-                       throw the dialog away with it -- otherwise Escape leaves an empty
-                       box on screen that no longer takes typing. */
-                    if (g_numKind == NAME_MAP) g_euiModal = MODAL_NONE;
-                    eui_num_close();
-                    SDL_StopTextInput();
-                } else if (nk == SDLK_BACKSPACE) {
-                    const size_t bl = strlen(g_numBuf);
-                    if (bl) g_numBuf[bl - 1] = 0;
-                }
-                /* everything else arrives as SDL_TEXTINPUT below */
-            }
-            else if (g_editOn && g_numKind != NUM_NONE && e.type == SDL_TEXTINPUT) {
-                /* The filter and the cap live with the field in edit_mod.h, so the
-                   keyboard and the gate verb that types for it cannot drift apart. */
-                eui_num_type(e.text.text);
-            }
-            else if (g_editOn && e.type == SDL_KEYDOWN && !e.key.repeat &&
-                     !(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI)) &&
-                     edit_key(e.key.keysym.sym)) {
-                /* consumed by the editor */
-            }
-            /* ---- TYPING A LINE OWNS THE KEYBOARD ------------------------------------
-               Ahead of the game's own switch on purpose. Every hotkey this game has --
-               S, X, G, Z, H, D, M, A, the digits, SPACE -- lives inside that one branch,
-               so intercepting here suppresses all of them with no per key work and no
-               list to keep up to date. Escape throws the line away, Return sends it. */
-            else if (g_chatEntry && (e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT)) {
-                if (e.type == SDL_TEXTINPUT) {
-                    const char* t = e.text.text;
-                    size_t used = strlen(g_chatBuf);
-                    for (; *t; t++) {
-                        /* Printable ASCII only: the font has no glyph for anything else,
-                           and the wire carries what the font can draw. */
-                        if ((unsigned char)*t < 0x20 || (unsigned char)*t > 0x7e) continue;
-                        if (used + 1 >= sizeof g_chatBuf) break;
-                        g_chatBuf[used++] = *t;
-                    }
-                    g_chatBuf[used] = '\0';
-                } else if (e.key.keysym.sym == SDLK_RETURN
-                           || e.key.keysym.sym == SDLK_KP_ENTER) {
-                    chat_close(true);
-                } else if (e.key.keysym.sym == SDLK_ESCAPE) {
-                    chat_close(false);
-                } else if (e.key.keysym.sym == SDLK_BACKSPACE) {
-                    const size_t used = strlen(g_chatBuf);
-                    if (used) g_chatBuf[used - 1] = '\0';
-                }
-                /* Everything else is swallowed rather than passed on. */
-            }
-            /* FREE CAM FLIES ON W A S D Q E, so those six stop being orders while it is on
-               (S stop, A attack-move, D rebuild and the rest). The fly itself reads the
-               polled keyboard further down; this only keeps the key from also acting.
-               With Ctrl or Cmd held the key is the game's again. */
-            else if (g_freeCam && e.type == SDL_KEYDOWN
-                     && !(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI))
-                     && (e.key.keysym.scancode == SDL_SCANCODE_W
-                         || e.key.keysym.scancode == SDL_SCANCODE_A
-                         || e.key.keysym.scancode == SDL_SCANCODE_S
-                         || e.key.keysym.scancode == SDL_SCANCODE_D
-                         || e.key.keysym.scancode == SDL_SCANCODE_Q
-                         || e.key.keysym.scancode == SDL_SCANCODE_E)) {
-                /* flying */
-            }
-            /* A RALLY'S OWN ENTER AND ESCAPE: the deciding player's RACE AGAIN and END on
-               the results, and keeping last race's vehicle on the chooser (rally_mod.h).
-               Anywhere else they fall through to the game's own, below. */
-            else if (e.type == SDL_KEYDOWN && !e.key.repeat && rly_key(e.key.keysym.sym)) {
-                /* chosen */
-            }
-            /* A RALLY TAKES THE KEYBOARD, all but Escape, Return and the function keys, so
-               no hotkey and no order fires under the driving keys; the driving itself reads
-               the held keys further down (rally_mod.h). */
-            else if (e.type == SDL_KEYDOWN && rly_swallows_key(e.key.keysym.sym)) {
-                /* driving */
-            }
-            else if (e.type == SDL_KEYDOWN) {
+/* True is the poll loop's `break`. */
+static GAME_SPLIT_NOINLINE bool game_loop_ev_keydown(const GameOpts* const o, int& exit_reason,
+        bool& running, int& tick_count, bool& sim_over, int& dw, int& dh, SDL_Event& e)
+{
                 /* CONTROL GROUPS COME FIRST, AND OFF THE SCANCODE RATHER THAN THE KEYSYM.
                    SDL_SCANCODE_1..9 then 0 are PHYSICAL top-row positions and are
                    contiguous in exactly that order, so slot = sc - SDL_SCANCODE_1 gives
@@ -52385,7 +52429,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                 {
                     const SDL_Scancode sc = e.key.keysym.scancode;
                     if (gun_game_wasd_pan() && (sc == SDL_SCANCODE_W || sc == SDL_SCANCODE_A
-                        || sc == SDL_SCANCODE_S || sc == SDL_SCANCODE_D)) continue;
+                        || sc == SDL_SCANCODE_S || sc == SDL_SCANCODE_D)) return false;
                     if (!sim_over && !g_optOpen && !fxp_is_open()
                         && sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_0) {
                         const SDL_Keymod km = SDL_GetModState();
@@ -52396,7 +52440,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                         ui_group_key((int)(sc - SDL_SCANCODE_1), act,
                                      fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN,
                                      SDL_GetTicks(), dw, dh, e.key.repeat != 0);
-                        break;
+                        return true;
                     }
                 }
                 /* THE COMMAND KEYS, the Gun Game's own keys and the editor's chords, in
@@ -52677,97 +52721,13 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                     break;
                 default: break;
                 }
-            } else if (e.type == SDL_MOUSEWHEEL) {
-                int wheelx, wheely;
-                SDL_GetMouseState(&wheelx, &wheely);
-                /* The editor panel eats the wheel over itself -- scrolling the drawer,
-                   or swallowing it so the camera does not lurch when the pointer is
-                   over the sidebar but not over the grid. */
-                /* Unreal's rule: the wheel is fly speed while the right button is
-                   held, and zoom otherwise. */
-                if ((g_editOn || g_freeCam) && g_camLook) {
-                    g_camSpeed *= (e.wheel.y > 0) ? 1.25f : 0.8f;
-                    if (g_camSpeed < 0.05f) g_camSpeed = 0.05f;
-                    if (g_camSpeed > 6.0f)  g_camSpeed = 6.0f;
-                    fprintf(stderr, "edit: fly speed %.2f cells/frame\n", g_camSpeed);
-                } else if (eui_wheel((float)wheelx * mscaleX, (float)wheely * mscaleY, dw, dh,
-                              e.wheel.y > 0 ? +1 : -1)) {
-                    /* consumed */
-                } else if (uc_over((float)wheelx * mscaleX, (float)wheely * mscaleY, dw, dh)) {
-                    /* the unit card: nothing to scroll, and not the map's wheel either */
-                } else if (sb_over_panel((float)wheelx * mscaleX, (float)wheely * mscaleY, dw, dh))
-                    sb_scroll_at((float)wheelx * mscaleX, (float)wheely * mscaleY, dw, dh,
-                                 e.wheel.y > 0 ? -1 : 1);
-                else
-                    zoom_step(e.wheel.y > 0 ? +1 : -1);
-            } else if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
-                       && rly_owns_input()) {
-                /* A RALLY: no press on the battlefield selects or orders anything. The
-                   chooser takes the left button while vehicles are chosen, and the held
-                   buttons are read as the fire and item controls (rally_mod.h). */
-                rly_mouse_button(e.type == SDL_MOUSEBUTTONDOWN, e.button.button,
-                                 (int)(e.button.x * mscaleX), (int)(e.button.y * mscaleY), dw, dh);
-            } else if (e.type == SDL_MOUSEBUTTONDOWN) {
-                const int mc = (int)(e.button.x * mscaleX);
-                const int mr = (int)(e.button.y * mscaleY);
-                if (g_autoplay && g_verbose)
-                    fprintf(stderr, "APEV|down|btn=%d|which=%u|at=%d,%d|lpress=%d|band=%d\n",
-                            e.button.button, (unsigned)e.button.which, mc, mr,
-                            lpress ? 1 : 0, g_bandOn ? 1 : 0);
-                if (e.button.button == SDL_BUTTON_MIDDLE) {
-                    /* Declines while the right button is already panning: whichever
-                       button started the drag keeps it until it is released. */
-                    cam_drag_begin(SDL_BUTTON_MIDDLE, (float)mc, (float)mr);
-                } else if (e.button.button == SDL_BUTTON_LEFT) {
-                    if (!g_cxOpen && !g_chatEntry && !g_optOpen && !sim_over
-                        && gun_game_reward_click(mc, mr, dw, dh)) continue;
-                    if (!g_cxOpen && !g_chatEntry && gun_game_hud(dw, dh, mc, mr)) {
-                        g_mouseScrC = mc;
-                        g_mouseScrR = mr;
-                        continue;
-                    }
-                    float wx, wz;
-                    /* THE PAGE TAKES THE LEFT BUTTON, except on the tab strip. sb_click
-                       runs first so OPTIONS and DATABASE keep working while the page is
-                       up -- the DATABASE plate is how the player gets back out -- and
-                       everything else on the screen belongs to the page. Nothing falls
-                       through to the map: a modal that still gives orders is not one. */
-                    if (g_cxOpen) {
-                        if (sb_click((float)mc, (float)mr, dw, dh, false)) {
-                            if (sb_take_options_request()) opt_show(o->scen);
-                            if (sb_take_database_request()) codex_toggle();
-                        } else {
-                            codex_click((float)mc, (float)mr, dw, dh);
-                        }
-                        continue;
-                    }
-                    /* The editor takes the left button before the game does: its panel
-                       is drawn over everything, and a click on the map is a placement,
-                       not an order. eui_hit answers with one of its own controls, or
-                       EUI_MAP to say the click belongs to the world. */
-                    int earg = -1;
-                    const int ehit = g_editOn
-                        ? eui_hit((float)mc, (float)mr, dw, dh, &earg) : EUI_MAP;
-                    /* Every click on the panel, in the log. "I cannot click on anything"
-                       is a report that cannot be acted on without knowing whether the
-                       click arrived at all, and this is the cheapest way to know. */
-                    if (g_editOn)
-                        fprintf(stderr, "edit: click at %d,%d (window %d,%d, frame %dx%d)"
-                                " -> hit %d arg %d\n", mc, mr, e.button.x, e.button.y,
-                                dw, dh, ehit, earg);
-                    if (g_editOn && ehit != EUI_MAP) {
-                        /* A click while a number is being typed commits it first --
-                           losing what is on screen to a stray click would be worse. */
-                        /* NAME_MAP is exempt: it is a MODAL dialog with its own SAVE
-                           and CANCEL, and auto-committing it on the way to CANCEL would
-                           save the very map the click was refusing to save. */
-                        if (g_numKind != NUM_NONE && g_numKind != NAME_MAP &&
-                            !(ehit == EUI_SCRIPTROW && earg == g_numRow) &&
-                            ehit != EUI_RENAME) {
-                            if (eui_num_is_name()) eui_rename_commit();
-                            else                   eui_num_commit();
-                            SDL_StopTextInput();
-                        }
+    return false;
+}
+
+/* The editor panel's `switch (ehit)`, cut in three at two `break`s. True: a case here took it. */
+static GAME_SPLIT_NOINLINE bool game_loop_ev_edit_hit_a(const int& mc, const int& mr, int& earg,
+        const int& ehit)
+{
                         switch (ehit) {
                             case EUI_ITEM:
                                 if (g_editMode == 1) {
@@ -52951,6 +52911,15 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                             case EUI_POPITEM:
                                 eui_pop_apply(earg);
                                 break;
+                            default: return false;
+                        }
+    return true;
+}
+
+static GAME_SPLIT_NOINLINE bool game_loop_ev_edit_hit_b(int& dw, int& dh, int& earg,
+        const int& ehit)
+{
+                        switch (ehit) {
                             case EUI_SCRIPTROW: {
                                 /* A row that has a PICKER opens it; the click-to-cycle
                                    below survives only for the rows that are genuinely a
@@ -53143,6 +53112,15 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                                 }
                                 break;
                             }
+                            default: return false;
+                        }
+    return true;
+}
+
+static GAME_SPLIT_NOINLINE void game_loop_ev_edit_hit_c(int& dw, int& dh, const int& mc,
+        const int& mr, int& earg, const int& ehit)
+{
+                        switch (ehit) {
                             case EUI_SCRIPTVIEW:
                                 g_scriptView = earg;
                                 g_zonePaint = false;
@@ -53336,6 +53314,75 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                                 if (g_popKind != POP_NONE) eui_pop_close();
                                 break;
                         }
+}
+
+static GAME_SPLIT_NOINLINE void game_loop_ev_mousedown(const GameOpts* const o, bool& sim_over,
+        bool& lpress, bool& ldouble, int& pressC, int& pressR, int& dw, int& dh,
+        const float& mscaleX, const float& mscaleY, SDL_Event& e)
+{
+                const int mc = (int)(e.button.x * mscaleX);
+                const int mr = (int)(e.button.y * mscaleY);
+                if (g_autoplay && g_verbose)
+                    fprintf(stderr, "APEV|down|btn=%d|which=%u|at=%d,%d|lpress=%d|band=%d\n",
+                            e.button.button, (unsigned)e.button.which, mc, mr,
+                            lpress ? 1 : 0, g_bandOn ? 1 : 0);
+                if (e.button.button == SDL_BUTTON_MIDDLE) {
+                    /* Declines while the right button is already panning: whichever
+                       button started the drag keeps it until it is released. */
+                    cam_drag_begin(SDL_BUTTON_MIDDLE, (float)mc, (float)mr);
+                } else if (e.button.button == SDL_BUTTON_LEFT) {
+                    if (!g_cxOpen && !g_chatEntry && !g_optOpen && !sim_over
+                        && gun_game_reward_click(mc, mr, dw, dh)) return;
+                    if (!g_cxOpen && !g_chatEntry && gun_game_hud(dw, dh, mc, mr)) {
+                        g_mouseScrC = mc;
+                        g_mouseScrR = mr;
+                        return;
+                    }
+                    float wx, wz;
+                    /* THE PAGE TAKES THE LEFT BUTTON, except on the tab strip. sb_click
+                       runs first so OPTIONS and DATABASE keep working while the page is
+                       up -- the DATABASE plate is how the player gets back out -- and
+                       everything else on the screen belongs to the page. Nothing falls
+                       through to the map: a modal that still gives orders is not one. */
+                    if (g_cxOpen) {
+                        if (sb_click((float)mc, (float)mr, dw, dh, false)) {
+                            if (sb_take_options_request()) opt_show(o->scen);
+                            if (sb_take_database_request()) codex_toggle();
+                        } else {
+                            codex_click((float)mc, (float)mr, dw, dh);
+                        }
+                        return;
+                    }
+                    /* The editor takes the left button before the game does: its panel
+                       is drawn over everything, and a click on the map is a placement,
+                       not an order. eui_hit answers with one of its own controls, or
+                       EUI_MAP to say the click belongs to the world. */
+                    int earg = -1;
+                    const int ehit = g_editOn
+                        ? eui_hit((float)mc, (float)mr, dw, dh, &earg) : EUI_MAP;
+                    /* Every click on the panel, in the log. "I cannot click on anything"
+                       is a report that cannot be acted on without knowing whether the
+                       click arrived at all, and this is the cheapest way to know. */
+                    if (g_editOn)
+                        fprintf(stderr, "edit: click at %d,%d (window %d,%d, frame %dx%d)"
+                                " -> hit %d arg %d\n", mc, mr, e.button.x, e.button.y,
+                                dw, dh, ehit, earg);
+                    if (g_editOn && ehit != EUI_MAP) {
+                        /* A click while a number is being typed commits it first --
+                           losing what is on screen to a stray click would be worse. */
+                        /* NAME_MAP is exempt: it is a MODAL dialog with its own SAVE
+                           and CANCEL, and auto-committing it on the way to CANCEL would
+                           save the very map the click was refusing to save. */
+                        if (g_numKind != NUM_NONE && g_numKind != NAME_MAP &&
+                            !(ehit == EUI_SCRIPTROW && earg == g_numRow) &&
+                            ehit != EUI_RENAME) {
+                            if (eui_num_is_name()) eui_rename_commit();
+                            else                   eui_num_commit();
+                            SDL_StopTextInput();
+                        }
+                        if (!game_loop_ev_edit_hit_a(mc, mr, earg, ehit)
+                            && !game_loop_ev_edit_hit_b(dw, dh, earg, ehit))
+                            game_loop_ev_edit_hit_c(dw, dh, mc, mr, earg, ehit);
                     } else if (g_editOn && g_editOverMap && g_editMode == 4 &&
                                (g_enhPaint || g_zonePaint) &&
                                (SDL_GetModState() & KMOD_SHIFT)) {
@@ -53504,7 +53551,11 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                                      fx_grab_button(&g_fx) == FX_GRAB_RIGHT);
                     }
                 }
-            } else if (e.type == SDL_MOUSEBUTTONUP) {
+}
+
+static GAME_SPLIT_NOINLINE void game_loop_ev_mouseup(bool& lpress, bool& ldouble, int& pressC,
+        int& pressR, int& dw, int& dh, const float& mscaleX, const float& mscaleY, SDL_Event& e)
+{
                 /* Unconditionally, before the lpress branch: a press that was consumed
                    by the sidebar never sets lpress, so releasing it has to be seen here
                    or the control would stay drawn held forever. */
@@ -53712,12 +53763,17 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                     g_bandOn = false;
                     g_bandHeld = false;
                 }
-            } else if (e.type == SDL_MOUSEMOTION) {
+}
+
+static GAME_SPLIT_NOINLINE void game_loop_ev_mousemotion(bool& mdrag, int& mouseC, int& mouseR,
+        bool& lpress, int& pressC, int& pressR, bool& edgeArmed, bool& warpPending, int& dw,
+        int& dh, const float& mscaleX, const float& mscaleY, SDL_Event& e)
+{
                 /* While looking, the motion IS the look and nothing else sees it: the
                    pointer is captured, so its absolute position is meaningless. */
                 if ((g_editOn || g_freeCam) && g_camLook) {
                     edit_cam_look((float)e.motion.xrel, (float)e.motion.yrel);
-                    continue;
+                    return;
                 }
                 mouseC = (int)(e.motion.x * mscaleX);
                 mouseR = (int)(e.motion.y * mscaleY);
@@ -53843,6 +53899,180 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                 else           ui_rbtn_cancel();
                 if (mdrag && g_camDragBtn == SDL_BUTTON_MIDDLE)
                     cam_drag_to((float)mouseC, (float)mouseR, dw, dh);
+}
+
+/* One polled event. True is the loop's own `break` out of the poll (the control group key). */
+static GAME_SPLIT_NOINLINE bool game_loop_event(SDL_Window* const win, const GameOpts* const o,
+        int& exit_reason, bool& running, int& tick_count, bool& sim_over, bool& mdrag, int& mouseC,
+        int& mouseR, bool& lpress, bool& ldouble, int& pressC, int& pressR, bool& edgeArmed,
+        bool& warpPending, int& dw, int& dh, const float& mscaleX, const float& mscaleY,
+        const int& dwFull, const int& dhFull, int& ptOxPts, int& ptOyPts, int& ptContained,
+        SDL_Event& e)
+{
+            if (game_loop_event_filter(win, mouseC, mouseR, dw, dh, mscaleX, mscaleY, dwFull,
+                    dhFull, ptOxPts, ptOyPts, ptContained, e)) return false;
+            /* The two ways out are NOT the same any more. Closing the window means
+               close the program; ESC means leave this mission, which under the shell
+               puts the main menu back up. */
+            hud_audio_event(e, dw, dh, mscaleX, mscaleY);
+            if (e.type == SDL_QUIT) { running = false; exit_reason = GAME_EXIT_APP; }
+
+            /* CMD+F / ALT+ENTER, before anything else looks at the keyboard, so no
+               screen can accidentally claim it first. See fullscreen.h. */
+            else if (fs_handle_event(&e)) { /* window resized, nothing else to do */ }
+
+            /* THE F5 TUNING PANEL, and it comes before everything except closing the
+               window. It takes F5 whether it is open or shut -- that is how it opens --
+               and while it IS open it swallows every click and drag that lands on it,
+               the same way the pause dialog does and for exactly the same reason: a
+               click meant for a slider must not also order an attack on whatever
+               happens to be underneath it. It returns 0 for anything it did not want,
+               so the game keeps playing behind it and the dials can be judged on a
+               moving picture, which is the whole point of the instrument. */
+            else if (fxp_event(&e, dw, dh, mscaleX, mscaleY)) { /* consumed */ }
+
+            /* WHILE THE PAUSE DIALOG IS UP it owns the input. Nothing reaches the
+               camera, the sidebar or the selection, which is what a modal dialog is,
+               and it is also what stops a click meant for a slider from ordering an
+               attack on whatever is underneath it. */
+            else if (g_optOpen) {
+                game_loop_ev_options(win, o, exit_reason, running, sim_over, mouseC, mouseR,
+                        mscaleX, mscaleY, e);
+            }
+
+            /* ---- THE EDITOR'S KEYBOARD, AHEAD OF THE GAME'S ------------------------------
+               The browser editor's map key for key, so muscle memory carries over: V M I X
+               pick a tool, 0 frames the playable rectangle, 1/2/3 pick a mode, Tab cycles
+               the owning house, Delete removes what is under the pointer.
+
+               It runs BEFORE the game's own switch because most of these letters already
+               mean something in a C&C game -- X is stop, G is guard -- and inside an
+               editor they have to mean the editor's thing. WASD is deliberately NOT taken:
+               it pans the camera, in this editor and in the browser one. */
+            else if (g_editOn && g_numKind != NUM_NONE && e.type == SDL_KEYDOWN) {
+                const SDL_Keycode nk = e.key.keysym.sym;
+                if (nk == SDLK_RETURN || nk == SDLK_KP_ENTER) {
+                    if (eui_num_is_name()) eui_rename_commit();
+                    else                   eui_num_commit();
+                    if (g_numKind == NUM_NONE) SDL_StopTextInput();
+                } else if (nk == SDLK_ESCAPE) {
+                    /* The map name owns a DIALOG, so throwing the field away has to
+                       throw the dialog away with it -- otherwise Escape leaves an empty
+                       box on screen that no longer takes typing. */
+                    if (g_numKind == NAME_MAP) g_euiModal = MODAL_NONE;
+                    eui_num_close();
+                    SDL_StopTextInput();
+                } else if (nk == SDLK_BACKSPACE) {
+                    const size_t bl = strlen(g_numBuf);
+                    if (bl) g_numBuf[bl - 1] = 0;
+                }
+                /* everything else arrives as SDL_TEXTINPUT below */
+            }
+            else if (g_editOn && g_numKind != NUM_NONE && e.type == SDL_TEXTINPUT) {
+                /* The filter and the cap live with the field in edit_mod.h, so the
+                   keyboard and the gate verb that types for it cannot drift apart. */
+                eui_num_type(e.text.text);
+            }
+            else if (g_editOn && e.type == SDL_KEYDOWN && !e.key.repeat &&
+                     !(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI)) &&
+                     edit_key(e.key.keysym.sym)) {
+                /* consumed by the editor */
+            }
+            /* ---- TYPING A LINE OWNS THE KEYBOARD ------------------------------------
+               Ahead of the game's own switch on purpose. Every hotkey this game has --
+               S, X, G, Z, H, D, M, A, the digits, SPACE -- lives inside that one branch,
+               so intercepting here suppresses all of them with no per key work and no
+               list to keep up to date. Escape throws the line away, Return sends it. */
+            else if (g_chatEntry && (e.type == SDL_KEYDOWN || e.type == SDL_TEXTINPUT)) {
+                if (e.type == SDL_TEXTINPUT) {
+                    const char* t = e.text.text;
+                    size_t used = strlen(g_chatBuf);
+                    for (; *t; t++) {
+                        /* Printable ASCII only: the font has no glyph for anything else,
+                           and the wire carries what the font can draw. */
+                        if ((unsigned char)*t < 0x20 || (unsigned char)*t > 0x7e) continue;
+                        if (used + 1 >= sizeof g_chatBuf) break;
+                        g_chatBuf[used++] = *t;
+                    }
+                    g_chatBuf[used] = '\0';
+                } else if (e.key.keysym.sym == SDLK_RETURN
+                           || e.key.keysym.sym == SDLK_KP_ENTER) {
+                    chat_close(true);
+                } else if (e.key.keysym.sym == SDLK_ESCAPE) {
+                    chat_close(false);
+                } else if (e.key.keysym.sym == SDLK_BACKSPACE) {
+                    const size_t used = strlen(g_chatBuf);
+                    if (used) g_chatBuf[used - 1] = '\0';
+                }
+                /* Everything else is swallowed rather than passed on. */
+            }
+            /* FREE CAM FLIES ON W A S D Q E, so those six stop being orders while it is on
+               (S stop, A attack-move, D rebuild and the rest). The fly itself reads the
+               polled keyboard further down; this only keeps the key from also acting.
+               With Ctrl or Cmd held the key is the game's again. */
+            else if (g_freeCam && e.type == SDL_KEYDOWN
+                     && !(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI))
+                     && (e.key.keysym.scancode == SDL_SCANCODE_W
+                         || e.key.keysym.scancode == SDL_SCANCODE_A
+                         || e.key.keysym.scancode == SDL_SCANCODE_S
+                         || e.key.keysym.scancode == SDL_SCANCODE_D
+                         || e.key.keysym.scancode == SDL_SCANCODE_Q
+                         || e.key.keysym.scancode == SDL_SCANCODE_E)) {
+                /* flying */
+            }
+            /* A RALLY'S OWN ENTER AND ESCAPE: the deciding player's RACE AGAIN and END on
+               the results, and keeping last race's vehicle on the chooser (rally_mod.h).
+               Anywhere else they fall through to the game's own, below. */
+            else if (e.type == SDL_KEYDOWN && !e.key.repeat && rly_key(e.key.keysym.sym)) {
+                /* chosen */
+            }
+            /* A RALLY TAKES THE KEYBOARD, all but Escape, Return and the function keys, so
+               no hotkey and no order fires under the driving keys; the driving itself reads
+               the held keys further down (rally_mod.h). */
+            else if (e.type == SDL_KEYDOWN && rly_swallows_key(e.key.keysym.sym)) {
+                /* driving */
+            }
+            else if (e.type == SDL_KEYDOWN) {
+                if (game_loop_ev_keydown(o, exit_reason, running, tick_count, sim_over, dw, dh,
+                        e)) return true;
+            } else if (e.type == SDL_MOUSEWHEEL) {
+                int wheelx, wheely;
+                SDL_GetMouseState(&wheelx, &wheely);
+                /* The editor panel eats the wheel over itself -- scrolling the drawer,
+                   or swallowing it so the camera does not lurch when the pointer is
+                   over the sidebar but not over the grid. */
+                /* Unreal's rule: the wheel is fly speed while the right button is
+                   held, and zoom otherwise. */
+                if ((g_editOn || g_freeCam) && g_camLook) {
+                    g_camSpeed *= (e.wheel.y > 0) ? 1.25f : 0.8f;
+                    if (g_camSpeed < 0.05f) g_camSpeed = 0.05f;
+                    if (g_camSpeed > 6.0f)  g_camSpeed = 6.0f;
+                    fprintf(stderr, "edit: fly speed %.2f cells/frame\n", g_camSpeed);
+                } else if (eui_wheel((float)wheelx * mscaleX, (float)wheely * mscaleY, dw, dh,
+                              e.wheel.y > 0 ? +1 : -1)) {
+                    /* consumed */
+                } else if (uc_over((float)wheelx * mscaleX, (float)wheely * mscaleY, dw, dh)) {
+                    /* the unit card: nothing to scroll, and not the map's wheel either */
+                } else if (sb_over_panel((float)wheelx * mscaleX, (float)wheely * mscaleY, dw, dh))
+                    sb_scroll_at((float)wheelx * mscaleX, (float)wheely * mscaleY, dw, dh,
+                                 e.wheel.y > 0 ? -1 : 1);
+                else
+                    zoom_step(e.wheel.y > 0 ? +1 : -1);
+            } else if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
+                       && rly_owns_input()) {
+                /* A RALLY: no press on the battlefield selects or orders anything. The
+                   chooser takes the left button while vehicles are chosen, and the held
+                   buttons are read as the fire and item controls (rally_mod.h). */
+                rly_mouse_button(e.type == SDL_MOUSEBUTTONDOWN, e.button.button,
+                                 (int)(e.button.x * mscaleX), (int)(e.button.y * mscaleY), dw, dh);
+            } else if (e.type == SDL_MOUSEBUTTONDOWN) {
+                game_loop_ev_mousedown(o, sim_over, lpress, ldouble, pressC, pressR, dw, dh,
+                        mscaleX, mscaleY, e);
+            } else if (e.type == SDL_MOUSEBUTTONUP) {
+                game_loop_ev_mouseup(lpress, ldouble, pressC, pressR, dw, dh, mscaleX, mscaleY, e);
+            } else if (e.type == SDL_MOUSEMOTION) {
+                game_loop_ev_mousemotion(mdrag, mouseC, mouseR, lpress, pressC, pressR, edgeArmed,
+                        warpPending, dw, dh, mscaleX, mscaleY, e);
             } else if (e.type == SDL_WINDOWEVENT &&
                        e.window.event == SDL_WINDOWEVENT_LEAVE) {
                 /* The editor's own arrow is drawn from the last motion it saw, so
@@ -53867,72 +54097,14 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                    mouse move after coming back pans the map with no button down. */
                 ui_rbtn_cancel();
             }
-        }
+    return false;
+}
 
-        perf_trace_events_end();
-        double now = sprobe_now((double)SDL_GetTicks());
-        if (g_sprobe.on && g_sprobe.seen == 0 && g_sprobe.mode >= 0
-            && g_sprobe.mode < FX_MODE_COUNT)
-            gmw_switch_quiet(g_sprobe.mode);
-        float dt = (float)(now - last_ms) / 1000.0f;
-        last_ms = now;
-        if (dt > 0.10f) dt = 0.10f;          /* a stall must not teleport the camera */
-        /* The camera's frame time: the high resolution counter, smoothed (cam_dt_smooth). */
-        float camDt = dt;
-        {
-            const Uint64 pc = SDL_GetPerformanceCounter();
-            double raw = camPrevPc ? (double)(pc - camPrevPc)
-                                     / (double)SDL_GetPerformanceFrequency() : 0.0;
-            if (g_sprobe.on && g_sprobe.nclock) raw = g_sprobe.lastDt / 1000.0;
-            /* The first frame of a mission has no previous reading: it keeps the
-               average where it was rather than feeding it a zero. */
-            const bool havePrev = camPrevPc != 0;
-            camPrevPc = pc;
-            if (g_camClockSmooth)
-                camDt = havePrev ? cam_dt_smooth(raw)
-                                 : (g_camDtAvg >= 0.0 ? (float)g_camDtAvg : dt);
-            if (scrollTrace)
-                fprintf(stderr, "SCROLLTRACE|raw_ms=%.3f|ms_dt=%.0f|cam_dt=%.3f|edge=%d"
-                                "|cam=%.4f,%.4f\n", raw * 1000.0, dt * 1000.0f,
-                        camDt * 1000.0f, g_edgeDir, g_camX, g_camZ);
-        }
-        /* Not scrolling from an edge until edge_step says so this frame: the block that
-           asks it is skipped while a dialog holds the keyboard. */
-        g_edgeDir = -1;
-        g_edgeBlocked = false;
-
-        /* THE SMOOTH BRUSH IS PUMPED HERE, and it is handed the CLOCK rather than the
-           dt above. The dt above has just been clamped so that a stall cannot teleport
-           the camera; the brush must not see that clamp, because a frame longer than the
-           ceiling would then contribute the ceiling instead of the time it really took
-           and a held stroke would be a function of the frame rate again. sbr_frame works
-           out its own delta, so there is no dt at this call site for a clamp to reach.
-           It also closes a stroke whose button is no longer down -- focus lost, a dialog
-           over the map, the page or the mode changed -- which is why the answer to that
-           question is handed over with the time. */
-        if (g_editOn) sbr_frame((unsigned)now, sbr_stroke_still_held());
-
-        /* NOTHING MAY BE HOLDING THE KEYBOARD. The pause dialog was the only thing
-           tested here, so an EDITOR dialog caged the mouse and left this block running:
-           the fly camera flew and the arrow keys panned the map behind an open OPEN MAP
-           or NEW MAP window, which is the one place the view has to be still. */
-        /* g_cxOpen belongs here for the same reason g_optOpen does. The DATABASE page
-           swallows key EVENTS, but the camera does not read events -- it reads the
-           polled keyboard state every frame, so the arrow keys and the editor's fly
-           camera went on driving the view behind a page that had stopped the world. A
-           modal that only intercepts events is not modal. */
-        if (g_gunLaunch.active) {
-            if (sim_over || g_gameOver.valid || !sb_super_armed()) gun_game_launch_cancel();
-            else gun_game_launch_update();
-        }
-        ga_frame(sim_over, dw, dh);
-        const Uint8* ks = (g_optOpen || edit_modal_up() || g_cxOpen || g_chatEntry || g_gunLaunch.active
-                           || ga_takes_keys())
-                          ? NULL : SDL_GetKeyboardState(NULL);
-        /* A RALLY DRIVES ON THESE KEYS AND BUTTONS, and nothing below may also pan the
-           view on them: the arrows, the edge strip and the right-button push all stand
-           down while the race owns the input (rally_mod.h). */
-        rly_input_frame(ks, SDL_GetMouseState(NULL, NULL));
+static GAME_SPLIT_NOINLINE void game_loop_camera_input(SDL_Window* const win, int& tick_count,
+        int& mouseC, int& mouseR, bool& edgeArmed, int& dw, int& dh, const float& mscaleX,
+        const float& mscaleY, int& ptOxPts, int& ptOyPts, int& ptContained, double& now, float& dt,
+        float& camDt, const Uint8*& ks)
+{
         float dc = 0.0f, dr = 0.0f;
         /* THE EDITOR'S FLY CAMERA, before the game's arrow pan and instead of it.
            Unreal's keys: WASD relative to where you are looking, Q and E down and up,
@@ -54035,88 +54207,13 @@ int game_loop(SDL_Window* win, const GameOpts* o)
             (edgePushed || edge_scroll_allowed(edgeC, edgeR, dw, dh)))
             edge_step(edgeC, edgeR, dw, dh, camDt);
         }
+}
 
-        /* THE RIGHT BUTTON'S PUSH, one step a frame on this loop's own clamped dt, from
-           the tracked pointer. It sits OUTSIDE the keyboard block on purpose: that block
-           stands down while a dialog is up, and the push has to be able to NOTICE a dialog
-           and drop its latch rather than be skipped along with it. */
-        drop_gestures_under_modal();
-        if (!rly_owns_input()) rpush_step((float)mouseC, (float)mouseR, dw, dh, camDt);
-
-        /* THE POINTER CAGE, asked and answered EVERY FRAME rather than on an event. The
-           release is why: the window can stop being the active one without this loop
-           being handed anything it reads, because SDL_WINDOWEVENT_LEAVE is MOUSE focus
-           and a pointer left parked in an edge strip never produces one. That is the
-           same asymmetry the edge-scroll focus test above was added for. One window-flag
-           read a frame answers both halves, and it must sit OUTSIDE the keyboard block:
-           that block is skipped while the pause dialog is up, and the dialog is exactly
-           when the cage has to open. */
-        {
-            const Uint32 wflags = SDL_GetWindowFlags(win);
-            /* SDL_WINDOW_FULLSCREEN_DESKTOP carries SDL_WINDOW_FULLSCREEN inside it, so
-               this single test accepts both kinds of fullscreen and neither windowed. */
-            confine_apply(win, confine_wanted(g_confinePointer != 0,
-                                              confine_automated(o),
-                                              SDL_GetNumVideoDisplays(),
-                                              (wflags & SDL_WINDOW_FULLSCREEN) != 0,
-                                              (wflags & SDL_WINDOW_INPUT_FOCUS) != 0,
-                                              (wflags & SDL_WINDOW_MOUSE_FOCUS) != 0,
-                                              g_editOn || g_playFromEditor,
-                                              g_optOpen));
-        }
-
-        age_order_marks(dt);
-
-        /* THE ROOM IS HEARD EVERY FRAME, and deliberately ABOVE the pause gate below: a
-           player in the options dialog would otherwise drain nothing, so a line sent to
-           them would sit in the kernel buffer and that peer would look silent to
-           everybody else until they resumed. Neither call advances a turn. */
-        if (nm_active()) {
-            nm_service();
-            net_chat_service();
-        }
-
-        /* Did the player change a game control and close the dialog? One compare a frame,
-           and see opt_controls_sync for why the write lives here rather than on the eight
-           separate paths that clear g_optOpen. */
-        opt_settings_sync();
-
-        /* A reboot invalidates everything the frame was holding, so it happens here
-           -- after the events, before anything reads the world again. */
-        if (edit_service_play(win, o)) {
-            paused = g_editOn;
-            sim_over = false;
-            /* A PLAYTEST OPENS WITH THE EDGE DISARMED, for the reason a mission does.
-               This reboot is not a fresh loop: the same locals carry straight across it,
-               so edgeArmed is still true from whatever the hand was doing in the editor,
-               and the hand was last on the PLAY button, whose right end sits inside the
-               window's own wall strip. Without this the map would start panning east the
-               instant the mission came up, which is exactly the fault the pointer park
-               at mission start exists to prevent. The next move INSIDE the viewport arms
-               it again, and that is where the hand has to go anyway. */
-            edgeArmed = false;
-            perf_trace_cancel_frame();
-            continue;
-        }
-
-        /* NOTHING ON ONE MACHINE HOLDS A MATCH, and this test used to let three things
-           try. The pause key, the pause DIALOG and the codex each stop the world, which
-           is right in a campaign and impossible in a game other people are playing: the
-           peers do not stop with you. Stopping here does not pause them, it stops this
-           machine TAKING ITS TURN, and that turn is what every other peer is waiting on
-           -- so the others froze, named the seat at three seconds and ended the match at
-           thirty. Opening the pause dialog in a match therefore ended everybody's game
-           about a minute later, and from the other side it looked like the match
-           finishing on its own.
-
-           A player reading this dialog during a match is not safe, and that is correct:
-           a match runs while you think about it. The campaign is untouched, so the pause
-           gate's whole question -- did the world advance while the dialog was up -- is
-           still asked and still answered the same way there. */
-        perf_trace_tick_begin();
-        const bool holds_world = !nm_active()
-                              && (paused || g_optOpen || codex_holds_the_world());
-        if (!holds_world && !sim_over) {
+static GAME_SPLIT_NOINLINE void game_loop_tick(const GameOpts* const o, int& exit_reason,
+        const double* const& SPEED_HZ, double& next_tick, bool& running, int& tick_count,
+        int& frame_count, double& gameover_ms, int& gameover_frame, bool& sim_over,
+        int& real_forcewin_tick, double& now)
+{
             int guard = 0;
             while (now >= next_tick && guard < 5) {
                 /* A MATCH ADVANCES WHEN THE TURN IS READY AND NOT BEFORE. Not ready means
@@ -54335,55 +54432,12 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                so a unit that died, or that the engine dropped, loses its bracket. */
             if (guard) sync_selection_from_brain();
             if (now > next_tick + 1000.0) next_tick = now;
-        } else {
-            next_tick = now;
-        }
+}
 
-        perf_trace_tick_end();
-
-        /* Once per frame, not per motion event: the probe cache inside makes the
-           common case (same cell, same selection, same tick) free, and a world that
-           ticked under a motionless mouse still refreshes its cursor. */
-        update_cursor(dw, dh);
-
-        /* Sound, before the draw rather than after it: the music ring is refilled and
-           finished voices retired while the GPU has nothing queued yet, so a long
-           decode lands in the gap and not on top of the swap. */
-        audio_pump(dw, dh, (int)(dt * 1000.0f),
-                   !paused && !g_optOpen && !sim_over && !codex_holds_the_world());
-
-        /* HOW FAR THIS FRAME SITS BETWEEN TWO BRAIN TICKS. The one place g_tickAlpha is
-           ever written; see its definition for why that matters to every pixel gate.
-           Held at 0 while the world is not advancing, so a paused or finished mission
-           shows a still pose rather than one frozen mid-blend at an arbitrary phase. */
-        if (!holds_world && !sim_over) {
-            double a = 1.0 - (next_tick - now) / TICK_MS;
-            if (a < 0.0) a = 0.0;
-            if (a > 0.999) a = 0.999;
-            /* ONE SWITCH FOR ALL OF IT. "Smooth animations" covers the sub-tick clock
-               that blends mesh keyframes and structure stages AND the movement filter,
-               because to a player they are one thing: whether the game moves smoothly or
-               steps. Off leaves g_tickAlpha at 0, which is exactly the arithmetic that
-               shipped before any of this existed. */
-            const bool smooth = g_smoothMoveOpt && g_fx.smooth_anim;
-            g_tickAlpha  = smooth ? (float)a : 0.0f;
-            g_smoothMove = smooth ? 1 : 0;
-        } else {
-            g_tickAlpha = 0.0f;
-            g_smoothMove = 0;    /* a paused world holds still at the engine's own truth */
-        }
-        /* A RALLY'S OWN SUB-TICK CLOCK, always on and from the period this match's ticks
-           really have, which TICK_MS is not at every speed: a racer covers a cell in a
-           few ticks and stepping it at the tick rate is not a race (rally_mod.h). */
-        rly_frame_clock(!holds_world && !sim_over,
-                        1.0 - (next_tick - now) / (1000.0 / SPEED_HZ[game_speed_setting()]));
-
-        ebld_prepare_idle(paused);
-        fprof_mark("events + tick + refresh");
-        startup_trace_draw_begin();
-        perf_trace_draw_begin();
-        draw_frame(dw, dh);
-        perf_trace_draw_end();
+static GAME_SPLIT_NOINLINE void game_loop_after_draw(bool& running, int& tick_count, int& mouseC,
+        int& mouseR, int& dw, int& dh, const int& dwFull, const int& dhFull, int& ptContained,
+        double& now, float& dt, float& camDt)
+{
         if (g_sprobe.on) {
             ScrollProbe& sp = g_sprobe;
             if (sprobe_holding() && sp.anchored) {
@@ -54476,6 +54530,448 @@ int game_loop(SDL_Window* win, const GameOpts* o)
             perf_trace_swap_state(want,got);
             fprintf(stderr, "GL_SWAP     = requested %d, got %d (F5)\n", want, got);
         }
+}
+
+/* One mission, played. Draws and swaps until the player leaves; never calls exit(),
+   never touches the window or the context it was handed. The return value tells the
+   shell whether to put the menu back (ESC) or close the program (window closed). */
+int game_loop(SDL_Window* win, const GameOpts* o)
+{
+    const GlsLoopScope glsLoop;  /* frames kept across only inside this loop (gl_state_cache.h) */
+    /* THE SIZE THE WINDOW WAS ASKED FOR, and it is deliberately named so it cannot be
+       mistaken for the size the window IS. Those two are the same number right up until
+       somebody presses CMD+F: SDL_WINDOW_FULLSCREEN_DESKTOP resizes the window to the
+       display and the drawable follows it, while o->w and o->h go on saying 1280x720
+       for ever. Every screen-space calculation below must use dw/dh, which is read
+       fresh from SDL_GL_GetDrawableSize at the top of every frame.
+
+       This is not a hypothetical. Two lines in the band-select drag passed these
+       instead, so the moment the project owner went fullscreen the selection ribbon unprojected
+       against a 1280x720 viewport that no longer existed and drew nowhere near the
+       pointer. Renaming them to fbw0/fbh0 is what makes that mistake a COMPILE ERROR
+       rather than a picture the project owner has to notice. */
+    const int fbw0 = o->w, fbh0 = o->h;
+    int exit_reason = GAME_EXIT_MENU;
+    /* CLEARED PER MISSION, so a debrief can never print the previous match's reason. */
+    g_netFailWhy[0] = '\0';
+    g_netEndNote[0] = '\0';
+
+    /* Apply the selected interval, retaining the user's policy. The August Windows
+       slowdown once attributed to presentation was resolved by buffered brain dumps
+       (capture_brain_call); it is not evidence that v0.8.4 is present-bound. The actual
+       row default is off, with on/adaptive available. Trace requested/returned values
+       and CPU/GPU/driver/present intervals before attributing new reports. */
+    {
+        /* the F5 row (vsync: 0 off, 1 on, 2 adaptive) unless --vsync named one */
+        int want = g_vsyncCLI ? g_vsyncMode : vsync_from_row();
+        if (SDL_GL_SetSwapInterval(want) != 0 && want == -1) SDL_GL_SetSwapInterval(1);
+        g_vsyncApplied = want;
+        const int got=SDL_GL_GetSwapInterval();
+        perf_trace_swap_state(want,got);
+        fprintf(stderr, "GL_SWAP     = requested %d, got %d\n", want, got);
+    }
+    /* THE GAME SPEED SLIDER, which until v0.6.0 moved and did nothing. It is
+       OptionsClass::GameSpeed, 0..6, and the engine's own clock is the only thing it can
+       mean, so it scales the tick rate here rather than anywhere else.
+
+       THE CURVE IS OURS and is registered as such. 1995 spends the setting as a frame
+       DELAY inside its own main loop, which this build does not share, and the
+       cartridge's own timing was never decoded. What is not ours is the ANCHOR: setting
+       3 is the 1995 default (options.cpp:73-79) and maps to exactly 15.0 Hz, the rate
+       everything in this renderer was built and gated against.
+
+       THE SHIPPED DEFAULT IS NO LONGER THAT ANCHOR. dopt_settings_init ships speed 4,
+       18.0 Hz, so a player who never touches the slider runs a fifth faster than the
+       rate the measurements were taken at. Only the WALL CLOCK moves: this number paces
+       when the next tick is asked for and nothing else, so a run bounded by a tick count
+       does the same work and reaches the same world, and only a run bounded by seconds
+       gets more of it.
+
+       Read fresh each tick rather than latched, so dragging the slider in the pause
+       dialog takes effect immediately, which is what the dialog looks like it promises. */
+    const double* const SPEED_HZ = SPEED_HZ_TABLE;
+    const double TICK_HZ = 15.0;                 /* the anchor; see SPEED_HZ above */
+    const double TICK_MS = 1000.0 / TICK_HZ;
+    (void)TICK_MS;
+    perf_trace_refresh_objects();
+    int prepareWidth = fbw0, prepareHeight = fbh0;
+    SDL_GL_GetDrawableSize(win, &prepareWidth, &prepareHeight);
+    startup_trace_prepare_required(prepareWidth, prepareHeight);
+    startup_trace_prepare_loading();
+    gmw_prewarm_loading();      /* Enhanced's inputs, when the mission starts in another mode */
+    perf_trace_begin_session(win);
+    double start_ms = (double)SDL_GetTicks();
+    double next_tick = start_ms;
+    /* The editor boots into a stopped world on purpose: the mission is loaded and the
+       pack is drawn, but nothing moves, which is the only state a map can be worked on
+       in. SPACE still toggles it, so Play is reachable from the same key the game has
+       always used to stop time. */
+    bool paused = g_editOn, running = true;
+    int tick_count = 0, frame_count = 0;
+    double quit_after_ms = (g_run_seconds > 0.0) ? g_run_seconds * 1000.0 : 0.0;
+    double autoesc_ms = (g_autoesc > 0.0) ? g_autoesc * 1000.0 : 0.0;
+    bool autoesc_sent = false;
+    double autoabort_ms = (g_autoabort > 0.0) ? g_autoabort * 1000.0 : 0.0;
+    double autoleave_dialog_ms = -1.0; /* wall time the dialog was first seen open */
+    double gameover_ms = -1.0;         /* wall time the engine declared the mission over */
+    int    gameover_frame = 0;         /* frame_count at that instant, for the dwell proof */
+    /* The scenario is decided and the sim must stop advancing. Do_Win's announcement
+       dwell (scenario.cpp:426-436) calls Call_Back() and Frame_Limiter() only, never
+       Logic.AI(): the world is FROZEN for those three seconds and the loop reads no
+       keyboard. This latch is what reproduces that here. */
+    bool   sim_over = false;
+    int    real_forcewin_tick = -1;
+    const double camflip_ms = (g_camflip > 0.0) ? g_camflip * 1000.0 : 0.0;
+    double next_flip_ms = camflip_ms;
+    /* --presskey: -1 not asked, 0 waiting, then the frame it was pushed on; done is -2. */
+    int pressKeyFrame = (g_pressKey && *g_pressKey) ? 0 : -1;
+    int pressKeyBefore[5] = { 0, 0, 0, 0, 0 };
+    int autoplay_step = 0;
+    /* --autoplay state: the pixels are resolved once (see the comment at step 0) and the
+       checks are assertions, so a bad interactive path fails the run instead of printing
+       a cheerful narration nobody reads. */
+    float ap_unitC = 0.0f, ap_unitR = 0.0f;
+    float ap_destC = 0.0f, ap_destR = 0.0f;
+    float ap_b0C = 0.0f, ap_b0R = 0.0f, ap_b1C = 0.0f, ap_b1R = 0.0f;
+    int   ap_unitId = -1, ap_destX = -1, ap_destY = -1;
+
+    /* The window is the SDL surface; the drawable can be twice that on a Retina display,
+       and every screen coordinate in the camera and picking code is in DRAWABLE pixels.
+       SDL reports mouse positions in window points, so scale them here, at the one place
+       the platform layer touches the rest of the program. */
+    /* THE CAMERA GRAB IS FILE-SCOPE NOW, because two buttons reach it: the middle one
+       from this loop and the right one from ui_rbtn_move, which a script verb also calls.
+       The name and every reader below are unchanged -- the reference is what lets the
+       right button share the ONE flag that suppresses edge scroll instead of adding a
+       second flag each of those tests would have to learn about. The incremental anchor
+       moved with it, which is why dragC/dragR are gone.
+       RESET FIRST: this function is entered again for the next mission, and a grab left
+       latched by a mission that ended mid-drag would pan the next one. */
+    cam_drag_reset();
+    bool& mdrag = g_camDrag;
+    int  mouseC = -1, mouseR = -1;
+    bool lpress = false;               /* left button held down over the map */
+    /* WAS THE PRESS THAT OPENED THIS DRAG THE SECOND OF A DOUBLE TAP. Latched on the
+       press and read on the release, so the gesture reads the one event this build knows
+       carries a click count. Every synthetic button event pushed from inside this program
+       sets clicks to 1 (push_button, and the pause-dialog auto-clicker), so autoplay and
+       --autoabort can never trip the gesture by accident. */
+    bool ldouble = false;
+    int  pressC = 0, pressR = 0;       /* where it went down: the band's first corner */
+    /* A GUN GAME ABILITY GAME OR THE LAUNCH CODE, ONCE OPEN, TAKES THE BUTTON RELEASES, so
+       a gesture already under way when it opens (the right button's push, the middle
+       grab, a left press or band, a held sidebar plate) would never be let go and would go
+       on moving the map with no button held. It is abandoned the moment either opens. */
+    bool gestureDropped = false;
+    const auto drop_gestures_under_modal = [&]() {
+        const bool modal = ga_open() || g_gunLaunch.active;
+        if (modal && !gestureDropped) {
+            cam_drag_reset();
+            lpress = false;
+            ldouble = false;
+            g_bandOn = false;
+            sb_pointer_up();
+        }
+        gestureDropped = modal;
+    };
+    double last_ms = (double)SDL_GetTicks();
+    /* the camera's own clock (cam_dt_smooth), and its per-frame trace for a player's log */
+    Uint64 camPrevPc = 0;
+    const bool scrollTrace = SDL_getenv("OPENCNC3D_SCROLLTRACE")
+                             && SDL_getenv("OPENCNC3D_SCROLLTRACE")[0] == '1';
+    sprobe_init();
+
+    /* Mission start, 1995 style: the pointer opens PARKED at screen centre, and edge
+       scrolling stays DISARMED until the player actually moves the mouse. Without
+       this the pointer sits wherever the OS left it -- usually a corner -- and the
+       view starts scrolling away from the start position before the first briefing
+       word is read (the project owner's bug). The warp itself synthesises one SDL_MOUSEMOTION,
+       which must not arm the edge, hence the swallow flag. */
+    bool edgeArmed = false, warpPending = false;
+    {
+        int winw0 = fbw0, winh0 = fbh0;
+        SDL_GetWindowSize(win, &winw0, &winh0);
+        if (!fs_background_only()) SDL_WarpMouseInWindow(win, winw0 / 2, winh0 / 2);
+        warpPending = true;
+        mouseC = fbw0 / 2;
+        mouseR = fbh0 / 2;
+        g_mouseScrC = (float)mouseC;
+        g_mouseScrR = (float)mouseR;
+    }
+
+    while (running) {
+        startup_trace_frame_begin();
+        perf_trace_begin_frame(tick_count);
+        destruction_trace_frame_begin();
+        int dw = fbw0, dh = fbh0;
+        SDL_GL_GetDrawableSize(win, &dw, &dh);
+        int winw = fbw0, winh = fbh0;
+        SDL_GetWindowSize(win, &winw, &winh);
+        const float mscaleX = winw > 0 ? (float)dw / (float)winw : 1.0f;
+        const float mscaleY = winh > 0 ? (float)dh / (float)winh : 1.0f;
+
+        /* THE PLAYTEST RUNS INSIDE THE EDITOR'S MAP VIEWPORT. The whole editor stays on
+           screen, byte-identical -- rail, panel, title, view bar -- and the GAME renders
+           into the viewport rectangle between them, exactly where the map was. The game
+           is told its screen is that rectangle (dw/dh shrink), the screen-viewport seam
+           adds the offset and the scissor, and pointer events are shifted at the poll.
+           ESC is the way back; the pause menu stays reachable through the game's own
+           OPTIONS button inside the viewport. */
+        const int dwFull = dw, dhFull = dh;
+        /* THE VIEWPORT'S ORIGIN IN WINDOW POINTS, AND AN INTEGER ONE. It was a float,
+           and the containment test compared the pointer against the float while the
+           shift subtracted its TRUNCATION, so the two disagreed by half a point at every
+           size where the tool rail's width in drawable pixels is odd. Measured over
+           eleven window sizes at a 2x backing: at 7 of them the game's columns 0 and 1
+           could not be reached at all, and at 6 of them the outermost point the test
+           admitted mapped to column dw ITSELF, one past the last, where the scroller
+           returns on its own first line and picking asks about a pixel off the screen.
+           The rows have the same fault at 3 and 2 of the eleven, out of the title bar's
+           height. One origin, used by the test, by the shift and by the wall rule. */
+        int ptOxPts = 0, ptOyPts = 0;
+        int ptContained = 0;
+        if (g_playFromEditor && !g_editOn) {
+            EuiLayout PL;
+            eui_layout(dwFull, dhFull, &PL);
+            const int gx = (int)PL.railW, gy = (int)PL.topH;
+            const int gw = (int)(PL.sideX - PL.railW);
+            const int gh = (int)(PL.barY - PL.topH);
+            if (gw > 64 && gh > 64) {
+                g_vpOffX = gx;
+                g_vpOffY = dhFull - (gy + gh);
+                dw = gw;
+                dh = gh;
+                ptOxPts = (int)((float)gx / (mscaleX > 0 ? mscaleX : 1.0f));
+                ptOyPts = (int)((float)gy / (mscaleY > 0 ? mscaleY : 1.0f));
+                ptContained = 1;
+            }
+        }
+        if (!ptContained) { g_vpOffX = 0; g_vpOffY = 0; }
+        /* DRAWABLE PIXELS PER WINDOW POINT -- 2 on a Retina display. The editor panel is
+           laid out in design units and multiplies by this, which is what makes it the
+           same PHYSICAL size as the browser editor rather than half of it. */
+        g_uiBacking = mscaleX > 0.0f ? mscaleX : 1.0f;
+        hidpi_note_backing(win);
+
+        game_loop_edgeplay(win, running, frame_count, mdrag, mouseC, mouseR, edgeArmed, dw, dh,
+                winw, winh, mscaleX, mscaleY, ptContained);
+        game_loop_autoplay(frame_count, autoplay_step, ap_unitC, ap_unitR, ap_destC, ap_destR,
+                ap_b0C, ap_b0R, ap_b1C, ap_b1R, ap_unitId, ap_destX, ap_destY, dw, dh, mscaleX,
+                mscaleY);
+
+        game_loop_scripted_input(exit_reason, start_ms, running, frame_count, autoesc_ms,
+                autoesc_sent, autoabort_ms, autoleave_dialog_ms, gameover_ms, gameover_frame,
+                camflip_ms, next_flip_ms, pressKeyFrame, pressKeyBefore, mscaleX, mscaleY);
+
+        SDL_Event e;
+        while (SDL_PollEvent(&e)) {
+            drop_gestures_under_modal();
+            if (game_loop_event(win, o, exit_reason, running, tick_count, sim_over, mdrag, mouseC,
+                    mouseR, lpress, ldouble, pressC, pressR, edgeArmed, warpPending, dw, dh,
+                    mscaleX, mscaleY, dwFull, dhFull, ptOxPts, ptOyPts, ptContained, e)) break;
+        }
+
+        perf_trace_events_end();
+        double now = sprobe_now((double)SDL_GetTicks());
+        if (g_sprobe.on && g_sprobe.seen == 0 && g_sprobe.mode >= 0
+            && g_sprobe.mode < FX_MODE_COUNT)
+            gmw_switch_quiet(g_sprobe.mode);
+        float dt = (float)(now - last_ms) / 1000.0f;
+        last_ms = now;
+        if (dt > 0.10f) dt = 0.10f;          /* a stall must not teleport the camera */
+        /* The camera's frame time: the high resolution counter, smoothed (cam_dt_smooth). */
+        float camDt = dt;
+        {
+            const Uint64 pc = SDL_GetPerformanceCounter();
+            double raw = camPrevPc ? (double)(pc - camPrevPc)
+                                     / (double)SDL_GetPerformanceFrequency() : 0.0;
+            if (g_sprobe.on && g_sprobe.nclock) raw = g_sprobe.lastDt / 1000.0;
+            /* The first frame of a mission has no previous reading: it keeps the
+               average where it was rather than feeding it a zero. */
+            const bool havePrev = camPrevPc != 0;
+            camPrevPc = pc;
+            if (g_camClockSmooth)
+                camDt = havePrev ? cam_dt_smooth(raw)
+                                 : (g_camDtAvg >= 0.0 ? (float)g_camDtAvg : dt);
+            if (scrollTrace)
+                fprintf(stderr, "SCROLLTRACE|raw_ms=%.3f|ms_dt=%.0f|cam_dt=%.3f|edge=%d"
+                                "|cam=%.4f,%.4f\n", raw * 1000.0, dt * 1000.0f,
+                        camDt * 1000.0f, g_edgeDir, g_camX, g_camZ);
+        }
+        /* Not scrolling from an edge until edge_step says so this frame: the block that
+           asks it is skipped while a dialog holds the keyboard. */
+        g_edgeDir = -1;
+        g_edgeBlocked = false;
+
+        /* THE SMOOTH BRUSH IS PUMPED HERE, and it is handed the CLOCK rather than the
+           dt above. The dt above has just been clamped so that a stall cannot teleport
+           the camera; the brush must not see that clamp, because a frame longer than the
+           ceiling would then contribute the ceiling instead of the time it really took
+           and a held stroke would be a function of the frame rate again. sbr_frame works
+           out its own delta, so there is no dt at this call site for a clamp to reach.
+           It also closes a stroke whose button is no longer down -- focus lost, a dialog
+           over the map, the page or the mode changed -- which is why the answer to that
+           question is handed over with the time. */
+        if (g_editOn) sbr_frame((unsigned)now, sbr_stroke_still_held());
+
+        /* NOTHING MAY BE HOLDING THE KEYBOARD. The pause dialog was the only thing
+           tested here, so an EDITOR dialog caged the mouse and left this block running:
+           the fly camera flew and the arrow keys panned the map behind an open OPEN MAP
+           or NEW MAP window, which is the one place the view has to be still. */
+        /* g_cxOpen belongs here for the same reason g_optOpen does. The DATABASE page
+           swallows key EVENTS, but the camera does not read events -- it reads the
+           polled keyboard state every frame, so the arrow keys and the editor's fly
+           camera went on driving the view behind a page that had stopped the world. A
+           modal that only intercepts events is not modal. */
+        if (g_gunLaunch.active) {
+            if (sim_over || g_gameOver.valid || !sb_super_armed()) gun_game_launch_cancel();
+            else gun_game_launch_update();
+        }
+        ga_frame(sim_over, dw, dh);
+        const Uint8* ks = (g_optOpen || edit_modal_up() || g_cxOpen || g_chatEntry || g_gunLaunch.active
+                           || ga_takes_keys())
+                          ? NULL : SDL_GetKeyboardState(NULL);
+        /* A RALLY DRIVES ON THESE KEYS AND BUTTONS, and nothing below may also pan the
+           view on them: the arrows, the edge strip and the right-button push all stand
+           down while the race owns the input (rally_mod.h). */
+        rly_input_frame(ks, SDL_GetMouseState(NULL, NULL));
+        game_loop_camera_input(win, tick_count, mouseC, mouseR, edgeArmed, dw, dh, mscaleX, mscaleY,
+                ptOxPts, ptOyPts, ptContained, now, dt, camDt, ks);
+
+        /* THE RIGHT BUTTON'S PUSH, one step a frame on this loop's own clamped dt, from
+           the tracked pointer. It sits OUTSIDE the keyboard block on purpose: that block
+           stands down while a dialog is up, and the push has to be able to NOTICE a dialog
+           and drop its latch rather than be skipped along with it. */
+        drop_gestures_under_modal();
+        if (!rly_owns_input()) rpush_step((float)mouseC, (float)mouseR, dw, dh, camDt);
+
+        /* THE POINTER CAGE, asked and answered EVERY FRAME rather than on an event. The
+           release is why: the window can stop being the active one without this loop
+           being handed anything it reads, because SDL_WINDOWEVENT_LEAVE is MOUSE focus
+           and a pointer left parked in an edge strip never produces one. That is the
+           same asymmetry the edge-scroll focus test above was added for. One window-flag
+           read a frame answers both halves, and it must sit OUTSIDE the keyboard block:
+           that block is skipped while the pause dialog is up, and the dialog is exactly
+           when the cage has to open. */
+        {
+            const Uint32 wflags = SDL_GetWindowFlags(win);
+            /* SDL_WINDOW_FULLSCREEN_DESKTOP carries SDL_WINDOW_FULLSCREEN inside it, so
+               this single test accepts both kinds of fullscreen and neither windowed. */
+            confine_apply(win, confine_wanted(g_confinePointer != 0,
+                                              confine_automated(o),
+                                              SDL_GetNumVideoDisplays(),
+                                              (wflags & SDL_WINDOW_FULLSCREEN) != 0,
+                                              (wflags & SDL_WINDOW_INPUT_FOCUS) != 0,
+                                              (wflags & SDL_WINDOW_MOUSE_FOCUS) != 0,
+                                              g_editOn || g_playFromEditor,
+                                              g_optOpen));
+        }
+
+        age_order_marks(dt);
+
+        /* THE ROOM IS HEARD EVERY FRAME, and deliberately ABOVE the pause gate below: a
+           player in the options dialog would otherwise drain nothing, so a line sent to
+           them would sit in the kernel buffer and that peer would look silent to
+           everybody else until they resumed. Neither call advances a turn. */
+        if (nm_active()) {
+            nm_service();
+            net_chat_service();
+        }
+
+        /* Did the player change a game control and close the dialog? One compare a frame,
+           and see opt_controls_sync for why the write lives here rather than on the eight
+           separate paths that clear g_optOpen. */
+        opt_settings_sync();
+
+        /* A reboot invalidates everything the frame was holding, so it happens here
+           -- after the events, before anything reads the world again. */
+        if (edit_service_play(win, o)) {
+            paused = g_editOn;
+            sim_over = false;
+            /* A PLAYTEST OPENS WITH THE EDGE DISARMED, for the reason a mission does.
+               This reboot is not a fresh loop: the same locals carry straight across it,
+               so edgeArmed is still true from whatever the hand was doing in the editor,
+               and the hand was last on the PLAY button, whose right end sits inside the
+               window's own wall strip. Without this the map would start panning east the
+               instant the mission came up, which is exactly the fault the pointer park
+               at mission start exists to prevent. The next move INSIDE the viewport arms
+               it again, and that is where the hand has to go anyway. */
+            edgeArmed = false;
+            perf_trace_cancel_frame();
+            continue;
+        }
+
+        /* NOTHING ON ONE MACHINE HOLDS A MATCH, and this test used to let three things
+           try. The pause key, the pause DIALOG and the codex each stop the world, which
+           is right in a campaign and impossible in a game other people are playing: the
+           peers do not stop with you. Stopping here does not pause them, it stops this
+           machine TAKING ITS TURN, and that turn is what every other peer is waiting on
+           -- so the others froze, named the seat at three seconds and ended the match at
+           thirty. Opening the pause dialog in a match therefore ended everybody's game
+           about a minute later, and from the other side it looked like the match
+           finishing on its own.
+
+           A player reading this dialog during a match is not safe, and that is correct:
+           a match runs while you think about it. The campaign is untouched, so the pause
+           gate's whole question -- did the world advance while the dialog was up -- is
+           still asked and still answered the same way there. */
+        perf_trace_tick_begin();
+        const bool holds_world = !nm_active()
+                              && (paused || g_optOpen || codex_holds_the_world());
+        if (!holds_world && !sim_over) {
+            game_loop_tick(o, exit_reason, SPEED_HZ, next_tick, running, tick_count, frame_count,
+                    gameover_ms, gameover_frame, sim_over, real_forcewin_tick, now);
+        } else {
+            next_tick = now;
+        }
+
+        perf_trace_tick_end();
+
+        /* Once per frame, not per motion event: the probe cache inside makes the
+           common case (same cell, same selection, same tick) free, and a world that
+           ticked under a motionless mouse still refreshes its cursor. */
+        update_cursor(dw, dh);
+
+        /* Sound, before the draw rather than after it: the music ring is refilled and
+           finished voices retired while the GPU has nothing queued yet, so a long
+           decode lands in the gap and not on top of the swap. */
+        audio_pump(dw, dh, (int)(dt * 1000.0f),
+                   !paused && !g_optOpen && !sim_over && !codex_holds_the_world());
+
+        /* HOW FAR THIS FRAME SITS BETWEEN TWO BRAIN TICKS. The one place g_tickAlpha is
+           ever written; see its definition for why that matters to every pixel gate.
+           Held at 0 while the world is not advancing, so a paused or finished mission
+           shows a still pose rather than one frozen mid-blend at an arbitrary phase. */
+        if (!holds_world && !sim_over) {
+            double a = 1.0 - (next_tick - now) / TICK_MS;
+            if (a < 0.0) a = 0.0;
+            if (a > 0.999) a = 0.999;
+            /* ONE SWITCH FOR ALL OF IT. "Smooth animations" covers the sub-tick clock
+               that blends mesh keyframes and structure stages AND the movement filter,
+               because to a player they are one thing: whether the game moves smoothly or
+               steps. Off leaves g_tickAlpha at 0, which is exactly the arithmetic that
+               shipped before any of this existed. */
+            const bool smooth = g_smoothMoveOpt && g_fx.smooth_anim;
+            g_tickAlpha  = smooth ? (float)a : 0.0f;
+            g_smoothMove = smooth ? 1 : 0;
+        } else {
+            g_tickAlpha = 0.0f;
+            g_smoothMove = 0;    /* a paused world holds still at the engine's own truth */
+        }
+        /* A RALLY'S OWN SUB-TICK CLOCK, always on and from the period this match's ticks
+           really have, which TICK_MS is not at every speed: a racer covers a cell in a
+           few ticks and stepping it at the tick rate is not a race (rally_mod.h). */
+        rly_frame_clock(!holds_world && !sim_over,
+                        1.0 - (next_tick - now) / (1000.0 / SPEED_HZ[game_speed_setting()]));
+
+        ebld_prepare_idle(paused);
+        fprof_mark("events + tick + refresh");
+        startup_trace_draw_begin();
+        perf_trace_draw_begin();
+        draw_frame(dw, dh);
+        perf_trace_draw_end();
+        game_loop_after_draw(running, tick_count, mouseC, mouseR, dw, dh, dwFull, dhFull,
+                ptContained, now, dt, camDt);
         fprof_mark("editor + options");
         startup_trace_swap_begin();
         perf_trace_swap_begin();
