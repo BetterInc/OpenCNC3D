@@ -101,7 +101,8 @@ static int lmod_stable_version(const char *s,int out[3])
     for(i=0;i<3;i++){
         int n=0,digits=0;
         while(*p>='0'&&*p<='9'){if(n>1000000)return 0;n=n*10+*p++-'0';digits++;}
-        if(!digits)return 0;out[i]=n;
+        if(!digits)return 0;
+        out[i]=n;
         if(i<2){if(*p++!='.')return 0;}else if(*p)return 0;
     }
     return 1;
@@ -426,7 +427,8 @@ int lmod_install_file(const char *dir,int target,const char *build,const char *z
     /* A Mac installer package delivers its game as the download folder's package; once
      * that is installed it goes like any other (lmod_package_done). */
     if(ok&&lmod_is_cache_package(dir,target,zip))lmod_package_done(dir,target);
-    if(own)lz_unlock(&lock);return ok;
+    if(own)lz_unlock(&lock);
+    return ok;
 }
 
 /* Whole TD updates precede modules. Their fingerprinted global record may
@@ -469,7 +471,8 @@ static int lmod_installed_version(const char *dir,int target,char value[100])
 int lmod_module_version(const char *dir,int target,char *version,int len)
 {
     char value[100];
-    if(!version||len<=0)return 0;version[0]=0;
+    if(!version||len<=0)return 0;
+    version[0]=0;
     if(target<0||target>1||!lmod_installed_version(dir,target,value))return 0;
     snprintf(version,(size_t)len,"%s",lmod_version(value));return 1;
 }
