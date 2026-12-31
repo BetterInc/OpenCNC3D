@@ -128,9 +128,11 @@ class Game:
         cmd = [str(c) for c in cmd]
         if os.name != 'nt' and shutil.which('gdb'):
             # Quiet unless the game crashes, and then the place in the code.
+            # The echo is there because newer versions of gdb exit with 1 when their last command
+            # fails, and bt fails when the game has ended normally.
             cmd = ['gdb', '-q', '-batch', '-return-child-result', '-iex', 'set debuginfod enabled off',
                    '-ex', 'set print thread-events off', '-ex', 'handle SIGPIPE nostop noprint',
-                   '-ex', 'run', '-ex', 'bt 25', '--args'] + cmd
+                   '-ex', 'run', '-ex', 'bt 25', '-ex', 'echo \\n', '--args'] + cmd
         how = {'start_new_session': True} if os.name != 'nt' else {}
         self.proc = subprocess.Popen(cmd, cwd=str(data), env=env, stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **how)
