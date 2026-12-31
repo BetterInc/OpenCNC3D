@@ -1283,6 +1283,7 @@ static void gls_learn_integerv(GLenum pname, const GLint* v)
     case GL_FRAMEBUFFER_BINDING: case GL_ELEMENT_ARRAY_BUFFER_BINDING: {
         int index = 0;
         GlsKnown* k = (GlsKnown*)gls_known_int(pname, &index);
+        if (!k) return;   /* never for these six names; the compiler cannot tell */
         memcpy(k->i, v, (size_t)gls_known_count(pname) * sizeof(GLint));
         k->known = true; return;
     }
