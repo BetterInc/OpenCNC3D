@@ -454,8 +454,9 @@ PRODUCED="$PRODUCED $OUT/netcheck.exe"
 # Standalone, like netcheck: nothing links them into the game, and brain/host/* is
 # excluded from tools/win/check-sources.sh by directory.
 echo "== cncbrain.exe, cnc_twobrain.exe"
-run_cc $CC -std=gnu99 -O2 -g -Wall $CWIDTH $LDSEC -I"$ROOT/brain/host" -o "$OUT/cncbrain.exe" "$ROOT/brain/host/cnc_host.c"
-run_cc $CC -std=gnu99 -O2 -g -Wall $CWIDTH $LDSEC -I"$ROOT/brain/host" -o "$OUT/cnc_twobrain.exe" "$ROOT/brain/host/cnc_twobrain.c"
+# MinGW's own printf, because the one in Windows' old C library does not know %zu.
+run_cc $CC -std=gnu99 -O2 -g -Wall -D__USE_MINGW_ANSI_STDIO=1 $CWIDTH $LDSEC -I"$ROOT/brain/host" -o "$OUT/cncbrain.exe" "$ROOT/brain/host/cnc_host.c"
+run_cc $CC -std=gnu99 -O2 -g -Wall -D__USE_MINGW_ANSI_STDIO=1 $CWIDTH $LDSEC -I"$ROOT/brain/host" -o "$OUT/cnc_twobrain.exe" "$ROOT/brain/host/cnc_twobrain.c"
 PRODUCED="$PRODUCED $OUT/cncbrain.exe $OUT/cnc_twobrain.exe"
 
 if [ $DO_BRAIN -eq 1 ]; then
