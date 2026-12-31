@@ -7,7 +7,11 @@ the report consumed by the Windows probe, without creating a game window.
 import argparse
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
 
 
 def main():
@@ -15,7 +19,7 @@ def main():
     parser.add_argument("--compiler", default="c++")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
-    source = (root / "game/cnc_eyes.cpp").read_text()
+    source = eyes_source.text(root)
     start = source.index('    } else if (!strcmp(cmd, "livebench")) {')
     end = source.index('    } else if (!strcmp(cmd, "meshcaptest")) {', start)
     branch = source[start:end]

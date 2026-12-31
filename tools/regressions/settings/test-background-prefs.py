@@ -1,8 +1,10 @@
 from pathlib import Path
 import argparse,subprocess,json,shlex,os,re,hashlib,sys,shutil,tempfile
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import eyes_source  # noqa: E402
 p=argparse.ArgumentParser();p.add_argument('--repo',required=True,type=Path);p.add_argument('--app-source',type=Path);p.add_argument('--out',required=True,type=Path);p.add_argument('--sdl-config',type=Path);p.add_argument('--baseline',action='store_true',help='Calibrate a source lacking the background guards, instead of accepting it as a regression pass.');a=p.parse_args();r=a.repo.resolve();out=a.out.resolve();app=(a.app_source or r/'app/opencnc3d.cpp').resolve()
 allowed=[Path(tempfile.gettempdir()).resolve(),Path('/private/tmp')];assert any(q==out or q in out.parents for q in allowed),'Use a private system-temporary output directory';assert r not in out.parents and out!=r,'Never write inside the repository';out.mkdir(parents=True,exist_ok=True)
-s=app.read_text();renderer=(r/'game/cnc_eyes.cpp').read_text();panel=(r/'game/fx_panel.h').read_text()
+s=app.read_text();renderer=eyes_source.text(r);panel=(r/'game/fx_panel.h').read_text()
 def function(text,name):
  m=re.search(r'(?m)^(?:static\s+)?(?:inline\s+)?(?:int|void|bool)\s+'+re.escape(name)+r'\([^;\n]*\)\s*\n?\{',text);assert m,name
  start=m.start();i=text.index('{',m.start());depth=1;j=i+1

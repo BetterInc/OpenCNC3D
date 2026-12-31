@@ -1,8 +1,10 @@
 from pathlib import Path
 import struct,zlib
-import argparse,hashlib,json,shutil,subprocess,tempfile,shlex,os
-p=argparse.ArgumentParser(description='Exercise actual current-source livery selectors, palette builders, faction loader and fringe bleed.');p.add_argument('--repo',type=Path,default=Path(__file__).resolve().parents[1]);p.add_argument('--work',type=Path);args=p.parse_args();r=args.repo.resolve();s=(r/'game/cnc_eyes.cpp').read_text();out=args.work or Path(tempfile.mkdtemp(prefix='opencnc3d-livery-regression-'));out.mkdir(parents=True,exist_ok=True)
-input_paths=[r/'game/cnc_eyes.cpp',r/'game/faction_livery.h',r/'game/fx_filter.h',r/'game/ebld/FACT.ebld',r/'game/ebld/FACT.ebld.fclv'];before={str(p.relative_to(r)):hashlib.sha256(p.read_bytes()).hexdigest() for p in input_paths}
+import argparse,hashlib,json,shutil,subprocess,tempfile,shlex,os,sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
+p=argparse.ArgumentParser(description='Exercise actual current-source livery selectors, palette builders, faction loader and fringe bleed.');p.add_argument('--repo',type=Path,default=Path(__file__).resolve().parents[1]);p.add_argument('--work',type=Path);args=p.parse_args();r=args.repo.resolve();s=eyes_source.text(r);out=args.work or Path(tempfile.mkdtemp(prefix='opencnc3d-livery-regression-'));out.mkdir(parents=True,exist_ok=True)
+input_paths=[*(r/p for p in eyes_source.paths(r)),r/'game/faction_livery.h',r/'game/fx_filter.h',r/'game/ebld/FACT.ebld',r/'game/ebld/FACT.ebld.fclv'];before={str(p.relative_to(r)):hashlib.sha256(p.read_bytes()).hexdigest() for p in input_paths}
 
 def func(name):
  import re

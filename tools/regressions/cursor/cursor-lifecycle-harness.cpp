@@ -1,5 +1,5 @@
 #define OPENCNC3D_NO_MAIN 1
-#include "cnc_eyes.cpp"
+#include "eyes_all.cpp"
 #include "../menu/dosmenu_shell.h"
 #include <cassert>
 static void title(SDL_Window *win, const std::string &path) {

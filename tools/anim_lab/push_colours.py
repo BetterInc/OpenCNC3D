@@ -20,11 +20,13 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
-EYES = os.path.join(REPO, "game", "cnc_eyes.cpp")
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import eyes_source  # noqa: E402
 MODEL = os.path.join(REPO, "game", "model3d_mod.h")
 CLOTH_REF = os.path.join(REPO, "game", "model_cloth_reference.h")   # M3_CLOTH_REF
 SAVED = os.path.join(HERE, "colours.json")
 BEGIN, END = "/* BEGIN SOLDIER PALETTE */\n", "/* END SOLDIER PALETTE */\n"
+EYES = str(eyes_source.holding(REPO, BEGIN, encoding="latin-1"))
 SIDES = ("gdi", "nod")
 FLOAT = r"(-?[0-9.]+)f"
 

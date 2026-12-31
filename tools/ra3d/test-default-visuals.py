@@ -12,6 +12,10 @@ import os
 from pathlib import Path
 import shlex
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -100,7 +104,7 @@ def main():
     args = parser.parse_args()
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=False)
-    current = (ROOT / 'game/cnc_eyes.cpp').read_text()
+    current = eyes_source.text(ROOT)
     sources = {'current': (current, 0)}
     if args.baseline_ref:
         old = subprocess.check_output(['git', 'show', args.baseline_ref + ':game/cnc_eyes.cpp'], cwd=ROOT, text=True)

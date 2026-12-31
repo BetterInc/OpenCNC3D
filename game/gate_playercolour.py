@@ -36,6 +36,9 @@ import struct
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+import eyes_source  # noqa: E402
+
 ROSTER_INK = [157, 203, 123, 159, 26, 135, 194, 209]
 DERANGEMENT = [3, 6, 0, 5, 2, 7, 4, 1]
 CLASSIC_A = [0, 4, 5, 6]          # seats 1 and 2 orange and blue in run A ...
@@ -60,7 +63,7 @@ def ints(text):
 
 
 def livery_band(repo):
-    s = (repo / 'game/cnc_eyes.cpp').read_text(errors='replace')
+    s = eyes_source.text(repo, errors='replace')
     a = s.index('static const unsigned char LIVERY_BAND[LIVERY_COUNT][16][3] = {')
     a = s.index('{', a + 60)
     b = s.index('};', a)

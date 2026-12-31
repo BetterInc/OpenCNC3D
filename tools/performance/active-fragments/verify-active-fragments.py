@@ -3,6 +3,8 @@ from pathlib import Path
 import os,sys,json,subprocess,time,hashlib,gzip,csv,statistics,re,fcntl,argparse,tempfile,shutil
 from PIL import Image
 HERE=Path(__file__).resolve().parent
+sys.path.insert(0,str(HERE.parents[1]))
+import eyes_source
 
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def run(arm,case,repeat=0):
@@ -83,7 +85,7 @@ if __name__=='__main__':
  provenance={'binary':str(B),'playable':str(P),'brain':str(BRAIN),'input_gfx':str(CFG),'fixture':str(F),'hashes_before':before,'background':True,'visible_window':False}
  if a.repo:
   provenance['commit']=subprocess.check_output(['git','rev-parse','HEAD'],cwd=a.repo,text=True).strip()
-  provenance['source_hashes']={str(p):sha(a.repo/p) for p in ['game/mesh_batch.h','game/cnc_eyes.cpp']}
+  provenance['source_hashes']={str(p):sha(a.repo/p) for p in ['game/mesh_batch.h',*eyes_source.paths(a.repo)]}
  (R/'provenance.json').write_text(json.dumps(provenance,indent=2)+'\n')
  reports={}
  with open('/private/tmp/opencnc3d-performance-gpu.lock','a') as lock:

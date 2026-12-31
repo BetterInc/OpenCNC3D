@@ -12,6 +12,10 @@ import json
 from pathlib import Path
 import re
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import eyes_source  # noqa: E402
 
 parser = argparse.ArgumentParser()
 parser.add_argument('ra_pack', type=Path)
@@ -106,6 +110,8 @@ for revision in (['baseline'] if args.baseline_ref else []) + ['current']:
     for name in ['cnc_sidebar.h', 'cnc_eyes.cpp', 'codex_mod.h', 'unitcard_mod.h']:
         path = 'game/' + name
         source[name] = (root / path).read_text() if revision == 'current' else subprocess.check_output(['git', 'show', args.baseline_ref + ':' + path], cwd=root, text=True)
+    if revision == 'current':
+        source['cnc_eyes.cpp'] = eyes_source.text(root)
     sidebar = source['cnc_sidebar.h']
     enum = re.search(r'enum SbHit\s*\{[^}]+\};', sidebar).group()
     defines = '\n'.join(re.search(r'^#define ' + name + r' .+$', sidebar, re.M).group()

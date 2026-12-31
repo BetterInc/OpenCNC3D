@@ -16,8 +16,12 @@ import json
 import os
 import re
 import subprocess
+import sys
 
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
 
 
 def sha(data):
@@ -64,9 +68,9 @@ def function(text, name):
 
 
 def production_order(source):
-    td = function((source / 'game/cnc_eyes.cpp').read_text(), 'draw_frame')
-    terrain = function((source / 'game/cnc_eyes.cpp').read_text(), 'draw_terrain')
-    ra = function((source / 'game/ra3d_terrain.h').read_text(), 'ra3d_world_ground')
+    td = function(eyes_source.text(source), 'draw_frame')
+    terrain = function(eyes_source.text(source), 'draw_terrain')
+    ra = function((source / 'game/ra3d_terrain.h').read_text() + eyes_source.text(source), 'ra3d_world_ground')
     td_start = td.index('draw_seabed();', td.index('ra3d_world_ground();'))
     td = td[td_start:td.index('water_shore_draw();', td_start)]
     ra_start = ra.index('ra3d_cache_frame();')

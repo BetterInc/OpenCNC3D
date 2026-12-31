@@ -32,6 +32,8 @@ sys.path.insert(0, os.path.join(REPO, "tools", "art"))
 import fbx_c3m as F       # noqa: E402
 import ue_c3m as U        # noqa: E402
 import anim_tweak as AT   # noqa: E402
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import eyes_source        # noqa: E402
 
 ART = os.path.join(REPO, "art", "models")
 UNITS = {
@@ -187,7 +189,7 @@ def team_colours():
     own source so the lab cannot disagree with it: house_colour's campaign sides and the
     skirmish liveries' step 2 (the entry house_colour takes)."""
     import re
-    src = open(os.path.join(REPO, "game", "cnc_eyes.cpp"), encoding="latin-1").read()
+    src = eyes_source.text(REPO, encoding="latin-1")
     out = []
     fn = src[src.index("static void house_colour("):]
     fn = fn[:fn.index("\n}\n")]

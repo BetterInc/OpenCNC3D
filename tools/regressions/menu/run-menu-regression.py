@@ -4,6 +4,8 @@ Exports current sources; uses isolated assets/config and only an SDL hidden wind
 Test instrumentation is inserted in the export, never in the source repository.
 """
 import argparse, hashlib, json, os, pathlib, re, shlex, shutil, subprocess, sys, tempfile
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]))
+import eyes_source
 
 def sha(path): return hashlib.sha256(path.read_bytes()).hexdigest()
 p=argparse.ArgumentParser()
@@ -23,8 +25,9 @@ for name in subprocess.check_output(["git","ls-files","--cached","--others","--e
  if f.is_file() and f.suffix in [".c",".cpp",".h"]:
   t=src/name;t.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(f,t)
 shutil.copy2(repo/"game/opencnc3d_build.h",src/"game/opencnc3d_build.h")
+if (repo/"game/eyes_sources.txt").is_file():shutil.copy2(repo/"game/eyes_sources.txt",src/"game/eyes_sources.txt")
 if a.patch:subprocess.run(["patch","-p1","-i",str(a.patch.resolve())],cwd=src,check=True)
-files=["menu/doslobby.c","game/cnc_eyes.cpp","app/campaign.c"]
+files=["menu/doslobby.c",*eyes_source.paths(src),"app/campaign.c"]
 inputs={name:sha(src/name) for name in files}
 # Snapshot the actual CampCtx at the completed tally; leave the menu sequence early,
 # before the Hall of Fame, without changing the production drawing or font routines.

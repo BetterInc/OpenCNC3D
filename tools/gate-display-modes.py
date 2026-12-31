@@ -7,8 +7,10 @@ Uses the actual supplied renderer/helper/FX/menu source, never a fixture copy by
 Requires a C++ compiler and SDL2 development headers (sdl2-config, or --sdl-cflags).
 Does not link SDL, create a window, initialize video/audio or change a monitor mode.
 """
-import argparse, hashlib, json, os, re, shlex, subprocess, tempfile
+import argparse, hashlib, json, os, re, shlex, subprocess, sys, tempfile
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[0]))
+import eyes_source  # noqa: E402
 
 
 def function(text, name):
@@ -123,10 +125,10 @@ int main(int argc,char**argv){
 '''
 
 def run(repo, source, out, tag, cxx, sdl_flags, baseline=False):
-    renderer = (repo / "game/cnc_eyes.cpp").read_text()
+    renderer = eyes_source.text(repo)
     functions = "\n".join(function(renderer, name) for name in
                            ("game_display_started", "game_display_changed"))
-    actual_renderer = (source / "game/cnc_eyes.cpp").read_text()
+    actual_renderer = eyes_source.text(source)
     functions += "\n" + function(actual_renderer, "game_display_wanted")
     functions += "\n" + function(actual_renderer, "opt_apply_display")
     helper = (source / "game/fullscreen.h").read_text()
@@ -174,7 +176,7 @@ def run(repo, source, out, tag, cxx, sdl_flags, baseline=False):
     (out / ("test-" + tag + ".log")).write_text(result.stdout + result.stderr)
     print(result.stdout, end="")
     source_hashes = {}
-    for name in ("app/opencnc3d.cpp", "game/cnc_eyes.cpp", "game/fullscreen.h", "game/dosopt_gl.h", "menu/enhanced_menu.cpp"):
+    for name in ("app/opencnc3d.cpp", *eyes_source.paths(source), "game/fullscreen.h", "game/dosopt_gl.h", "menu/enhanced_menu.cpp"):
         source_hashes[name] = hashlib.sha256((source / name).read_bytes()).hexdigest()
     record = {
         "compiler": compiler, "source": str(source), "source_sha256": source_hashes,

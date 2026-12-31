@@ -58,6 +58,8 @@ RATE = 44100
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT_DIR = os.path.join(REPO, "data", "newaudio")
+sys.path.insert(0, os.path.join(REPO, "tools"))
+import eyes_source  # noqa: E402
 
 
 def read_wav(path):
@@ -163,7 +165,7 @@ def known_names():
     t = open(os.path.join(REPO, "audio", "sfxtable.c"), encoding="latin-1").read()
     names |= set(re.findall(r'\{"([A-Z0-9_]+)",', t))
     names |= set(re.findall(r'^\s*"([A-Z0-9_]+)",', t, re.M))
-    for f in ("app/campaign.c", "game/cnc_eyes.cpp"):
+    for f in ("app/campaign.c", *eyes_source.paths(REPO)):
         names |= set(re.findall(r'"([A-Z0-9_]+)\.AUD"', open(os.path.join(REPO, f), encoding="latin-1").read()))
     return names
 
