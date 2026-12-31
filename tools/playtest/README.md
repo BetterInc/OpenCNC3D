@@ -1,34 +1,58 @@
-# Let an AI assistant play the game
+# Let the computer play the game
 
-`game_mcp.py` is an MCP server. It starts OpenCNC3D on a virtual screen and lets an
-assistant such as Claude look at it, click, type, and run the game's own test commands. It
-does not change the game, and nothing opens on your desktop.
+Works on Linux, Windows and macOS. Nothing opens on your screen, and your own saves and
+settings are not touched.
+
+You need Python 3 and the game data: start the launcher once. On Linux also install Xvfb:
+`sudo apt install xvfb`.
+
+## As a test
+
+```sh
+python3 tools/playtest/test.py
+```
+
+It opens the menu, clicks through it, and runs the first mission of both sides twice, to see
+that they go the same way each time. It takes about a minute and leaves pictures in
+`playtest-pictures`. GitHub Actions runs it on all three systems.
+
+## With an AI assistant
+
+`game_mcp.py` is an MCP server. MCP is an open standard, so any assistant whose app supports
+it can look at the game, click, type, and run the game's own test commands.
+
+Most apps take this in their MCP settings, with the full path to your copy:
+
+```json
+{
+  "mcpServers": {
+    "opencnc3d": {
+      "command": "python3",
+      "args": ["/path/to/OpenCNC3D/tools/playtest/game_mcp.py"]
+    }
+  }
+}
+```
+
+On Windows the command is usually `python`.
 
 **Watch along:** open <http://127.0.0.1:8717> in a browser while a game runs. Only your own
 computer can open it.
-
-## Set it up
-
-Linux only. You need the game data (start the launcher once) and these programs:
-
-```sh
-sudo apt install xvfb ffmpeg libxtst6 gdb
-claude mcp add opencnc3d -- python3 "$PWD/tools/playtest/game_mcp.py"
-```
-
-`gdb` is optional. With it, a crash shows where in the code it happened. The packages carry no function names, so use your own build
-in `build/linux` for that.
-
-The game is taken from `build/linux`, or else from the installed package. To use other
-places, set `OPENCNC3D_BIN` (the programs), `OPENCNC3D_DATA` (the game data) or
-`OPENCNC3D_VIEW_PORT` (the live view).
-
-## Two ways to play
 
 | Start with | What it is for |
 |---|---|
 | `start_game` | the whole program from its main menu, in real time, for Tiberian Dawn or Red Alert: `mouse`, `key`, `look` |
 | `start_mission` | one Tiberian Dawn mission where time stands still between commands, so that a bug can be repeated exactly: `run_verbs`, `list_verbs`, `look` |
 
-`log` shows what the game printed, and `stop` ends it. In a mission, the live view shows
-the last picture that was taken.
+`log` shows what the game printed, and `stop` ends it. In a mission, the live view shows the
+last picture that was taken.
+
+## Good to know
+
+- **Which game it plays.** It looks in `build/linux`, `build/win` and `build/mac`, and then
+  for an installed one. Set `OPENCNC3D_BIN` (the programs) or `OPENCNC3D_DATA` (the game data)
+  to choose. `OPENCNC3D_VIEW_PORT` moves the live view.
+- **Crashes.** On Linux and macOS, with `gdb` installed, the log shows where in the code it
+  happened. The packages carry no function names, so use your own build for that.
+- **How it works.** `opencnc3d --remote` reads mouse, key and picture commands from its
+  standard input: see `menu/remote_play.h`. A mission is `cnc_eyes --script -`.

@@ -51,6 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "remote_play.h"
 
 /* The lobby beats the public game list from a loop that sits above where the sender is
    written, so it is named here rather than moved: the sender belongs beside the rest of

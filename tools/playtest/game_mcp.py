@@ -1,48 +1,74 @@
 #!/usr/bin/env python3
 """An MCP server that plays OpenCNC3D, so that an AI assistant can test it.
 
-It starts the game on a virtual screen, and gives the assistant tools to look, click,
+It starts the game out of sight, and gives the assistant tools to look, click,
 type and run the game's own script verbs. A person can watch in a browser: the live view
-is on http://127.0.0.1:8717 while a game runs. Nothing opens on the real desktop.
+is on http://127.0.0.1:8717 while a game runs. No window opens.
 
-    claude mcp add opencnc3d -- python3 /path/to/tools/playtest/game_mcp.py
+Any assistant whose app supports MCP can use it. README.md in this folder says how.
 
-Linux only. Needs Xvfb, ffmpeg and libXtst, and gdb for crash reports. Python's standard
-library is enough. See README.md in this folder.
+For Linux, Windows and macOS, with nothing but Python's standard library. Linux also needs
+Xvfb. With gdb a crash comes with a backtrace. See README.md in this folder.
 """
-import base64, ctypes, http.server, json, os, pathlib, pty, re, shutil, signal
-import subprocess, sys, tempfile, threading, time
+import base64, http.server, json, os, pathlib, re, shutil, signal, struct
+import subprocess, sys, tempfile, threading, time, zlib
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 PORT = int(os.environ.get('OPENCNC3D_VIEW_PORT', '8717'))
-SIZE = (1280, 720)
+
+
+def first(folders, *names):
+    for d in folders:
+        if d and any((pathlib.Path(d) / n).is_file() for n in names):
+            return pathlib.Path(d).resolve()
+
+
+def user_folders():
+    home = pathlib.Path.home()
+    if os.name == 'nt':
+        local = pathlib.Path(os.environ.get('LOCALAPPDATA') or home / 'AppData/Local')
+        return [local / 'OpenCNC3D', local / 'Programs/OpenCNC3D']
+    if sys.platform == 'darwin':
+        return [home / 'Library/Application Support/OpenCNC3D']
+    share = pathlib.Path(os.environ.get('XDG_DATA_HOME') or home / '.local/share')
+    return [share / 'OpenCNC3D', share / 'Slipgate Ironworks/OpenCNC3D']
 
 
 def find_programs():
-    for d in (os.environ.get('OPENCNC3D_BIN'), REPO / 'build/linux', '/usr/lib/opencnc3d'):
-        if d and (pathlib.Path(d) / 'cnc_eyes').is_file():
-            return pathlib.Path(d)
+    d = first([os.environ.get('OPENCNC3D_BIN'), REPO / 'build/linux', REPO / 'build/win',
+               REPO / 'build/mac', '/usr/lib/opencnc3d'] + user_folders(),
+              'cnc_eyes', 'cnc_eyes.exe')
+    if d:
+        return d
     raise RuntimeError('no game programs: build them, install the package, or set OPENCNC3D_BIN')
 
 
 def find_data(module):
-    menu = 'ra3d/dosmenu.pack' if module == 'ra3d' else 'dosmenu.pack'
-    share = pathlib.Path(os.environ.get('XDG_DATA_HOME') or pathlib.Path.home() / '.local/share')
-    for d in (os.environ.get('OPENCNC3D_DATA'), share / 'OpenCNC3D',
-              share / 'Slipgate Ironworks/OpenCNC3D'):
-        if d and (pathlib.Path(d) / menu).is_file():
-            return pathlib.Path(d)
-    raise RuntimeError('no game data for this game: install it with the launcher, or set OPENCNC3D_DATA')
+    d = first([os.environ.get('OPENCNC3D_DATA')] + user_folders(),
+              'ra3d/dosmenu.pack' if module == 'ra3d' else 'dosmenu.pack')
+    if d:
+        return d
+    raise RuntimeError('no game data for this game: install it with the launcher, or set '
+                       'OPENCNC3D_DATA')
+
+
+def find_exe(folder, name):
+    # Windows calls the game opencnc3d-game.exe, because OpenCNC3D.exe is the launcher.
+    for n in (name + '-game.exe', name + '.exe', name) if os.name == 'nt' else (name,):
+        if (folder / n).is_file():
+            return folder / n
+    raise RuntimeError('no %s in %s' % (name, folder))
 
 
 class Screen:
-    """A virtual X display, with a mouse and a keyboard."""
+    """Linux only: a virtual X display, so that it works without a desktop. On Windows and
+    macOS the game draws into a hidden window instead."""
 
     def __init__(self):
         r, w = os.pipe()
         # Xvfb picks a free display itself and writes its number to the pipe.
         self.proc = subprocess.Popen(
-            ['Xvfb', '-displayfd', str(w), '-screen', '0', '%dx%dx24' % SIZE, '+extension', 'GLX',
+            ['Xvfb', '-displayfd', str(w), '-screen', '0', '1280x720x24', '+extension', 'GLX',
              '-nolisten', 'tcp'], pass_fds=[w], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(w)
@@ -50,105 +76,75 @@ class Screen:
             self.name = ':' + f.readline().strip()
         if self.name == ':':
             raise RuntimeError('Xvfb did not start')
-        self.x = ctypes.CDLL('libX11.so.6')
-        self.t = ctypes.CDLL('libXtst.so.6')
-        self.x.XOpenDisplay.restype = ctypes.c_void_p
-        self.x.XStringToKeysym.restype = ctypes.c_ulong
-        self.d = ctypes.c_void_p(self.x.XOpenDisplay(self.name.encode()))
-
-    def _sync(self, pause=0.1):
-        self.x.XSync(self.d, 0)
-        time.sleep(pause)
-
-    def move(self, x, y):
-        self.t.XTestFakeMotionEvent(self.d, -1, int(x), int(y), ctypes.c_ulong(0))
-        self._sync()
-
-    def button(self, n, down):
-        self.t.XTestFakeButtonEvent(self.d, n, int(down), ctypes.c_ulong(0))
-        self._sync()
-
-    def key(self, name):
-        sym = self.x.XStringToKeysym(name.encode())
-        if not sym:
-            raise ValueError('unknown key %r: use X names such as Escape, Return, space, a' % name)
-        code = self.x.XKeysymToKeycode(self.d, ctypes.c_ulong(sym))
-        for down in (1, 0):
-            self.t.XTestFakeKeyEvent(self.d, code, down, ctypes.c_ulong(0))
-            self._sync()
-
-    def picture(self):
-        return subprocess.run(
-            ['ffmpeg', '-v', 'error', '-f', 'x11grab', '-video_size', '%dx%d' % SIZE, '-i',
-             self.name, '-frames:v', '1', '-f', 'image2pipe', '-c:v', 'png', '-'],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20).stdout
 
     def close(self):
-        self.x.XCloseDisplay(self.d)
         self.proc.terminate()
         self.proc.wait()
 
 
+def png(ppm):
+    """The game writes the plainest picture there is. Make a PNG of it."""
+    _, size, _, px = ppm.split(b'\n', 3)
+    w, h = map(int, size.split())
+    rows = b''.join(b'\0' + px[y * w * 3:(y + 1) * w * 3] for y in range(h))
+
+    def chunk(kind, data):
+        return (struct.pack('>I', len(data)) + kind + data
+                + struct.pack('>I', zlib.crc32(kind + data)))
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(rows, 1)) + chunk(b'IEND', b''))
+
+
 class Game:
-    """One running game. mode is 'menu' (the whole program, in real time) or 'mission'
-    (one mission that moves only when a script verb tells it to, so runs repeat exactly)."""
+    """One running game, driven over its standard input. mode is 'menu' (the whole program, in
+    real time) or 'mission' (one mission that moves only when a script verb tells it to, so
+    runs repeat exactly)."""
 
     def __init__(self, mode, scenario=None, classic=True, module='td'):
         self.mode = mode
-        self.work = pathlib.Path(tempfile.mkdtemp(prefix='opencnc3d-test-'))
         self.log = []
         self.last = b''
         self.n = 0
-        self.fifo = None
         programs, data = find_programs(), find_data(module)
-        self.screen = Screen()
-        env = dict(os.environ, DISPLAY=self.screen.name, SDL_VIDEODRIVER='x11',
-                   SDL_AUDIODRIVER='dummy', LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='4',
-                   HOME=str(self.work), XDG_DATA_HOME=str(self.work / 'share'))
-        env.pop('WAYLAND_DISPLAY', None)
+        self.work = pathlib.Path(tempfile.mkdtemp(prefix='opencnc3d-test-'))
+        self.screen = Screen() if sys.platform.startswith('linux') else None
+        env = dict(os.environ, SDL_AUDIODRIVER='dummy')
+        # Its own empty home, so that a test never touches the player's saves and settings.
+        for k in ('HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'APPDATA', 'LOCALAPPDATA',
+                  'USERPROFILE'):
+            env[k] = str(self.work)
+        if self.screen:
+            env.update(DISPLAY=self.screen.name, SDL_VIDEODRIVER='x11',
+                       LIBGL_ALWAYS_SOFTWARE='1', LP_NUM_THREADS='4')
+            env.pop('WAYLAND_DISPLAY', None)
         if mode == 'menu':
-            cmd = [programs / 'opencnc3d', '--no-movies'] + (['--classic'] if classic else [])
-            if module != 'td':
-                cmd += ['--module', module]
+            cmd = [find_exe(programs, 'opencnc3d'), '--remote', '--no-movies']
+            cmd += ['--classic'] if classic else []
+            cmd += ['--module', module] if module != 'td' else []
         else:
-            path = self.work / 'verbs'
-            os.mkfifo(path)
-            cmd = [programs / 'cnc_eyes', '--scen', scenario, '--script', path]
+            cmd = [find_exe(programs, 'cnc_eyes'), '--scen', scenario, '--script', '-']
             if (data / (scenario + '.pack')).is_file():
                 cmd += ['--pack', scenario + '.pack']
         cmd = [str(c) for c in cmd]
-        if shutil.which('gdb'):
+        if os.name != 'nt' and shutil.which('gdb'):
             # Quiet unless the game crashes, and then the place in the code.
             cmd = ['gdb', '-q', '-batch', '-iex', 'set debuginfod enabled off',
                    '-ex', 'set print thread-events off', '-ex', 'handle SIGPIPE nostop noprint',
                    '-ex', 'run', '-ex', 'bt 25', '-ex', 'kill', '--args'] + cmd
-        # A terminal, not a pipe: the game would hold its output back in a pipe.
-        master, slave = pty.openpty()
-        self.proc = subprocess.Popen(cmd, cwd=data, env=env, stdin=subprocess.DEVNULL,
-                                     stdout=slave, stderr=slave, start_new_session=True)
-        os.close(slave)
-        threading.Thread(target=self._read, args=(master,), daemon=True).start()
-        if mode == 'mission':
-            # Opening it waits for the game to open its end, so ask without waiting.
-            end = time.time() + 60
-            while self.fifo is None:
-                try:
-                    self.fifo = os.open(path, os.O_WRONLY | os.O_NONBLOCK)
-                    os.set_blocking(self.fifo, True)
-                except OSError:
-                    if self.proc.poll() is not None or time.time() > end:
-                        text = self.tail(30)
-                        self.close()
-                        raise RuntimeError('the mission did not start:\n' + text)
-                    time.sleep(0.1)
+        how = {'start_new_session': True} if os.name != 'nt' else {}
+        self.proc = subprocess.Popen(cmd, cwd=str(data), env=env, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **how)
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+        out = self.send([], 90)
+        if not self.running() or 'NO ANSWER' in out[-60:]:
+            text = self.tail(30)
+            self.close()
+            raise RuntimeError('the game did not start:\n' + text)
 
-    def _read(self, fd):
-        with os.fdopen(fd, 'r', errors='replace') as f:
-            try:
-                for line in f:
-                    self.log.append(line.rstrip('\r\n'))
-            except OSError:
-                pass            # how a terminal says that the program is gone
+    def _read(self):
+        for line in self.proc.stdout:
+            self.log.append(line.decode('utf-8', 'replace').rstrip('\r\n'))
 
     def tail(self, n, pattern=None):
         lines = self.log
@@ -159,49 +155,65 @@ class Game:
     def running(self):
         return self.proc.poll() is None
 
-    def verbs(self, text, timeout=60):
-        """Run script verbs, and return what the game printed for them."""
-        if self.mode != 'mission':
-            raise RuntimeError('script verbs need start_mission')
+    def send(self, lines, timeout=60):
+        """Send commands, wait until the game has done them, return what it printed."""
         self.n += 1
-        mark, start = 'DONE-%d' % self.n, len(self.log)
+        mark, start = 'DONE-%d.' % self.n, len(self.log)
+        echo = 'echo ' if self.mode == 'mission' else 'say '
         try:
-            os.write(self.fifo, (text.strip() + '\necho ' + mark + '\n').encode())
-        except BrokenPipeError:
-            pass
-        end = time.time() + timeout
+            self.proc.stdin.write(('\n'.join(list(lines) + [echo + mark]) + '\n').encode())
+            self.proc.stdin.flush()
+        except OSError:
+            pass                # it has gone: said below
+        end, seen = time.time() + timeout, start
         while time.time() < end:
-            for i, line in enumerate(self.log[start:], start):
-                if mark in line:
-                    return '\n'.join(self.log[start:i])
-            if not self.running():
+            gone = not self.running()
+            if gone:
+                self.reader.join(2)
+            while seen < len(self.log):
+                if mark in self.log[seen]:
+                    return '\n'.join(self.log[start:seen])
+                seen += 1
+            if gone:
                 return '\n'.join(self.log[start:]) + '\nTHE GAME HAS STOPPED'
-            time.sleep(0.02)
+            time.sleep(0.01)
         return '\n'.join(self.log[start:]) + '\nNO ANSWER within %d s' % timeout
 
+    def verbs(self, text, timeout=60):
+        if self.mode != 'mission':
+            raise RuntimeError('script verbs need start_mission')
+        return self.send(text.strip().splitlines(), timeout)
+
+    def play(self, *lines):
+        if self.mode != 'menu':
+            raise RuntimeError('the mouse and the keys need start_game')
+        return self.send(lines, 90)
+
     def picture(self):
-        if self.mode == 'mission':
-            path = self.work / ('shot%d.png' % (self.n + 1))
-            out = self.verbs('shot %s' % path)
-            if not path.is_file():
-                raise RuntimeError('no picture:\n' + out[-1500:])
-            self.last = path.read_bytes()
-            path.unlink()
-        else:
-            self.last = self.screen.picture()
+        path = self.work / ('shot%d.%s' % (self.n, 'png' if self.mode == 'mission' else 'ppm'))
+        out = self.send(['shot %s' % path])
+        if not path.is_file():
+            raise RuntimeError('no picture:\n' + out[-1500:])
+        data = path.read_bytes()
+        path.unlink()
+        self.last = data if self.mode == 'mission' else png(data)
         return self.last
 
     def close(self):
-        if self.fifo is not None:
-            os.close(self.fifo)
-        if self.running():
-            os.killpg(self.proc.pid, signal.SIGTERM)
-            try:
-                self.proc.wait(5)
-            except subprocess.TimeoutExpired:
+        try:
+            self.proc.stdin.close()     # the game quits at the end of its input
+        except OSError:
+            pass
+        try:
+            self.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            if os.name == 'nt':
+                self.proc.kill()
+            else:
                 os.killpg(self.proc.pid, signal.SIGKILL)
-                self.proc.wait()
-        self.screen.close()
+            self.proc.wait()
+        if self.screen:
+            self.screen.close()
         shutil.rmtree(self.work, ignore_errors=True)
 
 
@@ -294,21 +306,19 @@ def look():
 
 
 def mouse(x, y, button='left', to_x=None, to_y=None, wait=1.0):
-    s = need().screen
     n = {'left': 1, 'middle': 2, 'right': 3}[button]
-    s.move(x, y)
-    s.button(n, True)
+    todo = ['move %d %d' % (x, y), 'wait 100', 'down %d' % n, 'wait 100']
     if to_x is not None and to_y is not None:
-        s.move((x + to_x) / 2, (y + to_y) / 2)
-        s.move(to_x, to_y)
-    s.button(n, False)
-    time.sleep(min(float(wait), 30))
+        todo += ['move %d %d' % ((x + to_x) / 2, (y + to_y) / 2), 'wait 100',
+                 'move %d %d' % (to_x, to_y), 'wait 100']
+    need().play(*todo, 'up %d' % n, 'wait %d' % (min(float(wait), 30) * 1000))
     return look()
 
 
 def key(name, wait=1.0):
-    need().screen.key(name)
-    time.sleep(min(float(wait), 30))
+    out = need().play('key ' + name, 'wait %d' % (min(float(wait), 30) * 1000))
+    if 'REMOTE|unknown key' in out:
+        raise ValueError('unknown key %r: use SDL names such as Escape, Return, Space, A' % name)
     return look()
 
 
@@ -345,12 +355,12 @@ TOOLS = {
     'start_mission': (start_mission, 'Start one Tiberian Dawn mission for run_verbs. Time stands still between '
                       'verbs, so a bug can be repeated exactly.', schema(scenario=dict(STR))),
     'stop': (stop, 'Stop the game.', schema()),
-    'look': (look, 'Take a picture of the game (1280x720).', schema()),
+    'look': (look, 'Take a picture of the game. mouse uses its pixels.', schema()),
     'mouse': (mouse, 'Click at x,y in a start_game game, or drag to to_x,to_y. Returns a picture.',
               schema(x=dict(NUM, required=True), y=dict(NUM, required=True),
                      button={'type': 'string', 'enum': ['left', 'middle', 'right']},
                      to_x=dict(NUM), to_y=dict(NUM), wait=dict(NUM))),
-    'key': (key, 'Press a key, by its X name: Escape, Return, space, a. Returns a picture.',
+    'key': (key, 'Press a key, by its SDL name: Escape, Return, Space, A. Returns a picture.',
             schema(name=dict(STR, required=True), wait=dict(NUM))),
     'run_verbs': (verbs, "Run the game's script verbs in a start_mission game, one per line, and "
                   'return their output. For example "tick 60", "dumpobj", "cam 30 40".',
@@ -394,6 +404,8 @@ def answer(method, params):
 
 def main():
     signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
+    sys.stdin.reconfigure(encoding='utf-8')
+    sys.stdout.reconfigure(encoding='utf-8', newline='\n')
     try:
         view = http.server.ThreadingHTTPServer(('127.0.0.1', PORT), View)
         threading.Thread(target=view.serve_forever, daemon=True).start()

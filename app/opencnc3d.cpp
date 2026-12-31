@@ -101,6 +101,7 @@ extern "C" {
 #include "audioboot.h"
 #include "campaign.h"
 #include "campaign_progress.h"
+#include "remote_play.h"
 #include "../video/movieplay.h"
 #include "../video/moviesnd.h"
 }
@@ -2409,6 +2410,7 @@ static int  g_harnessFails = 0;
    steals focus, and whoever was typing skips the logo and clicks through the menu
    without meaning to; that is a measured fact, not a guess. */
 static int  g_hiddenWin = 0;
+static int  g_remotePlay = 0;   /* --remote: driven over standard input, menu/remote_play.h */
 #include "module_switches.h"
 static const char* g_visualsShot = NULL;   /* --visualsshot FILE; see the parse below */
 static const char* g_menuShot = NULL;      /* --menushot FILE; actual menu and theme */
@@ -4028,6 +4030,7 @@ int main(int argc, char** argv)
             g_raSkirmishRounds = atoi(argv[++i]);
         }
         else if (!strcmp(argv[i], "--hidden"))                   g_hiddenWin = 1;
+        else if (!strcmp(argv[i], "--remote"))                   g_remotePlay = 1;
         /* Handled HERE and not forwarded, because this is the file that creates the
            window. The standalone cnc_eyes takes the same flag through its own parser. */
         else if (!strcmp(argv[i], "--fullscreen"))               fs_start_fullscreen = 1;
@@ -4508,7 +4511,7 @@ int main(int argc, char** argv)
         if (dispW > 0 && dispH > 0)
             fs_clamp_windowed(0, &dispW, &dispH);
     }
-    if (shell_automated() || fs_background_only()) {
+    if (shell_automated() || fs_background_only() || g_remotePlay) {
         flags |= SDL_WINDOW_HIDDEN;
     } else {
         flags |= fs_initial_flags(dispMode);
@@ -4546,12 +4549,13 @@ int main(int argc, char** argv)
     /* A WINDOWED WINDOW IS BORN INSIDE THE USABLE ROOM, frame and all. Centred by SDL it
        is centred on the whole display, and a window as tall as the room then hides its
        last rows behind the task bar or the Dock, which is where the map scrolls south. */
-    if (!shell_automated() && !fs_background_only() && dispMode == FS_MODE_WINDOWED)
+    if (!shell_automated() && !fs_background_only() && !g_remotePlay && dispMode == FS_MODE_WINDOWED)
         fs_place_windowed(win, opt.w, opt.h);
     SDL_GLContext ctx = SDL_GL_CreateContext(win);
     if (!ctx) {game_diagnostics_phase(9,1); fprintf(stderr, "SDL_GL_CreateContext: %s\n", SDL_GetError()); return 1; }
     game_diagnostics_graphics();
     SDL_GL_MakeCurrent(win, ctx);
+    if (g_remotePlay && !remote_play_start(win)) return 1;
     fprintf(stderr, "GL_VERSION  = %s\nGL_RENDERER = %s\n",
             glGetString(GL_VERSION), glGetString(GL_RENDERER));
 

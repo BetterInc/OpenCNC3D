@@ -44,6 +44,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "remote_play.h"
 
 #define MOV_DEF_PLATE_W 320
 #define MOV_DEF_PLATE_H 200

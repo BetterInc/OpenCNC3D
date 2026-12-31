@@ -25,6 +25,7 @@
 /* CMD+F / ALT+ENTER on the mission briefing, score and map screens too. */
 #include "../game/fullscreen.h"
 #include "userdir.h"   /* where HALLFAME.DAT and RAHALLFAME.DAT live */
+#include "remote_play.h"
 
 /* THE SCORE SCREEN'S FACTION LOGO BOX, in 320x200 PLATE pixels.
 

@@ -175,6 +175,7 @@ static int g_gunGraphicsBeforeMatch = -1;
    the match's tick rate (game_speed_setting) and the world hash after every tick
    (net_hash_world). Nothing else here knows a match is on. */
 #include "../net/netmatch.h"
+#include "remote_play.h"
 #ifdef _WIN32
 #include <process.h>   /* _getpid, for the per-process scratch file in capture_brain_call */
 #endif
@@ -47193,6 +47194,7 @@ static int run_script(const char* path, SDL_Window* win, int fbw, int fbh)
         /* THE SAME ONE-MEMCMP CHECK THE LIVE LOOP MAKES, once a line instead of once a
            frame, because a script has no frames. A no-op unless a path was named. */
         opt_settings_sync();
+        if (f == stdin) fflush(stdout);   /* the sender waits for the answer */
         if (!more) break;
     }
     if (f != stdin) fclose(f);
