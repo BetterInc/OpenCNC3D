@@ -93,7 +93,9 @@ jobs:
           - name: macOS
             folder: mac
             runner: macos-15-intel     # builds for Apple and Intel processors
-            tools: brew install cmake ninja
+            # Both are on the runner. Homebrew has no ready-made ones for Intel any more, and
+            # would spend a long time compiling a newer CMake.
+            tools: cmake --version && ninja --version
             libraries: tools/mac/setup-sdl-mac.sh
     steps:
       - uses: actions/checkout@v7
