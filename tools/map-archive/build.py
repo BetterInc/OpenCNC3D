@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
 """Build pinned map archive readers; all dependencies stay in private build output."""
-import argparse, hashlib, json, os, shutil, subprocess, urllib.request
+import argparse, hashlib, http.client, json, os, shutil, subprocess, urllib.request
 from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('platform',choices=['mac','windows']);p.add_argument('--cache',type=Path);p.add_argument('--output',type=Path);a=p.parse_args()
 root=Path(__file__).resolve().parents[2];out=(a.output or root/'build-native/map-archive'/a.platform).resolve();cache=(a.cache or root/'build-native/map-archive/cache').resolve();out.mkdir(parents=True,exist_ok=True);cache.mkdir(parents=True,exist_ok=True)
 versions=[('libarchive','3.8.10','https://github.com/libarchive/libarchive/releases/download/v3.8.10/libarchive-3.8.10.tar.xz','56cad765459d5ee25a3b761f90c47d99379d28297fbfb72d908880d6b875fb96'),('xz','5.8.2','https://github.com/tukaani-project/xz/releases/download/v5.8.2/xz-5.8.2.tar.xz','890966ec3f5d5cc151077879e157c0593500a522f413ac50ba26d22a9a145214')]
 def call(args):subprocess.run(list(map(str,args)),check=True)
+def fetch(url,archive):
+ # A silent server must not hold the build up: 30 seconds without data ends an attempt. The
+ # file gets its real name only when complete, so a broken download is never taken for it.
+ print('Downloading',url,flush=True);part=archive.with_name(archive.name+'.part')
+ # Python from python.org carries no certificate store until its own installer step is
+ # run, and then refuses every HTTPS fetch. curl uses the system's store; the digest below
+ # still decides whether the bytes are the pinned release.
+ try:
+  with urllib.request.urlopen(url,timeout=30) as r,open(part,'wb') as f:shutil.copyfileobj(r,f)
+ except (OSError,http.client.HTTPException) as e:
+  print('  ',e,'- trying again with curl',flush=True)
+  call(['curl','-fsSL','--retry','3','--connect-timeout','30','--speed-limit','1000','--speed-time','30','-o',part,url])
+ part.replace(archive)
 for name,version,url,digest in versions:
  archive=cache/(name+'-'+version+'.tar.xz')
  if not archive.exists():
-  # Python from python.org carries no certificate store until its own installer step is
-  # run, and then refuses every HTTPS fetch. curl uses the system's store; the digest below
-  # still decides whether the bytes are the pinned release.
-  try:urllib.request.urlretrieve(url,archive)
-  except OSError:
-   archive.unlink(missing_ok=True);call(['curl','-fsSL','--retry','3','-o',archive,url])
+  fetch(url,archive)
  assert hashlib.sha256(archive.read_bytes()).hexdigest()==digest,archive
  if not (cache/(name+'-'+version)).is_dir():call(['tar','-xf',archive,'-C',cache])
 lib=cache/'libarchive-3.8.10';xz=cache/'xz-5.8.2'

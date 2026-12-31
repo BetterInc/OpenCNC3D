@@ -27,7 +27,7 @@ apt-get -qq install -y --no-install-recommends "$DEB" binutils ca-certificates c
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 fetch() {
-    curl -fsSL --retry 3 -o "$2" "$1"
+    curl -fsSL --retry 3 --connect-timeout 30 --speed-limit 1000 --speed-time 30 -o "$2" "$1"
     echo "$3  $2" | sha256sum -c - >/dev/null || { echo "not the expected file: $1" >&2; exit 1; }
 }
 fetch "$TOOL_URL" "$WORK/appimagetool" "$TOOL_SHA"
