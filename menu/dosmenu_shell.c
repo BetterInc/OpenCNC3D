@@ -51,6 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "remote_play.h"
 
 /* The lobby beats the public game list from a loop that sits above where the sender is
    written, so it is named here rather than moved: the sender belongs beside the rest of
@@ -3357,7 +3358,8 @@ int dms_multiplayer(DMS *s, struct MP_State *stv, const struct NmSetup *setup,
                 } else {
                     /* The room has no name until the WELCOME brings one, so show where
                        we are knocking rather than the last room's name. */
-                    snprintf(st->name, sizeof st->name, "%s", st->addr);
+                    snprintf(st->name, sizeof st->name, "%.*s",
+                             (int)sizeof st->name - 1, st->addr);
                     st->status[0] = '\0';
                     result = DMS_MP_LOBBY;
                     goto done;

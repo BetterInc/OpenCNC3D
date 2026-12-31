@@ -75,7 +75,8 @@ void ls_begin(void){LS_Art *a;int x,y;ls_clip_reset();memset(ls_canvas,0,sizeof(
 int ls_text_width(const char *text){int width=0;unsigned c;const unsigned char *p=(const unsigned char *)text;if(!p)return 0;while((c=*p++)!=0)if(c<sizeof(font_advance)/sizeof(font_advance[0])&&font_advance[c]>0)width+=font_advance[c]*2;return width;}
 void ls_text(const char *text,int x,int y,int role,int align){
  LS_Art *font;const unsigned char *s,*p;unsigned c,col;int xx,yy,px,py,dx,dy;
- if(!ls_ready||!text)return;font=ls_find("font_menu");px=ls_native_x(x);py=ls_native_y(y);if(align==1)px-=ls_text_width(text)/2;else if(align==2)px-=ls_text_width(text);col=ls_colour(role);
+ if(!ls_ready||!text)return;
+ font=ls_find("font_menu");px=ls_native_x(x);py=ls_native_y(y);if(align==1)px-=ls_text_width(text)/2;else if(align==2)px-=ls_text_width(text);col=ls_colour(role);
  for(s=(const unsigned char *)text;(c=*s)!=0;s++){
   if(c>=sizeof(font_advance)/sizeof(font_advance[0]))continue;
   for(yy=0;yy<8;yy++)for(xx=0;xx<8;xx++){
@@ -91,7 +92,8 @@ void ls_text(const char *text,int x,int y,int role,int align){
 static int ls_slice(int p,int extent,int source,int guard){int span;if(p<guard)return p;if(p>=extent-guard)return source-(extent-p);span=source-2*guard;return guard+(span>0?(p-guard)%span:0);}
 void ls_button(int x,int y,int w,int h,int pressed,int hot,int disabled,int active){
  LS_Art *a;char name[80];const char *state;int xx,yy,sx,sy,nx,ny,nw,nh,gx,gy;
- if(!ls_ready||w<=0||h<=0)return;state=disabled?"disabled":pressed?"pressed":hot?(active?"activehover":"hover"):active?"active":"normal";
+ if(!ls_ready||w<=0||h<=0)return;
+ state=disabled?"disabled":pressed?"pressed":hot?(active?"activehover":"hover"):active?"active":"normal";
  snprintf(name,sizeof(name),"button-500-40-%s",state);a=ls_find(name);if(!a)return;
  nx=ls_native_x(x);ny=ls_native_y(y);nw=w*3;nh=h*3;gx=nw<24?nw/2:12;gy=nh<24?nh/2:12;
  for(yy=0;yy<nh;yy++){
@@ -123,7 +125,8 @@ void ls_gauge(int x,int y,int w,int h,int frac,int phase){int nx,ny,nw,nh,fill,x
 void ls_plus(int cx,int cy,int arm,int thick,int role){int x=ls_native_x(cx),y=ls_native_y(cy),a=arm*3,t=thick*3;unsigned col=ls_colour(role);if(!ls_ready||a<1||t<1)return;ls_pixel_rect(x-a,y-t/2,a*2+1,t,col);ls_pixel_rect(x-t/2,y-a,t,a*2+1,col);}
 void ls_check(int x,int y,int size,int checked,int hot,int disabled){
  int nx=ls_native_x(x),ny=ls_native_y(y),n=size*3,i,xx,yy;unsigned col=disabled?0x797f73:0x72df4c;static const int pts[7][2]={{5,10},{7,12},{9,14},{11,12},{13,10},{15,8},{17,6}};
- if(!ls_ready||n<8)return;ls_pixel_rect(nx,ny,n,n,hot&&!disabled?0x959b86:0x787b6b);ls_pixel_rect(nx+1,ny+1,n-2,n-2,0x10130f);ls_pixel_rect(nx+2,ny+n-2,n-4,1,0x373b32);ls_pixel_rect(nx+n-2,ny+2,1,n-4,0x373b32);
+ if(!ls_ready||n<8)return;
+ ls_pixel_rect(nx,ny,n,n,hot&&!disabled?0x959b86:0x787b6b);ls_pixel_rect(nx+1,ny+1,n-2,n-2,0x10130f);ls_pixel_rect(nx+2,ny+n-2,n-4,1,0x373b32);ls_pixel_rect(nx+n-2,ny+2,1,n-4,0x373b32);
  if(checked)for(i=0;i<7;i++){xx=nx+pts[i][0]*(n-2)/22;yy=ny+pts[i][1]*(n-2)/22;ls_pixel_rect(xx-1,yy-1,3,3,col);}
 }
 void ls_gear(int x,int y,int w,int h,int pressed,int hot,int disabled){

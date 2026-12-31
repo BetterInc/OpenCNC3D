@@ -564,7 +564,6 @@ static void codex_raster(void)
     }
 }
 
-/* ------------------------------------------------------------------- 
 /* ------------------------------------------------------------------- the 3D viewport */
 
 /* Frame one mesh in its own GL viewport. draw_mesh works in world space and stands the

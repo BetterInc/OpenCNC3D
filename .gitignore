@@ -12,6 +12,7 @@
 # see BUILDING.md for what you have to bring.
 *.dSYM/
 *.dylib
+*.so
 *.log
 *.o
 *.pyc
@@ -218,6 +219,14 @@ tools/art/remaster/fxviewer/inbox-ra.jsonl
 
 # The menu pack, baked by game/make-build.sh (or python3 menu/bake_dosmenu.py).
 /menu/dosmenu.pack
+/dosmenu.pack
+/dossidebar.pack
+/campaign.pack
+/dosdata/
+/missions/
+
+# Linux packages and their logs, from tools/linux/package.sh.
+/dist/
 
 
 # Written by game/build.sh (tools/ra3d/bake-enhanced-hud.py) beside its pack on every build.
@@ -235,3 +244,4 @@ tools/art/remaster/fxviewer/inbox-ra.jsonl
 /data/radata/expansions/*/SCORES.MIX
 /data/ra3d/expansions/3d/
 
+playtest-pictures/

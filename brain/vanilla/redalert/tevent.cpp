@@ -238,12 +238,12 @@ bool TEventClass::operator()(TDEventClass& td,
     */
     switch (Event) {
     case TEVENT_GLOBAL_SET:
-        if (!Scen.GlobalFlags[Data.Value])
+        if ((unsigned)Data.Value >= ARRAY_SIZE(Scen.GlobalFlags) || !Scen.GlobalFlags[Data.Value])
             return (false);
         return (true);
 
     case TEVENT_GLOBAL_CLEAR:
-        if (Scen.GlobalFlags[Data.Value])
+        if ((unsigned)Data.Value < ARRAY_SIZE(Scen.GlobalFlags) && Scen.GlobalFlags[Data.Value])
             return (false);
         return (true);
 

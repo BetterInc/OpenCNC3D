@@ -997,8 +997,22 @@ public:
     char InitialName[HOUSE_NAME_MAX];
 #endif
 
-    int QuantityB(int index)
+    /*
+    **	The quantity lists have no room for the ants, and cannot get it: the size of this
+    **	class is part of the saved game version. Ants are left out and counted when asked for.
+    */
+    enum
     {
+        BQUANTITY_COUNT = sizeof(BQuantity) / sizeof(BQuantity[0]),
+        UQUANTITY_COUNT = sizeof(UQuantity) / sizeof(UQuantity[0])
+    };
+    int Count_Untracked_Buildings(int type) const;
+    int Count_Untracked_Units(int type) const;
+
+    int QuantityB(int index) const
+    {
+        if (index >= BQUANTITY_COUNT)
+            return (Count_Untracked_Buildings(index));
         return (BQuantity[index]);
     }
 #ifdef FIXIT_CSII //	checked - ajw 9/28/98
@@ -1006,6 +1020,8 @@ public:
     {
         if (index >= UNIT_RA_COUNT)
             index -= UNIT_RA_COUNT;
+        if (index >= UQUANTITY_COUNT)
+            return (Count_Untracked_Units(index));
         return (UQuantity[index]);
     }
     int QuantityI(int index)

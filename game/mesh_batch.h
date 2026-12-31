@@ -398,7 +398,7 @@ static void mesh_fragment_store_begin(const void* identity,unsigned variant) {
     }
     MeshKey slot;slot.append((const char*)&identity,sizeof identity);
     slot.append((const char*)&variant,sizeof variant);
-    const bool layout[]={g_meshSunDepth,g_meshNrmOut,g_meshBakePass,g_meshBakeCutout,g_meshShadowPass};
+    const bool layout[]={g_meshSunDepth!=0,g_meshNrmOut!=0,g_meshBakePass!=0,g_meshBakeCutout,g_meshShadowPass};
     slot.append((const char*)layout,sizeof layout);
     auto f=g_meshFragmentStores.find(slot);
     if(f==g_meshFragmentStores.end()) {

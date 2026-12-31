@@ -158,7 +158,7 @@ bool Start_Scenario(char* root, bool briefing)
 #ifdef NEWMENU
 
             char buffer[_MAX_FNAME + _MAX_EXT + 4];
-            sprintf(buffer, "%s.VQA", BriefMovie);
+            snprintf(buffer, sizeof(buffer), "%s.VQA", BriefMovie);
             CCFileClass file(buffer);
 
             if (GameToPlay == GAME_NORMAL && !file.Is_Available()) {
@@ -277,7 +277,7 @@ bool Read_Scenario(char* root)
 #ifdef REMASTER_BUILD
         char message[200];
         if (root) {
-            sprintf(message, "Failed to load scenario %s", root);
+            snprintf(message, sizeof(message), "Failed to load scenario %s", root);
             GlyphX_Debug_Print(message);
         } else {
             GlyphX_Debug_Print("Failed to load scenario");
@@ -808,8 +808,8 @@ bool Restate_Mission(char const* name, int button1, int button2)
 #ifdef NEWMENU
         char buffer[_MAX_FNAME + _MAX_EXT + 4];
         char buffer1[_MAX_FNAME + _MAX_EXT + 4];
-        sprintf(buffer, "%s.VQA", BriefMovie);
-        sprintf(buffer1, "%s.VQA", ActionMovie);
+        snprintf(buffer, sizeof(buffer), "%s.VQA", BriefMovie);
+        snprintf(buffer1, sizeof(buffer1), "%s.VQA", ActionMovie);
         CCFileClass file1(buffer);
         CCFileClass file2(buffer1);
         if (!file1.Is_Available() && !file2.Is_Available()) {

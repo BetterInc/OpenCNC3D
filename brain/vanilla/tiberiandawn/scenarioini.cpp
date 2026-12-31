@@ -155,7 +155,7 @@ void Set_Scenario_Name(char* buf, int scenario, ScenarioPlayerType player, Scena
         ** Find which variations are available for this scenario
         */
         for (i = SCEN_VAR_FIRST; i < SCEN_VAR_COUNT; i++) {
-            sprintf(fname, "SC%c%02d%c%c.INI", c_player, scenario, c_dir, 'A' + i);
+            snprintf(fname, sizeof(fname), "SC%c%02d%c%c.INI", c_player, scenario, c_dir, 'A' + i);
             if (!CCFileClass(fname).Is_Available()) {
                 break;
             }
@@ -274,7 +274,7 @@ bool Read_Scenario_Ini(char* root, bool fresh)
     **	Create scenario filename and read the file.
     */
 
-    sprintf(fname, "%s.INI", root);
+    snprintf(fname, sizeof(fname), "%s.INI", root);
     CCINIClass ini;
     CCFileClass file(fname);
 
@@ -1069,7 +1069,7 @@ bool Read_Movies_From_Scenario_Ini(char* root, bool fresh)
     **	Create scenario filename and read the file.
     */
 
-    sprintf(fname, "%s.INI", root);
+    snprintf(fname, sizeof(fname), "%s.INI", root);
     CCFileClass file(fname);
     CCINIClass ini;
     int result = ini.Load(file, false);
@@ -1143,7 +1143,7 @@ void Write_Scenario_Ini(char* root)
     **	out. Preloading the scenario will preserve these manually
     **	maintained entries.
     */
-    sprintf(fname, "%s.INI", root);
+    snprintf(fname, sizeof(fname), "%s.INI", root);
     if (CCFileClass(fname).Is_Available()) {
         CCFileClass file(fname);
         ini.Load(file, true);

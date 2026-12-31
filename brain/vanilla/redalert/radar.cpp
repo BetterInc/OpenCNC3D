@@ -2263,7 +2263,7 @@ bool RadarClass::Draw_House_Info(void)
         ** Print house's name below 'spy report'
         */
         txt[0] = 0;
-        sprintf(txt, "%s", ptr->IniName); // Text_String(ptr->Class->FullName));
+        snprintf(txt, sizeof(txt), "%s", ptr->IniName); // Text_String(ptr->Class->FullName));
         //		sprintf(txt, "%s", ptr->Name());//Text_String(ptr->Class->FullName));
         if (strlen(txt)) {
             if (strlen(txt) > 9) {
@@ -2285,7 +2285,7 @@ bool RadarClass::Draw_House_Info(void)
         y += (6 * RESFACTOR) + 1;
 
         // count & print buildings
-        sprintf(txt, "%d", ptr->CurBuildings);
+        snprintf(txt, sizeof(txt), "%d", ptr->CurBuildings);
         Fancy_Text_Print(txt, RadX + RadOffX + (6 * RESFACTOR), y, color, BLACK, style);
         y += (6 * RESFACTOR) + 1;
 
@@ -2297,7 +2297,7 @@ bool RadarClass::Draw_House_Info(void)
                          TPF_6PT_GRAD | TPF_NOSHADOW);
         y += (6 * RESFACTOR) + 1;
         // count & print units
-        sprintf(txt, "%d", ptr->CurUnits);
+        snprintf(txt, sizeof(txt), "%d", ptr->CurUnits);
         Fancy_Text_Print(txt, RadX + RadOffX + 6 * RESFACTOR, y, color, BLACK, style);
         y += (6 * RESFACTOR) + 1;
 
@@ -2309,7 +2309,7 @@ bool RadarClass::Draw_House_Info(void)
                          TPF_6PT_GRAD | TPF_NOSHADOW);
         y += (6 * RESFACTOR) + 1;
         // count & print infantry
-        sprintf(txt, "%d", ptr->CurInfantry);
+        snprintf(txt, sizeof(txt), "%d", ptr->CurInfantry);
         Fancy_Text_Print(txt, RadX + RadOffX + (6 * RESFACTOR), y, color, BLACK, style);
 #if (0)
         y += (6 * RESFACTOR) + 1;
@@ -2321,7 +2321,7 @@ bool RadarClass::Draw_House_Info(void)
         for (i = AIRCRAFT_NONE + 1, count = 0; i < AIRCRAFT_COUNT; i++) {
             count += ptr->AQuantity[i];
         }
-        sprintf(txt, "%d", count);
+        snprintf(txt, sizeof(txt), "%d", count);
         Fancy_Text_Print(txt, RadX + RadOffX, y, color, BLACK, style);
 #endif
         return (true);
@@ -2406,7 +2406,7 @@ void RadarClass::Draw_Names(void)
         */
         txt[0] = 0;
         //		sprintf(txt, "%s", ptr->Name());
-        sprintf(txt, "%s", ptr->IsHuman ? ptr->IniName : Text_String(TXT_COMPUTER));
+        snprintf(txt, sizeof(txt), "%s", ptr->IsHuman ? ptr->IniName : Text_String(TXT_COMPUTER));
 
         if (strlen(txt) == 0) {
             strcpy(txt, "________");
@@ -2426,7 +2426,7 @@ void RadarClass::Draw_Names(void)
             kills += ptr->UnitsKilled[h];
             kills += ptr->BuildingsKilled[h];
         }
-        sprintf(txt, "%2d", kills);
+        snprintf(txt, sizeof(txt), "%2d", kills);
         Fancy_Text_Print(txt, RadX + RadOffX + RadIWidth - 2, y, color, TBLACK, style | TPF_RIGHT);
 
         y += 6 * RESFACTOR + 1;

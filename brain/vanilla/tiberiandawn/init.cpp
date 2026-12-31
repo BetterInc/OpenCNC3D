@@ -303,12 +303,12 @@ bool Init_Game(int, char*[])
         char buffer[255];
         Set_Palette(GamePalette);
 #ifdef GERMAN
-        sprintf(buffer, "Command & Conquer kann Ihren Maustreiber nicht finden..");
+        snprintf(buffer, sizeof(buffer), "Command & Conquer kann Ihren Maustreiber nicht finden..");
 #else
 #ifdef FRENCH
-        sprintf(buffer, "Command & Conquer ne peut pas d�tecter votre gestionnaire de souris.");
+        snprintf(buffer, sizeof(buffer), "Command & Conquer ne peut pas d�tecter votre gestionnaire de souris.");
 #else
-        sprintf(buffer, "Command & Conquer is unable to detect your mouse driver.");
+        snprintf(buffer, sizeof(buffer), "Command & Conquer is unable to detect your mouse driver.");
 #endif
 #endif
         WWMessageBox().Process(buffer, TXT_OK);

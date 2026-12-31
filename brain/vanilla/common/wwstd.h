@@ -241,7 +241,8 @@ inline static void _makepath(char* path, const char* drive, const char* dir, con
         return;
     }
 
-    sprintf(path, "%s%s%s", fname, (ext[0] == '.' ? "" : "."), ext);
+    // Every caller has a buffer of at least this size.
+    snprintf(path, _MAX_FNAME + _MAX_EXT, "%s%s%s", fname, (ext[0] == '.' ? "" : "."), ext);
 }
 
 inline static void _splitpath(const char* path, char* drive, char* dir, char* fname, char* ext)

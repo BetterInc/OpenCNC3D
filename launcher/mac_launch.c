@@ -60,6 +60,9 @@ static int is_game_dir(const char* d)
 {
     if (!d || !*d) return 0;
     if (has_named(d, "opencnc3d-launcher", 1) && has_named(d, "dosmenu.pack", 0)) return 1;
+    /* The programs with no art yet, as tools/mac/package.sh ships them: the launcher
+       downloads its own. */
+    if (has_named(d, "opencnc3d-launcher", 1) && has_named(d, "opencnc3d", 1)) return 1;
     return has_named(d, "opencnc3d", 1) && has_named(d, "TiberianDawn.dylib", 0)
         && has_named(d, "dosmenu.pack", 0);
 }

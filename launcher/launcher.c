@@ -99,6 +99,7 @@ int lsetup_cli_main(int argc, char **argv, int *handled);
 #include <string.h>
 #include <zlib.h>
 #include <sys/stat.h>
+#include "../app/userdir.h"
 #include "ra_emblem.h"
 #include "module_switches.h"
 
@@ -487,11 +488,13 @@ static int l_cursor_load(const char *dir)
     if(fread(l_cursor.bytes,1,l_cursor.size,f)!=l_cursor.size){fclose(f);goto bad;}fclose(f);
     if(memcmp(l_cursor.bytes,"ECUR",4)||l_cur_u32(l_cursor.bytes+4)!=1)goto bad;
     l_cursor.ntex=l_cur_u32(l_cursor.bytes+8);nmesh=l_cur_u32(l_cursor.bytes+12);
-    if(l_cursor.ntex>256||nmesh>256)goto bad;pos=16;
+    if(l_cursor.ntex>256||nmesh>256)goto bad;
+    pos=16;
     for(i=0;i<l_cursor.ntex;i++){
         size_t bytes;int w,h;if(pos+4>l_cursor.size)goto bad;
         w=l_cursor.bytes[pos]|l_cursor.bytes[pos+1]<<8;h=l_cursor.bytes[pos+2]|l_cursor.bytes[pos+3]<<8;pos+=4;
-        if(w<1||h<1||w>256||h>256)goto bad;bytes=(size_t)w*h*4;
+        if(w<1||h<1||w>256||h>256)goto bad;
+        bytes=(size_t)w*h*4;
         if(bytes>l_cursor.size-pos)goto bad;
         l_cursor.texture[i]=l_cursor.bytes+pos;l_cursor.width[i]=w;l_cursor.height[i]=h;pos+=bytes;
     }
@@ -539,7 +542,10 @@ static void l_cursor_cpu(float x,float y)
         minx=maxx=p[0].x;miny=maxy=p[0].y;
         for(k=1;k<3;k++){if(p[k].x<minx)minx=p[k].x;if(p[k].x>maxx)maxx=p[k].x;if(p[k].y<miny)miny=p[k].y;if(p[k].y>maxy)maxy=p[k].y;}
         x0=(int)minx-1;x1=(int)maxx+1;y0=(int)miny-1;y1=(int)maxy+1;
-        if(x0<0)x0=0;if(y0<0)y0=0;if(x1>=w)x1=w-1;if(y1>=h)y1=h-1;
+        if(x0<0)x0=0;
+        if(y0<0)y0=0;
+        if(x1>=w)x1=w-1;
+        if(y1>=h)y1=h-1;
         for(yy=y0;yy<=y1;yy++)for(xx=x0;xx<=x1;xx++){
             float e0=l_cursor_edge(p+1,p+2,xx+.5f,yy+.5f),e1=l_cursor_edge(p+2,p,xx+.5f,yy+.5f),e2=l_cursor_edge(p,p+1,xx+.5f,yy+.5f);
             float b[3],src[4];unsigned char *d;int c;
@@ -549,7 +555,10 @@ static void l_cursor_cpu(float x,float y)
             if(tex>=0){
                 float u=p[0].u*b[0]+p[1].u*b[1]+p[2].u*b[2],v=p[0].v*b[0]+p[1].v*b[1]+p[2].v*b[2];
                 int tx=(int)(u*l_cursor.width[tex]),ty=(int)(v*l_cursor.height[tex]);const unsigned char *sample;
-                if(tx<0)tx=0;if(ty<0)ty=0;if(tx>=l_cursor.width[tex])tx=l_cursor.width[tex]-1;if(ty>=l_cursor.height[tex])ty=l_cursor.height[tex]-1;
+                if(tx<0)tx=0;
+                if(ty<0)ty=0;
+                if(tx>=l_cursor.width[tex])tx=l_cursor.width[tex]-1;
+                if(ty>=l_cursor.height[tex])ty=l_cursor.height[tex]-1;
                 sample=l_cursor.texture[tex]+((size_t)ty*l_cursor.width[tex]+tx)*4;
                 for(c=0;c<4;c++)src[c]*=sample[c]/255.f;
             }
@@ -661,8 +670,24 @@ static void l_find_install(L_App *a)
         if (!strcmp(before, cur))
             break; /* at the root: there is nowhere further up to look */
     }
-    if (!a->dir[0])
+    if (!a->dir[0]) {
+#if defined(__linux__)
+        /* No dosmenu.pack beside the binary: this is the packaged layout, whose
+           program lives under /usr/lib/opencnc3d. Downloads go to the same
+           per-user folder the game uses for saves. SDL creates it. A flat
+           folder that does hold dosmenu.pack was returned above. */
+        char *pref = SDL_GetPrefPath(OPENCNC3D_PREF_ORG, OPENCNC3D_PREF_APP);
+        if (pref) {
+            size_t n = strlen(pref);
+            while (n > 1 && (pref[n - 1] == '/' || pref[n - 1] == '\\'))
+                pref[--n] = '\0';
+            snprintf(a->dir, sizeof a->dir, "%s", pref);
+            SDL_free(pref);
+            return;
+        }
+#endif
         snprintf(a->dir, sizeof a->dir, "%s", own);
+    }
 }
 
 /* WHAT MAKES RED ALERT INSTALLED is lmodule.c's test, the one the movies and music
@@ -675,11 +700,18 @@ static int l_module_available(const L_App *a,int target)
 }
 static int l_module_actionable(const L_App *a,int target)
 {return !a->mod[target].installed || a->mod[target].needs_update;}
+/* The catalog's version is the release tag, with no +sha/-dirty tail.
+ * Install and the "already current" check use that, so 0.9.0+248233a-dirty
+ * accepts the v0.9.0 package and does not treat it as a different build. */
+static const char *l_catalog_build(const L_App *a)
+{
+    return a->catalog.version[0] ? a->catalog.version : LCFG_BUILD;
+}
 static void l_module_versions(L_App *a)
 {
     int i;for(i=0;i<2;i++)a->mod[i].needs_update=!a->private_source && a->mod[i].installed &&
         SDL_AtomicGet(&a->catalog_phase)==2 && a->catalog.module[i].available &&
-        lmod_module_update_available(a->dir,i,a->catalog.version);
+        lmod_module_update_available(a->dir,i,l_catalog_build(a));
 }
 static int l_legacy_update_available(const L_App *a,LU_Phase phase)
 {
@@ -823,11 +855,11 @@ static void l_read_installed(L_App *a)
     if (lmod_td_present(a->dir)) {
         char version[100];
         if(lmod_module_version(a->dir,0,version,sizeof version))
-            snprintf(a->version,sizeof a->version,"%s",version);
+            snprintf(a->version,sizeof a->version,"%.*s",(int)sizeof a->version-1,version);
     } else if (lmod_ra_present(a->dir,NULL,0)) {
         char version[100];
         if(lmod_module_version(a->dir,1,version,sizeof version))
-            snprintf(a->version,sizeof a->version,"%s",version);
+            snprintf(a->version,sizeof a->version,"%.*s",(int)sizeof a->version-1,version);
     }
 }
 
@@ -927,13 +959,32 @@ static int l_launch(const char *dir, const char *exe, const char *module,
     CloseHandle(pi.hProcess);
     return 1;
 #else
+#if defined(__linux__)
+    /* The working directory is the data folder. The program sits beside this
+       launcher, which in a package is /usr/lib/opencnc3d and not that folder. */
+    {
+        char self[1024];
+        if (!lp_self(self, sizeof self)) {
+            snprintf(err, (size_t)errlen, "could not find this launcher");
+            return 0;
+        }
+        lp_dirname(self);
+        if (snprintf(path, sizeof path, "%s/%s", self, exe) >= (int)sizeof path) {
+            snprintf(err, (size_t)errlen, "could not start %s", exe);
+            return 0;
+        }
+    }
+#else
     snprintf(path, sizeof path, "%s/%s", dir, exe);
+#endif
     if (chdir(dir) != 0) {
         snprintf(err, (size_t)errlen, "could not enter %s", dir);
         return 0;
     }
+#if !defined(__linux__)
     /* dir may be relative. Resolve the executable from the new working directory. */
     snprintf(path, sizeof path, "./%s", exe);
+#endif
     {
         char *argv[1 + 2 + sizeof l_game_args / sizeof *l_game_args + 1];
         int offset = module ? 2 : 0;
@@ -954,6 +1005,12 @@ static int l_launch(const char *dir, const char *exe, const char *module,
 #define L_GAME_EXE "opencnc3d-game.exe"
 #define L_RA_GAME_EXE "ra3d\\opencnc3d-game.exe"
 #define L_EDIT_EXE "cnc_eyes.exe"
+#elif defined(__linux__)
+/* The Windows module ships ra3d/opencnc3d-game.exe. The program that runs
+   here is the Linux binary beside the module data, for both games. */
+#define L_GAME_EXE "opencnc3d"
+#define L_RA_GAME_EXE "opencnc3d"
+#define L_EDIT_EXE "cnc_eyes"
 #else
 #define L_GAME_EXE "opencnc3d"
 #define L_RA_GAME_EXE "ra3d/opencnc3d"
@@ -1097,7 +1154,8 @@ static SDL_HitTestResult SDLCALL l_window_hit(SDL_Window *window,const SDL_Point
     SDL_GetWindowSize(window,&w,&h);
     if(point->y<6){if(point->x<8)return SDL_HITTEST_RESIZE_TOPLEFT;if(point->x>=w-8)return SDL_HITTEST_RESIZE_TOPRIGHT;return SDL_HITTEST_RESIZE_TOP;}
     if(point->y>=h-6){if(point->x<8)return SDL_HITTEST_RESIZE_BOTTOMLEFT;if(point->x>=w-8)return SDL_HITTEST_RESIZE_BOTTOMRIGHT;return SDL_HITTEST_RESIZE_BOTTOM;}
-    if(point->x<6)return SDL_HITTEST_RESIZE_LEFT;if(point->x>=w-6)return SDL_HITTEST_RESIZE_RIGHT;
+    if(point->x<6)return SDL_HITTEST_RESIZE_LEFT;
+    if(point->x>=w-6)return SDL_HITTEST_RESIZE_RIGHT;
     if(!a->pack){
         mx=point->x*DM_SCREEN_W/w;my=point->y*DM_SCREEN_H/h;
         if(mx>=279&&mx<291&&my>=9&&my<18)return SDL_HITTEST_NORMAL;
@@ -2288,8 +2346,8 @@ static int l_module_worker(void *user)
     L_App *a = (L_App *)user;
     int ok;
     if(SDL_AtomicGet(&a->catalog_phase)==2 && a->catalog.module[a->module_target].available)
-        ok=lmod_install_remote(a->dir,a->module_target,a->catalog.version,&a->catalog,l_module_progress,a,a->module_error,sizeof a->module_error);
-    else ok=lmod_install_cached(a->dir,a->module_target,LCFG_BUILD,l_module_progress,a,a->module_error,sizeof a->module_error);
+        ok=lmod_install_remote(a->dir,a->module_target,l_catalog_build(a),&a->catalog,l_module_progress,a,a->module_error,sizeof a->module_error);
+    else ok=lmod_install_cached(a->dir,a->module_target,l_catalog_build(a),l_module_progress,a,a->module_error,sizeof a->module_error);
     if (!ok) fprintf(stderr, "LAUNCHER|module|install failed|%d|%s\n", a->module_target, a->module_error);
     SDL_AtomicSet(&a->module_phase, ok ? 2 : -1); return 0;
 }
@@ -2715,6 +2773,12 @@ static void l_draw(L_App *a)
     }
     lui_print(&a->surf, a->f6, line, L_PANEL_X, L_INFO_Y, DM_TEXT_MEDIUM);
 
+#if defined(__linux__)
+    /* No program zip on the site is a Linux build. Say so in the slot that
+       would otherwise offer a macOS version and a button that installs it. */
+    snprintf(line, sizeof line, "AVAILABLE  UPDATES OFF");
+    (void)ph;
+#else
     switch (ph) {
     case LU_UPTODATE:
     case LU_AVAILABLE:
@@ -2738,6 +2802,7 @@ static void l_draw(L_App *a)
         line[0] = '\0';
         break;
     }
+#endif
     if (a->private_source)
         snprintf(line, sizeof line, "LOCAL SOURCE BUILD");
     lui_print_right(&a->surf, a->f6, line, L_PANEL_X + L_PANEL_W, L_INFO_Y,
@@ -4341,7 +4406,8 @@ int main(int argc, char **argv)
         return 1;
     if(a.hidden_ui_test){
         int rc=l_hidden_ui_run(&a,ui_report_dir);
-        if(a.media)l_free_components(&a);lu_destroy(a.up);db_pack_free(a.pack);db_pack_free(a.ra_pack);
+        if(a.media)l_free_components(&a);
+        lu_destroy(a.up);db_pack_free(a.pack);db_pack_free(a.ra_pack);
         SDL_DestroyWindow(a.win);ls_free();free(l_cursor.bytes);SDL_Quit();return rc;
     }
     SDL_ShowCursor(SDL_DISABLE); /* CUR00 is presented at the unsnapped pointer. */
@@ -4365,7 +4431,8 @@ int main(int argc, char **argv)
         l_module_tick(&a);
         if(SDL_AtomicGet(&a.catalog_phase)==2&&!a.catalog_applied){l_module_versions(&a);a.catalog_applied=1;}
         if(a.view==L_VIEW_BROWSE && SDL_AtomicGet(&a.catalog_phase)==-1)
-            snprintf(a.mstatus,sizeof a.mstatus,"Catalog unavailable. Reopen browser to retry.");
+            snprintf(a.mstatus,sizeof a.mstatus,"%s",
+                     a.catalog_error[0]?a.catalog_error:"Catalog unavailable. Reopen browser to retry.");
         l_m_tick(&a);
         l_set_buttons(&a);
         while (SDL_PollEvent(&e))

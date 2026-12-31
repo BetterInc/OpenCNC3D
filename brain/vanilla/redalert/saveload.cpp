@@ -335,7 +335,7 @@ bool Save_Game(int id, char const* descr, bool)
         strcpy(name, NET_SAVE_FILE_NAME);
         // save_net = 1;
     } else {
-        sprintf(name, "SAVEGAME.%03d", id);
+        snprintf(name, sizeof(name), "SAVEGAME.%03d", id);
     }
 
     return Save_Game(name, descr);
@@ -391,7 +391,7 @@ bool Save_Game(const char* file_name, const char* descr)
     */
     char descr_buf[DESCRIP_MAX];
     memset(descr_buf, '\0', sizeof(descr_buf));
-    sprintf(descr_buf, "%s\r\n", descr); // put CR-LF after text
+    snprintf(descr_buf, sizeof(descr_buf), "%s\r\n", descr); // put CR-LF after text
     // descr_buf[strlen(descr_buf) + 1] = 26;		// put CTRL-Z after NULL
     fpipe.Put(descr_buf, DESCRIP_MAX);
 
@@ -501,7 +501,7 @@ bool Load_Game(int id)
         strcpy(name, NET_SAVE_FILE_NAME);
         // load_net = 1;
     } else {
-        sprintf(name, "SAVEGAME.%03d", id);
+        snprintf(name, sizeof(name), "SAVEGAME.%03d", id);
     }
     return Load_Game(name);
 }
@@ -1440,7 +1440,7 @@ bool Get_Savefile_Info(int id, char* buf, unsigned* scenp, HousesType* housep)
     /*
     **	Generate the filename to load
     */
-    sprintf(name, "SAVEGAME.%03d", id);
+    snprintf(name, sizeof(name), "SAVEGAME.%03d", id);
     CDFileClass file(name);
 
     FileStraw straw(file);

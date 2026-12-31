@@ -123,7 +123,7 @@ class CellClass;
 #define BAUDBUF_MAX           7
 #define INITSTRBUF_MAX        41
 #define CWAITSTRBUF_MAX       16
-#define CREDITSBUF_MAX        5
+#define CREDITSBUF_MAX        6
 #define PACKET_TIMING_TIMEOUT 40 // ticks b/w sending a timing packet
 
 //---------------------------------------------------------------------------

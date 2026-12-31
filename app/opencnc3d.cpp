@@ -101,6 +101,7 @@ extern "C" {
 #include "audioboot.h"
 #include "campaign.h"
 #include "campaign_progress.h"
+#include "remote_play.h"
 #include "../video/movieplay.h"
 #include "../video/moviesnd.h"
 }
@@ -784,6 +785,23 @@ static bool ra_ant_scenario(const char* scen);
 /* Set by load_slot_prepare when it refused a slot because another kind of build wrote it
    (dossave.h ds_slot_loadable), so its caller shows the player the sentence. */
 static bool g_loadWidthRefused = false;
+/* The engine for that module. On Linux opencnc3d_find_ra_brain() looks in the
+   working directory and then beside the executable. The Windows module's
+   ra3d/RedAlert.dll is the data package's copy, not the brain this process loads. */
+#if defined(_WIN32)
+#define OPENCNC3D_RA_BRAIN "ra3d/RedAlert.dll"
+#elif !defined(__linux__)
+#define OPENCNC3D_RA_BRAIN "ra3d/RedAlert.dylib"
+#endif
+
+static const char* ra_brain_path(void)
+{
+#if defined(__linux__)
+    return opencnc3d_find_ra_brain();
+#else
+    return OPENCNC3D_RA_BRAIN;
+#endif
+}
 
 static int load_slot_prepare(GameOpts* opt, int slot)
 {
@@ -824,11 +842,7 @@ static int load_slot_prepare(GameOpts* opt, int slot)
            Start New Game does (the side follows from the mission's name), and the engine's
            payload then replaces the world it booted. */
         opt->ra3d = 1;
-#ifdef _WIN32
-        opt->dylib = "ra3d/RedAlert.dll";
-#else
-        opt->dylib = "ra3d/RedAlert.dylib";
-#endif
+        opt->dylib = ra_brain_path();
         opt->content = "ra3d/data";
         opt->dir = !strncmp(lscen, "IMP", 3) ? "ra3d/missions/user_maps/" : "ra3d/missions/";
         opt->dosdata = "ra3d/audio";
@@ -1945,11 +1959,7 @@ static void ra_engine_opts(GameOpts* opt, const char* scen)
     if (pf) fclose(pf);
     else snprintf(pack, sizeof pack, "ra3d/SCG01EA.pack");
     opt->ra3d = 1;
-#ifdef _WIN32
-    opt->dylib = "ra3d/RedAlert.dll";
-#else
-    opt->dylib = "ra3d/RedAlert.dylib";
-#endif
+    opt->dylib = ra_brain_path();
     opt->content = "ra3d/data";
     opt->dir = !strncmp(sbuf, "IMP", 3) ? "ra3d/missions/user_maps/" : "ra3d/missions/";
     opt->dosdata = "ra3d/audio";
@@ -2106,11 +2116,7 @@ static const char* lobby_mission_dir(const char* dir)
 /* The brain whose order wire this module's rooms advertise and are judged by. */
 static const char* lobby_brain(const char* dylib)
 {
-#ifdef _WIN32
-    return g_ra3dPreview ? "ra3d/RedAlert.dll" : dylib;
-#else
-    return g_ra3dPreview ? "ra3d/RedAlert.dylib" : dylib;
-#endif
+    return g_ra3dPreview ? ra_brain_path() : dylib;
 }
 
 /* A RED ALERT ROOM'S OPENING MATCH, over what the lobby module's own defaults made: every
@@ -2404,6 +2410,7 @@ static int  g_harnessFails = 0;
    steals focus, and whoever was typing skips the logo and clicks through the menu
    without meaning to; that is a measured fact, not a guess. */
 static int  g_hiddenWin = 0;
+static int  g_remotePlay = 0;   /* --remote: driven over standard input, menu/remote_play.h */
 #include "module_switches.h"
 static const char* g_visualsShot = NULL;   /* --visualsshot FILE; see the parse below */
 static const char* g_menuShot = NULL;      /* --menushot FILE; actual menu and theme */
@@ -3800,10 +3807,12 @@ static void shell_select_ra(DMS_Config& mcfg, const char*& intro_file)
        on Red Alert's maps and countries (the multiplayer arm below) */
     em_set_route_ready(EM_ROUTE_NETWORK, 1);
 }
+#include "gpu_prime.h"
 
 int main(int argc, char** argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
+    opencnc3d_prefer_discrete_gpu();
     std::set_terminate(opencnc3d_terminate_handler);
     /* --langget CODE: fetch a language pack (game/lang_mod.h) into this install and exit,
        printing its progress; no window. The way to test a pack without the Settings box. */
@@ -3870,8 +3879,13 @@ int main(int argc, char** argv)
      * unzipped-in-place download can be), the game must still start. Logging is a
      * convenience, never a precondition. The alias is likewise attempted and not
      * insisted on; if it fails, stdout keeps going to the console it already had rather
-     * than to a file it would corrupt. */
-    {
+     * than to a file it would corrupt.
+     *
+     * Not with --remote: the program that plays the game reads the answers from stdout. */
+    bool remote = false;
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--remote")) remote = true;
+    if (!remote) {
         /* THE FOLDER BESIDE THE EXECUTABLE IS TRIED FIRST AND IS NO LONGER THE ONLY PLACE.
            A download unzipped into Program Files, or left on a read-only share, cannot be
            written to. The note above accepted that and moved on, and the cost of accepting
@@ -4021,6 +4035,7 @@ int main(int argc, char** argv)
             g_raSkirmishRounds = atoi(argv[++i]);
         }
         else if (!strcmp(argv[i], "--hidden"))                   g_hiddenWin = 1;
+        else if (!strcmp(argv[i], "--remote"))                   g_remotePlay = 1;
         /* Handled HERE and not forwarded, because this is the file that creates the
            window. The standalone cnc_eyes takes the same flag through its own parser. */
         else if (!strcmp(argv[i], "--fullscreen"))               fs_start_fullscreen = 1;
@@ -4501,7 +4516,7 @@ int main(int argc, char** argv)
         if (dispW > 0 && dispH > 0)
             fs_clamp_windowed(0, &dispW, &dispH);
     }
-    if (shell_automated() || fs_background_only()) {
+    if (shell_automated() || fs_background_only() || g_remotePlay) {
         flags |= SDL_WINDOW_HIDDEN;
     } else {
         flags |= fs_initial_flags(dispMode);
@@ -4539,12 +4554,13 @@ int main(int argc, char** argv)
     /* A WINDOWED WINDOW IS BORN INSIDE THE USABLE ROOM, frame and all. Centred by SDL it
        is centred on the whole display, and a window as tall as the room then hides its
        last rows behind the task bar or the Dock, which is where the map scrolls south. */
-    if (!shell_automated() && !fs_background_only() && dispMode == FS_MODE_WINDOWED)
+    if (!shell_automated() && !fs_background_only() && !g_remotePlay && dispMode == FS_MODE_WINDOWED)
         fs_place_windowed(win, opt.w, opt.h);
     SDL_GLContext ctx = SDL_GL_CreateContext(win);
     if (!ctx) {game_diagnostics_phase(9,1); fprintf(stderr, "SDL_GL_CreateContext: %s\n", SDL_GetError()); return 1; }
     game_diagnostics_graphics();
     SDL_GL_MakeCurrent(win, ctx);
+    if (g_remotePlay && !remote_play_start(win)) return 1;
     fprintf(stderr, "GL_VERSION  = %s\nGL_RENDERER = %s\n",
             glGetString(GL_VERSION), glGetString(GL_RENDERER));
 
@@ -8358,11 +8374,7 @@ int main(int argc, char** argv)
                 if (g_ra3dPreview) {
                     /* Select the campaign before opening its own first mission. */
                     opt.ra3d = 1;
-#ifdef _WIN32
-                    opt.dylib = "ra3d/RedAlert.dll";
-#else
-                    opt.dylib = "ra3d/RedAlert.dylib";
-#endif
+                    opt.dylib = ra_brain_path();
                     opt.content = "ra3d/data";
                     opt.dir = "ra3d/missions/";
                     opt.dosdata = "ra3d/audio";

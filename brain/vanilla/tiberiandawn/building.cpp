@@ -3655,8 +3655,8 @@ void BuildingClass::Write_INI(CCINIClass& ini)
             char uname[12];
             char buf[127];
 
-            sprintf(uname, "%03d", index);
-            sprintf(buf,
+            snprintf(uname, sizeof(uname), "%03d", index);
+            snprintf(buf, sizeof(buf),
                     "%s,%s,%d,%u,%d,%s",
                     building->House->Class->IniName,
                     building->Class->IniName,

@@ -615,7 +615,7 @@ STDMETHODIMP RAChatEventSink::OnPrivateMessage(HRESULT, User* pUserSender, LPCST
             char co2[34];
             Base64_Decode(ci2, strlen(ci2), co2, 33);
             co2[33] = 0;
-            sprintf(szOut, "%s (%i/%i/%i)", co2, SysTime.wMonth, SysTime.wDay, SysTime.wYear);
+            snprintf(szOut, sizeof(szOut), "%s (%i/%i/%i)", co2, SysTime.wMonth, SysTime.wDay, SysTime.wYear);
             User UserReply;
             UserReply = *pUserSender;
             UserReply.next = NULL;
@@ -928,9 +928,9 @@ bool RAChatEventSink::DownloadUpdates(Update* pUpdateList, int iUpdates)
     while (pUpdate) {
         ++iUpdateCurrent;
         char szTitle[120];
-        sprintf(szTitle, TXT_WOL_DOWNLOADING, iUpdateCurrent, iUpdates);
+        snprintf(szTitle, sizeof(szTitle), TXT_WOL_DOWNLOADING, iUpdateCurrent, iUpdates);
         char fullpath[_MAX_PATH];
-        sprintf(fullpath, "%s\\%s", pUpdate->patchpath, pUpdate->patchfile);
+        snprintf(fullpath, sizeof(fullpath), "%s\\%s", pUpdate->patchpath, pUpdate->patchfile);
         //	Downloading in WOLAPI is in a state of disarray somewhat.
         //	Make sure the destination directory exists, and make it the current directory during the download.
         // debugprint( "Switching to %s dir.\n", (char*)pUpdate->localpath );

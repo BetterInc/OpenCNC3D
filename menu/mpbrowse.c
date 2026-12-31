@@ -375,7 +375,7 @@ static int mb_make_key(char out[33])
         const unsigned long v = rc_draw_peer_id();
         char part[9];
         if (v == 0ul) return 0;
-        snprintf(part, sizeof part, "%08lx", v);
+        snprintf(part, sizeof part, "%08x", (unsigned)(v & 0xFFFFFFFFul));
         memcpy(out + i * 8, part, 8);
     }
     out[32] = '\0';

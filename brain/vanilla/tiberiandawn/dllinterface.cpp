@@ -1416,11 +1416,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Read_INI(int scenario_index,
         return false;
     }
 
-    memset(ini_buffer, _ini_buffer_size, 0);
+    memset(ini_buffer, 0, _ini_buffer_size);
 
     char fname[_MAX_PATH];
 
-    sprintf(fname, "%s.INI", Scen.ScenarioName);
+    snprintf(fname, sizeof(fname), "%s.INI", Scen.ScenarioName);
     CCFileClass file(fname);
     if (!file.Is_Available()) {
         GlyphX_Debug_Print("Failed to find scenario file");
@@ -1838,7 +1838,7 @@ bool Debug_Write_Shape_Type(const ObjectTypeClass* type, int shapenum)
 
     if (type->ImageData != NULL) {
 
-        sprintf(buffer, "%s_%d", type->IniName, shapenum);
+        snprintf(buffer, sizeof(buffer), "%s_%d", type->IniName, shapenum);
         _makepath(fullname, NULL, NULL, buffer, ".PCX");
 
         return Debug_Write_Shape(fullname, type->ImageData, shapenum);
@@ -2136,7 +2136,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
         //}
         Map.Validate(); // give debugger a chance to catch it
     }
-#endif NDEBUG
+#endif // NDEBUG
 
     InMainLoop = false;
 
@@ -2611,7 +2611,8 @@ void DLLExportClass::On_Sound_Effect(const HouseClass* player_ptr,
         new_event.SoundEffect.SoundEffectName[CNC_OBJECT_ASSET_NAME_LENGTH - 1] =
             0; // strncpy can leave strings unterminated
         if (extension != NULL) {
-            strncat(new_event.SoundEffect.SoundEffectName, extension, CNC_OBJECT_ASSET_NAME_LENGTH);
+            strncat(new_event.SoundEffect.SoundEffectName, extension,
+                    CNC_OBJECT_ASSET_NAME_LENGTH - 1 - strlen(new_event.SoundEffect.SoundEffectName));
             new_event.SoundEffect.SoundEffectName[CNC_OBJECT_ASSET_NAME_LENGTH - 1] =
                 0; // strncat can leave strings unterminated
         }
@@ -3332,7 +3333,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Get_Game_State(GameStateReques
 
         // Hack a fix for scenario 21 since the same mission number is used in Covert Ops and N64
         memset(map_data->ScenarioName, 0, sizeof(map_data->ScenarioName));
-        if ((Map.Theater == CNC_THEATER_DESERT) && (Scen.Scenario == 21)) {
+        if ((map_data->Theater == CNC_THEATER_DESERT) && (Scen.Scenario == 21)) {
             strncpy(map_data->ScenarioName, "SCB81EA", sizeof(map_data->ScenarioName) - 1);
         } else {
             strncpy(map_data->ScenarioName, Scen.ScenarioName, sizeof(map_data->ScenarioName) - 1);

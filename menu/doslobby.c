@@ -2721,7 +2721,7 @@ static void sk_swatch(DB_Surface *s, int x, int y, int w, int h, int colour, int
 static void sk_draw_roster(DB_Surface *s, const DB_Font *f, const SK_State *st)
 {
     unsigned char fp[16];
-    char name[24], num[8];
+    char name[24], num[12];
     int i, y, players;
 
     dm_green_dialog(s, SK_ROSTER_X - 2, SK_ROSTER_Y - 2, SK_ROSTER_W + 4,
@@ -3124,7 +3124,7 @@ static void sk_draw_preview_at(DB_Surface *s, const DB_Pack *p, const DB_Font *f
          * start sits on its edge: db_print clips to the surface and not to this box. */
         if (f) {
             unsigned char fpn[16];
-            char num[4];
+            char num[8];
             int nw, nx, ny, k, tries;
             snprintf(num, sizeof num, "%d", i + 1);
             nw = db_string_width(f, num, DB_FONT6_XSPACING);

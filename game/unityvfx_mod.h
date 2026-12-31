@@ -777,8 +777,9 @@ static bool uvfx_claim(const EfxAnim& an, int frame)
     }
     /* forget anims long gone, so the table stays the size of a battle */
     if ((frame & 63) == 0)
-        for (std::map<int, UvfxClaimed>::iterator j = g_uvClaimed.begin(); j != g_uvClaimed.end();)
+        for (std::map<int, UvfxClaimed>::iterator j = g_uvClaimed.begin(); j != g_uvClaimed.end();) {
             if (frame - j->second.lastSeen > 600) g_uvClaimed.erase(j++); else ++j;
+        }
     if (!uvfx_available()) return false;
     /* THE ENGINE'S OWN GUN FLASH (ANIM_MUZZLE_FLASH, ANIM_GUN_N..NW), riding a firer that
        has a Unity muzzle flash: taken and drawn as nothing, so a gun does not flash twice. */
@@ -2527,8 +2528,9 @@ static void uvfx_muzzle_fires(void)
     }
     /* forget firers not drawn for a while */
     if ((g_uvSerial & 255) == 0)
-        for (std::map<int, UvfxSockRec>::iterator j = g_uvSock.begin(); j != g_uvSock.end();)
+        for (std::map<int, UvfxSockRec>::iterator j = g_uvSock.begin(); j != g_uvSock.end();) {
             if (g_uvSerial - j->second.serial > 600) g_uvSock.erase(j++); else ++j;
+        }
 }
 
 /* SCRIPT: uvfxmuzzle TYPE WEAPON SET PACK SIZE [BURST GAP] replaces that weapon's flashes

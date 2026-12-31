@@ -234,7 +234,7 @@ bool UDPInterfaceClass::Open_Socket(SOCKET)
         // address = ntoh32 (address);
 
         char temp[128];
-        sprintf(temp,
+        snprintf(temp, sizeof(temp),
                 "RA95: Found local address: %d.%d.%d.%d\n",
                 address & 0xff,
                 (address & 0xff00) >> 8,

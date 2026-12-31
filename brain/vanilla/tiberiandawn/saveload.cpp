@@ -402,7 +402,7 @@ bool Save_Game(int id, char* descr)
     /*
     **	Generate the filename to save
     */
-    sprintf(name, "SAVEGAME.%03d", id);
+    snprintf(name, sizeof(name), "SAVEGAME.%03d", id);
 
     return Save_Game(name, descr);
 }
@@ -455,7 +455,7 @@ bool Save_Game(const char* file_name, const char* descr)
     **	which may or may not be a HousesType number; so, saving 'house'
     **	here ensures we can always pull out the house for this file.)
     */
-    sprintf(descr_buf, "%s\r\n", descr);   // put CR-LF after text
+    snprintf(descr_buf, sizeof(descr_buf), "%s\r\n", descr);   // put CR-LF after text
     descr_buf[strlen(descr_buf) + 1] = 26; // put CTRL-Z after NULL
 
     if (file.Write(descr_buf, DESCRIP_MAX) != DESCRIP_MAX) {
@@ -609,7 +609,7 @@ bool Load_Game(int id)
     /*
     **	Generate the filename to load
     */
-    sprintf(name, "SAVEGAME.%03d", id);
+    snprintf(name, sizeof(name), "SAVEGAME.%03d", id);
 
     return Load_Game(name);
 }
@@ -1317,7 +1317,7 @@ bool Get_Savefile_Info(int id, char* buf, unsigned* scenp, HousesType* housep)
     /*
     **	Generate the filename to load
     */
-    sprintf(name, "SAVEGAME.%03d", id);
+    snprintf(name, sizeof(name), "SAVEGAME.%03d", id);
 
     /*
     **	If the file opens OK, read the file
