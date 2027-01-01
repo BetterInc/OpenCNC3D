@@ -47,3 +47,24 @@ source COVERT zip https://files.cncnz.com/cc1_tiberian_dawn/full_game/CovertOps_
 
 source RA_ALLIED iso https://archive.org/download/cnc-red-alert/redalert_allied.iso
 source RA_SOVIET iso https://archive.org/download/cnc-red-alert/redalert_soviets.iso
+
+# THE BACKUP: zips whose image is compressed, so a movie cannot be asked for by its byte
+# range. The launcher reads one from its start and takes the files out as they pass
+# (launcher/lmzip.c), when the mirrors above give nothing or are so slow that whole discs
+# are quicker. These lines go into the manifest as they are:
+#
+#   zip <DISC> <url> <where the compressed image starts> <bytes needed> <earlier>
+#   zipat <file> <offset in the image>
+#
+# "bytes needed" reaches the last file the manifest takes from the disc. The images are
+# other pressings, with the same files a fixed distance earlier, or, for zipat, at a place
+# of their own. All 187 files were compared with the reference copies on 2027-01-01, and
+# the launcher checks every one of them against its checksum.
+
+zip GDI https://downloads.cnc-comm.com/command-and-conquer/iso/CNC95_GDI.zip 43 357564416 13211648
+zip NOD https://downloads.cnc-comm.com/command-and-conquer/iso/CNC95_Nod.zip 43 345767936 13209600
+zip COVERT https://files.cncnz.com/cc1_tiberian_dawn/full_game/CovertOps_ISO.zip 40 250055581 0
+zip RA_ALLIED https://downloads.cnc-comm.com/red-alert/iso/RA_Allies.zip 44 389021696 70715392
+zip RA_SOVIET https://downloads.cnc-comm.com/red-alert/iso/RA_Soviet.zip 44 359923712 48240640
+zipat dosdata/SCORES.MIX 213260288
+zipat dosdata/transit/TRANSIT.MIX 305412096

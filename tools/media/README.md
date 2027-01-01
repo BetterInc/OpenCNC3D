@@ -41,6 +41,8 @@ mirror <DISC> <url> <base>
 module <folder>
 file <component> <relpath> <size> <sha256> <DISC> <offset> [<head>]
 legacy <component> <relpath>
+zip <DISC> <url> <data> <needed> <earlier>
+zipat <relpath> <offset>
 ```
 
 - **DISC** is `GDI`, `NOD`, `COVERT`, `RA_ALLIED` or `RA_SOVIET`.
@@ -59,6 +61,11 @@ legacy <component> <relpath>
   (`launcher/lmodule.c`). Unticking a box removes them wherever they are. A file under a
   module's folder with no module line for it is refused, so a manifest that lost the line
   cannot hand every install the module's media. `ra3d` is the only module.
+- **zip**: the backup for a disc: a zip whose image is compressed, so it can only be read
+  from its start. `data` is where the compressed image begins, `needed` how many bytes of
+  it reach the last file, and `earlier` how much earlier the files are in that image than
+  in the mirrors'. **zipat** gives one file's own place instead. The launcher uses the
+  zips when the mirrors give nothing, or are so slow that whole discs are quicker.
 - **legacy**: a path that belongs to a component without being downloaded. Older
   packages put these in the install folder; unticking the component removes them too.
 

@@ -20,7 +20,9 @@ each file by HTTP byte range straight out of the image. The 1995 cutscenes (75 V
 428.5 MB) come from the two Command & Conquer Gold discs, GDI and Nod, which EA released
 as freeware in 2007. The soundtrack (`SCORES.MIX` and `transit/TRANSIT.MIX`, 79.6 MB)
 comes from the Covert Operations disc, because the Gold discs carry only 21 of the 37
-themes and no menu theme; that disc has one mirror. `lmedia.c` does the fetching,
+themes and no menu theme; that disc has one mirror. **When archive.org cannot be reached or crawls,
+the files come out of zipped discs on cnc-comm.com and files.cncnz.com instead** (`lmzip.c`),
+and are held to the same checksums. `lmedia.c` does the fetching,
 checking, removing and recording; `launcher.c` is only the screens. **Which files are on the disk
 is the only switch**: the game never reads the choice, it plays what it finds, and with
 none of it the game starts silent and skips every movie.
@@ -441,4 +443,4 @@ Known limitations:
    platform, and that includes Install and the system dialog that offers to fetch the
    menu art, which only a window can show.
 8. **The movies and music have one mirror for the music**: the Covert Operations disc
-   image on archive.org. The movies have three.
+   image on archive.org, and one backup zip on files.cncnz.com. The movies have more.

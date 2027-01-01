@@ -492,6 +492,8 @@ class Manifest:
         self.modules = []   # folders whose files only a module's install fetches
         self.files = []     # dicts: component relpath size sha256 disc offset head
         self.legacy = []    # (component, relpath)
+        self.zips = []      # (disc, url, data, size, earlier): the backup copies
+        self.zipat = {}     # relpath -> its offset in the backup's image
         lines = [ln.strip() for ln in text.splitlines()]
         body = [ln for ln in lines if ln and not ln.startswith("#")]
         if not body or body[0] != "OCMEDIA 1":
@@ -509,6 +511,10 @@ class Manifest:
                 self.files.append({"component": f[1], "relpath": f[2], "size": int(f[3]),
                                    "sha256": f[4], "disc": f[5], "offset": int(f[6]),
                                    "head": head})
+            elif f[0] == "zip" and len(f) == 6:
+                self.zips.append((f[1], f[2], int(f[3]), int(f[4]), int(f[5])))
+            elif f[0] == "zipat" and len(f) == 3:
+                self.zipat[f[1]] = int(f[2])
             elif f[0] == "legacy" and len(f) == 3:
                 self.legacy.append((f[1], f[2]))
             else:

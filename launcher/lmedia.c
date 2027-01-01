@@ -40,6 +40,7 @@
 
 #include "lmedia.h"
 #include "lmodule.h"
+#include "lmzip.h"
 #include "lnet.h"
 #include "lpath.h"
 #include "lzip.h"
@@ -65,6 +66,7 @@ extern const char LMEDIA_MANIFEST[];
 #define LM_NCOMP 2
 
 #define LM_MAX_MIRRORS 32
+#define LM_MAX_ZIPS 16
 #define LM_MAX_MODULES 4
 #define LM_MAX_HEAD 2048 /* bytes; localized Red Alert SOUNDS.MIX needs 1422 */
 #define LM_ATTEMPTS 3
@@ -101,6 +103,16 @@ typedef struct
     long long base;
 } LM_Mirror;
 
+/* A copy of a disc inside a zip that has to be read from its start: the backup, for when
+ * the mirrors cannot be reached or crawl. See lmzip.h. */
+typedef struct
+{
+    int disc;
+    char url[2048];
+    long long data, size; /* where the compressed image starts, and how much is needed */
+    long long earlier;    /* how much earlier in this image the files are             */
+} LM_Zip;
+
 typedef struct
 {
     int comp;
@@ -109,6 +121,7 @@ typedef struct
     char sha[65];
     int disc;
     long long offset;      /* where the range starts in the disc image */
+    long long zipat;       /* where it starts in the zip's image, or -1: offset - earlier */
     unsigned char *head;   /* written ahead of the range; NULL for most files */
     int nhead;
     int module;            /* the index of its module folder, or -1 for the game's own */
@@ -132,6 +145,8 @@ struct LM_State
     char bad[300];
     LM_Mirror mir[LM_MAX_MIRRORS];
     int nmir;
+    LM_Zip zips[LM_MAX_ZIPS];
+    int nzip;
     LM_File *files;
     int nfiles;
     LM_Legacy *legacy;
@@ -364,6 +379,30 @@ static int lm_parse(LM_State *m, const char *text)
             mr->base = base;
             continue;
         }
+        if (got >= 1 && !strcmp(kind, "zip")) {
+            LM_Zip *z = &m->zips[m->nzip];
+            if (got != 6 || m->nzip >= LM_MAX_ZIPS || (z->disc = lm_find_disc(a)) < 0
+                || (strncmp(b, "http://", 7) && strncmp(b, "https://", 8))
+                || !lm_num(c, &z->data) || !lm_num(d, &z->size) || z->size <= 0
+                || !lm_num(e, &z->earlier)) {
+                snprintf(m->bad, sizeof m->bad, "line %d is not a zip line it can read", lineno);
+                return 0;
+            }
+            snprintf(z->url, sizeof z->url, "%s", b);
+            m->nzip++;
+            continue;
+        }
+        /* After the file it is about: a place in the zip that `earlier` does not give. */
+        if (got >= 1 && !strcmp(kind, "zipat")) {
+            long long at = -1;
+            for (i = 0; i < m->nfiles && strcmp(m->files[i].rel, a); i++) {}
+            if (got != 3 || i == m->nfiles || !lm_num(b, &at)) {
+                snprintf(m->bad, sizeof m->bad, "line %d is not a zipat line it can read", lineno);
+                return 0;
+            }
+            m->files[i].zipat = at;
+            continue;
+        }
         if (got >= 1 && !strcmp(kind, "module")) {
             if (got != 2 || !lmod_known_folder(a) || strlen(a) >= sizeof m->modules[0]) {
                 snprintf(m->bad, sizeof m->bad, "line %d names a module this launcher does not know",
@@ -405,6 +444,7 @@ static int lm_parse(LM_State *m, const char *text)
                 m->files = grown;
             }
             fl = &m->files[m->nfiles++];
+            fl->zipat = -1;
             fl->comp = lm_find_comp(a);
             memcpy(fl->rel, b, strlen(b) + 1);
             fl->size = size;
@@ -1104,6 +1144,14 @@ typedef struct
     long long finished, rest;   /* files done; part files nobody has started on yet */
     long long slot[LM_WORKERS]; /* the file each download is at                     */
 
+    /* The backup. */
+    int *left;                  /* for each file: 1 when it waits for the zip      */
+    int nozip, zipnow;          /* no more speed tests; used for all that is left   */
+    int ziptried;               /* it had its turn, so a failure now is the last word */
+    int skip[16];               /* discs whose mirrors gave nothing                */
+    Uint32 began;
+    long long before;           /* `finished` when these downloads began           */
+
     int failed, offline, fail_comp;
     char why[512];              /* the first failure: the one worth reading         */
 } LM_Job;
@@ -1150,7 +1198,113 @@ static int lm_tick(void *user, long long have, long long total)
         t->since = now;
     }
     lm_unlock(job->m);
-    return !job->m->stop && !t->slow;
+    return !job->m->stop && !t->slow && !job->zipnow;
+}
+
+/* The backup for a disc, the one after `after`; -1 when there is none. */
+static int lm_zip_of(const LM_State *m, int disc, int after)
+{
+    int i;
+    for (i = after + 1; i < m->nzip; i++)
+        if (m->zips[i].disc == disc)
+            return i;
+    return -1;
+}
+
+static void lm_zip_path(const LM_State *m, int disc, char *out, size_t len)
+{
+    snprintf(out, len, "%s/opencnc3d-disc-%s%s", m->dir, lm_disc_name[disc], LZ_PART);
+}
+
+typedef struct
+{
+    LM_Job *job;
+    Uint32 until;     /* for the speed test: when to stop, or 0 */
+    Uint32 since;     /* and its first bytes                     */
+    long long first, have;
+    long long size, worth; /* the zip, and what the files out of it count for */
+} LM_ZipTick;
+
+static int lm_zip_tick(void *user, long long have, long long total)
+{
+    LM_ZipTick *t = (LM_ZipTick *)user;
+    (void)total;
+    if (t->until) {
+        if (!t->since && have > 0) {
+            t->since = SDL_GetTicks();
+            t->first = have;
+        }
+        t->have = have;
+        return !t->job->m->stop && !SDL_TICKS_PASSED(SDL_GetTicks(), t->until);
+    }
+    lm_lock(t->job->m);
+    t->job->slot[0] = (long long)((double)t->worth * (double)have / (double)t->size);
+    lm_progress_locked(t->job);
+    lm_unlock(t->job->m);
+    return !t->job->m->stop;
+}
+
+#define LM_ZIP_AFTER_MS 15000 /* the mirrors get this long to show their speed    */
+#define LM_ZIP_RATE 1024      /* bytes/ms: at 1 MB/s and above, they are left alone */
+#define LM_ZIP_TEST_MS 5000
+
+/* THE MIRRORS CRAWL, ALL TOGETHER: would the zips be quicker? They are whole discs, far
+ * more bytes, and the slow part may be the player's own line, so a few seconds of one are
+ * measured first. Asked once in a job, by whichever download is between two files. */
+static void lm_zip_maybe(LM_Job *job)
+{
+    LM_State *m = job->m;
+    const Uint32 ms = SDL_GetTicks() - job->began;
+    double rate, ziprate;
+    long long files = 0, zips = 0, done;
+    int i, z = -1, seen[16];
+    char path[1600], err[400];
+    LM_ZipTick t;
+
+    lm_lock(m);
+    done = job->finished - job->before;
+    for (i = 0; i < LM_WORKERS; i++)
+        done += job->slot[i];
+    rate = (double)done / (ms ? ms : 1);
+    if (job->nozip || ms < LM_ZIP_AFTER_MS || rate >= LM_ZIP_RATE) {
+        lm_unlock(m);
+        return;
+    }
+    job->nozip = 1;
+    memset(seen, 0, sizeof seen);
+    for (i = job->next; i < job->nfetch; i++) {
+        const int disc = job->fetch[i]->disc, k = lm_zip_of(m, disc, -1);
+        files += job->fetch[i]->size;
+        if (k < 0) {
+            lm_unlock(m);
+            return;
+        }
+        if (!seen[disc]) {
+            zips += m->zips[k].size;
+            z = k;
+        }
+        seen[disc] = 1;
+    }
+    lm_unlock(m);
+    if (z < 0)
+        return;
+    memset(&t, 0, sizeof t);
+    t.job = job;
+    t.until = SDL_GetTicks() + LM_ZIP_TEST_MS;
+    if (!t.until)
+        t.until = 1;
+    lm_zip_path(m, m->zips[z].disc, path, sizeof path);
+    ln_get_range(m->zips[z].url, NULL, path, m->zips[z].data, m->zips[z].size, m->stall, &m->stop,
+                 lm_zip_tick, &t, NULL, err, sizeof err);
+    remove(path);
+    if (!t.since || SDL_GetTicks() == t.since)
+        return;
+    ziprate = (double)(t.have - t.first) / (SDL_GetTicks() - t.since);
+    if (ziprate > 0 && (double)zips / ziprate * 1.5 < (double)files / (rate > 0.001 ? rate : 0.001)) {
+        lm_lock(m);
+        job->zipnow = 1;
+        lm_unlock(m);
+    }
 }
 
 /* The copy to ask for a file: of those not asked yet, the one that crawled least, then
@@ -1389,6 +1543,7 @@ static int lm_worker(void *user)
         const LM_File *f;
         char path[1600], why[512];
         int got, n = 0, count = 0, i, j;
+        lm_zip_maybe(job);
         lm_lock(m);
         if (job->next >= job->nfetch) {
             lm_unlock(m);
@@ -1396,6 +1551,11 @@ static int lm_worker(void *user)
         }
         i = job->next++;
         f = job->fetch[i];
+        if (job->zipnow || job->skip[f->disc]) {
+            job->left[i] = 1;
+            lm_unlock(m);
+            continue;
+        }
         job->rest -= job->parts[i];
         job->slot[slot] = job->parts[i];
         lm_unlock(m);
@@ -1413,13 +1573,18 @@ static int lm_worker(void *user)
         } else {
             got = LM_DISK;
         }
-        if (got == LM_STOPPED)
+        if (got == LM_STOPPED && m->stop)
             break;
         lm_lock(m);
         job->slot[slot] = 0;
         if (got == LM_GOT) {
             job->finished += f->size;
             lm_progress_locked(job);
+        } else if (got == LM_STOPPED) {
+            job->left[i] = 1; /* the zips are quicker */
+        } else if (got == LM_NEXT && !job->ziptried && lm_zip_of(m, f->disc, -1) >= 0) {
+            job->left[i] = 1;
+            job->skip[f->disc] = 1;
         } else if (!job->failed) {
             /* No host gave this file. The rest would fare no better from the same hosts,
              * so the job stops here, and the next one resumes from here. */
@@ -1447,6 +1612,8 @@ static void lm_fetch_all(LM_Job *job)
     int i;
     ln_parallel(LM_WORKERS);
     lm_set_phase(job->m, LM_FETCHING);
+    job->began = SDL_GetTicks();
+    job->before = job->finished;
     for (i = 0; i < LM_WORKERS; i++) {
         w[i].job = job;
         w[i].slot = i;
@@ -1456,6 +1623,168 @@ static void lm_fetch_all(LM_Job *job)
     for (i = 1; i < LM_WORKERS; i++)
         if (t[i])
             SDL_WaitThread(t[i], NULL);
+}
+
+/* The files of one disc that are left, out of one zip. LM_GOT when it gave them all. */
+static int lm_zip_disc(LM_Job *job, int disc, int k, char *why, int whylen)
+{
+    LM_State *m = job->m;
+    const LM_Zip *z = &m->zips[k];
+    LMZ_Want *w = (LMZ_Want *)calloc((size_t)job->nfetch, sizeof *w);
+    int *which = (int *)malloc((size_t)job->nfetch * sizeof *which);
+    char path[1600], file[1600], err[400], hex[80];
+    long long room = 0, need = z->size;
+    int i, n = 0, attempt, rc = LN_RANGE_BROKEN, got = LM_NEXT;
+    LM_ZipTick t;
+
+    memset(&t, 0, sizeof t);
+    t.job = job;
+    t.size = z->size;
+    lm_zip_path(m, disc, path, sizeof path);
+    if (!w || !which) {
+        snprintf(why, (size_t)whylen, "out of memory");
+        goto out;
+    }
+    for (i = 0; i < job->nfetch; i++) {
+        const LM_File *f = job->fetch[i];
+        if (!job->left[i] || f->disc != disc)
+            continue;
+        if (!lm_path(m, f->rel, file, sizeof file, why, (size_t)whylen)) {
+            got = LM_DISK;
+            goto out;
+        }
+        lm_make_parent(file);
+        w[n].at = f->zipat >= 0 ? f->zipat : f->offset - z->earlier;
+        w[n].size = f->size - f->nhead;
+        w[n].head = f->head;
+        w[n].nhead = f->nhead;
+        snprintf(w[n].part, sizeof w[n].part, "%s%s", file, LZ_PART);
+        t.worth += f->size;
+        need += f->size;
+        which[n++] = i;
+    }
+    if (lp_free_bytes(m->dir, &room) && room < need + LM_SPARE) {
+        snprintf(why, (size_t)whylen, "there is not enough room on the disk for the backup download");
+        goto out;
+    }
+    for (attempt = 1; attempt <= LM_ATTEMPTS && rc != LN_RANGE_OK; attempt++) {
+        long status = 0;
+        rc = ln_get_range(z->url, NULL, path, z->data, z->size, m->stall, &m->stop, lm_zip_tick, &t,
+                          &status, err, sizeof err);
+        if (rc == LN_RANGE_CANCEL) {
+            got = LM_STOPPED;
+            goto out;
+        }
+        if (rc != LN_RANGE_NOCONNECT)
+            job->reached = 1;
+        if (rc == LN_RANGE_OK)
+            break;
+        snprintf(why, (size_t)whylen, "%s", err);
+        if (rc == LN_RANGE_DISK || rc == LN_RANGE_NOCONNECT || rc == LN_RANGE_NORANGE
+            || (rc == LN_RANGE_HTTP && status < 500 && status != 408 && status != 429))
+            goto out;
+        if (attempt < LM_ATTEMPTS && !lm_wait(m, attempt == 1 ? 2 : 8)) {
+            got = LM_STOPPED;
+            goto out;
+        }
+    }
+    if (rc != LN_RANGE_OK)
+        goto out;
+    rc = lmz_unpack(path, w, n, &m->stop);
+    if (rc == LMZ_STOPPED) {
+        got = LM_STOPPED;
+        goto out;
+    }
+    if (rc == LMZ_DISK) {
+        snprintf(why, (size_t)whylen, "the disk would not take the files. Make some room, then try again");
+        got = LM_DISK;
+        goto out;
+    }
+    got = LM_GOT;
+    for (i = 0; i < n; i++) {
+        const LM_File *f = job->fetch[which[i]];
+        if (!w[i].whole || !lz_sha256_file(w[i].part, hex, err, sizeof err) || strcmp(hex, f->sha)) {
+            snprintf(why, (size_t)whylen, "%.200s did not match its checksum when it came from the backup",
+                     lm_base(f->rel));
+            got = LM_NEXT;
+            continue;
+        }
+        if (!lm_path(m, f->rel, file, sizeof file, why, (size_t)whylen) || !lm_replace(w[i].part, file)) {
+            snprintf(why, (size_t)whylen,
+                     "%.200s arrived but could not be put in place. Close the game, then try again",
+                     lm_base(f->rel));
+            got = LM_DISK;
+            break;
+        }
+        {
+            char rpart[1660];
+            snprintf(rpart, sizeof rpart, "%s%s", file, LM_RANGE_PART);
+            remove(rpart);
+        }
+        job->left[which[i]] = 0;
+        lm_lock(m);
+        job->finished += f->size;
+        job->slot[0] = 0;
+        lm_unlock(m);
+    }
+    for (i = 0; i < n; i++)
+        if (job->left[which[i]])
+            remove(w[i].part);
+out:
+    lm_lock(m);
+    job->slot[0] = 0;
+    lm_progress_locked(job);
+    lm_unlock(m);
+    remove(path);
+    free(w);
+    free(which);
+    return got;
+}
+
+/* Everything the mirrors left, from the zips, one disc at a time. What is still left
+ * afterwards gets one more round of the mirrors, and then the job has failed. */
+static void lm_zip_all(LM_Job *job)
+{
+    LM_State *m = job->m;
+    int d, i, n = 0, count = 0, still = 0;
+    lm_lock(m);
+    job->rest = 0;
+    lm_unlock(m);
+    for (d = 0; lm_disc_name[d]; d++)
+        for (i = 0; i < job->nfetch; i++)
+            if (job->left[i] && job->fetch[i]->disc == d) {
+                count++;
+                break;
+            }
+    for (d = 0; lm_disc_name[d] && !m->stop; d++) {
+        int k = -1, got = LM_NEXT;
+        for (i = 0; i < job->nfetch && !(job->left[i] && job->fetch[i]->disc == d); i++) {}
+        if (i == job->nfetch)
+            continue;
+        lm_set_item(m, job->fetch[i]->comp, "BACKUP COPY OF DISC ", lm_disc_name[d], ++n, count);
+        while (got == LM_NEXT && (k = lm_zip_of(m, d, k)) >= 0)
+            got = lm_zip_disc(job, d, k, job->why, sizeof job->why);
+        if (got == LM_STOPPED)
+            return;
+        if (got == LM_DISK) {
+            job->failed = 1;
+            job->fail_comp = job->fetch[i]->comp;
+            return;
+        }
+    }
+    for (i = 0; i < job->nfetch; i++)
+        if (job->left[i]) {
+            job->fetch[still] = job->fetch[i];
+            ((long long *)job->parts)[still] = 0;
+            job->left[still++] = 0;
+        }
+    job->nfetch = still;
+    job->next = 0;
+    job->ziptried = job->nozip = 1;
+    job->zipnow = 0;
+    memset(job->skip, 0, sizeof job->skip);
+    if (still && !m->stop)
+        lm_fetch_all(job);
 }
 
 static int lm_thread(void *user)
@@ -1509,6 +1838,12 @@ static int lm_thread(void *user)
         goto finish;
     }
     record_ready = 1;
+
+    for (i = 0; lm_disc_name[i]; i++) { /* left by a launcher that was killed */
+        char zip[1600];
+        lm_zip_path(m, i, zip, sizeof zip);
+        remove(zip);
+    }
 
     /* The choice goes on the disk before anything else does, as "pending" for each
      * component the disk may not match yet, so a job killed part way still says what
@@ -1675,8 +2010,18 @@ static int lm_thread(void *user)
     job.parts = parts;
     job.nfetch = nfetch;
     job.rest = have_parts;
-    if (nfetch)
+    job.left = (int *)calloc((size_t)nfetch + 1, sizeof *job.left);
+    if (!job.left) {
+        snprintf(why, sizeof why, "out of memory");
+        failed = 1;
+        goto finish;
+    }
+    if (nfetch) {
         lm_fetch_all(&job);
+        for (i = 0; i < nfetch && !job.left[i]; i++) {}
+        if (i < nfetch && !job.failed && !m->stop)
+            lm_zip_all(&job);
+    }
     if (job.failed) {
         comp_ok[job.fail_comp] = 0;
         failed = 1;
@@ -1715,6 +2060,7 @@ finish:
     free(order);
     free(fetch);
     free(parts);
+    free(job.left);
 
     lm_lock(m);
     if (cancelled) {

@@ -13,6 +13,11 @@ mirror COVERT https://ia600807.us.archive.org/16/items/cc_worldwide_warfare/COVE
 mirror COVERT https://ia800807.us.archive.org/16/items/cc_worldwide_warfare/COVERT.iso 0
 mirror RA_ALLIED https://archive.org/download/cnc-red-alert/redalert_allied.iso 0
 mirror RA_SOVIET https://archive.org/download/cnc-red-alert/redalert_soviets.iso 0
+zip GDI https://downloads.cnc-comm.com/command-and-conquer/iso/CNC95_GDI.zip 43 357564416 13211648
+zip NOD https://downloads.cnc-comm.com/command-and-conquer/iso/CNC95_Nod.zip 43 345767936 13209600
+zip COVERT https://files.cncnz.com/cc1_tiberian_dawn/full_game/CovertOps_ISO.zip 40 250055581 0
+zip RA_ALLIED https://downloads.cnc-comm.com/red-alert/iso/RA_Allies.zip 44 389021696 70715392
+zip RA_SOVIET https://downloads.cnc-comm.com/red-alert/iso/RA_Soviet.zip 44 359923712 48240640
 module ra3d
 file movies dosdata/movies/AIRSTRK.VQA 4444442 b95acb0764e0bad9e279efba7548ac3d0ecfc64aea113ff93c031138aa4ab84d NOD 508122996
 file movies dosdata/movies/AKIRA.VQA 7803444 d915ac291eca6d15fda6bfa37efb028d57f5b73fa725aa4e77638d2ab18e5378 NOD 500319552
@@ -201,6 +206,8 @@ file movies ra3d/movies/V2ROCKET.VQA 1856524 866e84547e3607a130843125064a9326311
 file music dosdata/SCORES.MIX 79361148 c24c87a6191b7c270173c5702d53b7e37a8d48960eed50f388cbbd180470e1bc COVERT 223965184
 file music dosdata/transit/TRANSIT.MIX 4105646 9ec1f850bff16430b8d7634f3de81862954fcd9b6468684397643fd1b3d85c78 COVERT 6109184
 file music ra3d/audio/SCORES.MIX 64171270 7c01cbfc272f644fcd2d7cc50f4f8d55bd2e94af9ac5cf28697423d2d4578767 RA_ALLIED 547984477 1500042cd303ee70ee8123eb1b00745c2d00283d1e8e9b3f11029cb32700abaacea3bb2ad9008c592f00dbfafaa337f33802647c36003cae6da727d0e701746f2900abaacea7478408014c483900dc2822aaefb8a500cc7133001b9687d7547db102fc603000d6efe7e0e0a94e035c142800d122d5e393cc4101e4f033001b6abff39b6f6f022d9312009bcadef797474900c49f3500dfda0e00c80282028c7a2f00efe20a0cd0cca203345f3000b3baf20f77bd7501ec2c410025fbc4173cbe7603940e2c00e3eed6173c261803a483360011f3202250dee102ec4736009fee162c5be77e0094d12600e046006e0000000023eb1b00fbb1936f63eab601c4e53000
+zipat dosdata/SCORES.MIX 213260288
+zipat dosdata/transit/TRANSIT.MIX 305412096
 legacy movies movies/INTRO2.VQA
 legacy movies movies/LOGO.VQA
 legacy music dosdata/music/80MX226M.AUD

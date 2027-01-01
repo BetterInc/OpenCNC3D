@@ -114,14 +114,23 @@ class Mirror:
         return "%s %s" % (self.disc, self.url)
 
 
+# The zip and zipat lines of the sources file, which go into the manifest as they are.
+BACKUP = []
+
+
 def load_sources(path):
     out = []
+    del BACKUP[:]
     with open(path, encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             line = line.strip()
             if not line or line.startswith("#"):
                 continue
             p = line.split()
+            if (p[0] == "zip" and len(p) == 6 and p[1] in ml.DISCS) or \
+                    (p[0] == "zipat" and len(p) == 3):
+                BACKUP.append(line)
+                continue
             if len(p) != 4 or p[0] != "source" or p[1] not in ml.DISCS or \
                     p[2] not in ("iso", "zip"):
                 raise SystemExit("%s:%d: expected 'source <%s> iso|zip <url>'"
@@ -804,12 +813,14 @@ def main():
              "# A module's files are fetched only where that module is installed."]
     for m in kept:
         lines.append("mirror %s %s %d" % (m.disc, m.url, m.base))
+    lines += [b for b in BACKUP if b.startswith("zip ")]
     if ra_items:
         lines.append("module %s" % RA_MODULE)
     for it in sorted(items, key=lambda i: (i.component != "movies", i.relpath)):
         lines.append("file %s %s %d %s %s %d%s" % (it.component, it.relpath, it.size,
                                                     it.sha256, it.disc, it.offset,
                                                     " " + it.prefix.hex() if it.prefix else ""))
+    lines += [b for b in BACKUP if b.startswith("zipat ")]
     for c, p in sorted(legacy, key=lambda x: (x[0] != "movies", x[1])):
         lines.append("legacy %s %s" % (c, p))
     text = "\n".join(lines) + "\n"
