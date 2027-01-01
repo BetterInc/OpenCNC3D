@@ -42,26 +42,32 @@ ROOT=$(pwd)
 }
 
 BUILD=brain/vanilla/build-native
-echo "== brains (TiberianDawn.dylib + RedAlert.dylib), deployment target $OPENCNC3D_MACOS_MIN, $OPENCNC3D_MAC_ARCHS"
-opencnc3d_cmake_fresh "$BUILD" CMAKE_OSX_ARCHITECTURES
-# EA's code from 1995 sets off hundreds of Clang warnings that say nothing about this port.
-# Leave those out, so that a new one is seen. The code also checks for "this == NULL", which
-# a compiler may drop unless it is told not to.
-QUIET="-Wno-ignored-attributes -Wno-switch -Wno-undefined-var-template -Wno-deprecated-register"
-QUIET="$QUIET -Wno-shift-negative-value -Wno-uninitialized -Wno-unused-value -Wno-null-dereference"
-QUIET="$QUIET -Wno-tautological-undefined-compare -Wno-varargs -Wno-implicit-exception-spec-mismatch"
-QUIET="$QUIET -Wno-tautological-pointer-compare -Wno-microsoft-extra-qualification"
-cmake -S brain/vanilla -B "$BUILD" \
-      -DCMAKE_CXX_FLAGS="-fno-delete-null-pointer-checks $QUIET" \
-      -DCMAKE_OSX_DEPLOYMENT_TARGET="$OPENCNC3D_MACOS_MIN" \
-      -DCMAKE_OSX_ARCHITECTURES="$OPENCNC3D_CMAKE_ARCHS" \
-      -DBUILD_REMASTERTD=ON -DBUILD_VANILLATD=OFF -DBUILD_VANILLARA=OFF \
-      -DBUILD_REMASTERRA=ON -DSDL2=OFF -DOPENAL=OFF -DNETWORKING=OFF >/dev/null
-cmake --build "$BUILD" --target TiberianDawn RedAlert \
-      -j"$(sysctl -n hw.ncpu 2>/dev/null || echo 4)" >/dev/null
-
 TD_LIB="$BUILD/tiberiandawn/TiberianDawn.dylib"
 RA_LIB="$BUILD/redalert/RedAlert.dylib"
+# CI keeps the two libraries while nothing they are made of has changed (tools/engine-key.sh)
+# and says so here. They are checked below like new ones.
+if [ -n "${OPENCNC3D_KEPT_ENGINES:-}" ] && [ -f "$TD_LIB" ] && [ -f "$RA_LIB" ]; then
+    echo "== brains: nothing changed, using the ones built before"
+else
+    echo "== brains (TiberianDawn.dylib + RedAlert.dylib), deployment target $OPENCNC3D_MACOS_MIN, $OPENCNC3D_MAC_ARCHS"
+    opencnc3d_cmake_fresh "$BUILD" CMAKE_OSX_ARCHITECTURES
+    # EA's code from 1995 sets off hundreds of Clang warnings that say nothing about this port.
+    # Leave those out, so that a new one is seen. The code also checks for "this == NULL", which
+    # a compiler may drop unless it is told not to.
+    QUIET="-Wno-ignored-attributes -Wno-switch -Wno-undefined-var-template -Wno-deprecated-register"
+    QUIET="$QUIET -Wno-shift-negative-value -Wno-uninitialized -Wno-unused-value -Wno-null-dereference"
+    QUIET="$QUIET -Wno-tautological-undefined-compare -Wno-varargs -Wno-implicit-exception-spec-mismatch"
+    QUIET="$QUIET -Wno-tautological-pointer-compare -Wno-microsoft-extra-qualification"
+    cmake -S brain/vanilla -B "$BUILD" \
+          -DCMAKE_CXX_FLAGS="-fno-delete-null-pointer-checks $QUIET" \
+          -DCMAKE_OSX_DEPLOYMENT_TARGET="$OPENCNC3D_MACOS_MIN" \
+          -DCMAKE_OSX_ARCHITECTURES="$OPENCNC3D_CMAKE_ARCHS" \
+          -DBUILD_REMASTERTD=ON -DBUILD_VANILLATD=OFF -DBUILD_VANILLARA=OFF \
+          -DBUILD_REMASTERRA=ON -DSDL2=OFF -DOPENAL=OFF -DNETWORKING=OFF >/dev/null
+    cmake --build "$BUILD" --target TiberianDawn RedAlert \
+          -j"$(sysctl -n hw.ncpu 2>/dev/null || echo 4)" >/dev/null
+fi
+
 for lib in "$TD_LIB" "$RA_LIB"; do
     [ -f "$lib" ] || {
         echo "cmake reported success but $lib is not there." >&2

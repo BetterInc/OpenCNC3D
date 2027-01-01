@@ -12,7 +12,13 @@ VERSION_NUMBER=$(tr -d '[:space:]' < VERSION)
 NAME=OpenCNC3D-$VERSION_NUMBER-windows-x86_64
 OUT=dist/win/$NAME
 
-tools/win/build-win.sh
+# CI keeps the two engines while nothing they are made of has changed (tools/engine-key.sh).
+if [ -n "${OPENCNC3D_KEPT_ENGINES:-}" ] && [ -f build/win/TiberianDawn.dll ] \
+        && [ -f build/win/RedAlert.dll ]; then
+    tools/win/build-win.sh --no-brain
+else
+    tools/win/build-win.sh
+fi
 tools/win/build-launcher-win.sh
 
 rm -rf "$OUT" "$OUT.zip"

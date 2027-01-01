@@ -102,6 +102,11 @@ jobs:
               sudo apt-get update && sudo apt-get install -y --no-install-recommends
               g++-mingw-w64-x86-64-posix cmake git python3 make xz-utils
             libraries: tools/win/setup-toolchain.sh
+            keep: ~/.opencnc3d-winsdk
+            engine_script: tools/win/build-win.sh tools/win/setup-toolchain.sh
+            engines: |
+              build/win/TiberianDawn.dll
+              build/win/RedAlert.dll
           - name: macOS
             folder: mac
             # Builds for Apple and Intel processors. Much faster at it than GitHub's Intel
@@ -110,6 +115,10 @@ jobs:
             tools: cmake --version && { ninja --version || brew install ninja; }
             libraries: tools/mac/setup-sdl-mac.sh
             keep: ~/.opencnc3d-macsdk
+            engine_script: tools/mac/build-brain-mac.sh tools/mac/deployment-target.sh
+            engines: |
+              brain/vanilla/build-native/tiberiandawn/TiberianDawn.dylib
+              brain/vanilla/build-native/redalert/RedAlert.dylib
     steps:
       - uses: actions/checkout@v7
 
@@ -118,7 +127,6 @@ jobs:
 
       # They change only with the script that builds them, which checks what it finds.
       - uses: actions/cache@v6
-        if: matrix.keep
         with:
           path: ${{ matrix.keep }}
           key: libraries-${{ matrix.runner }}-${{ hashFiles(matrix.libraries, 'tools/mac/deployment-target.sh') }}
@@ -126,8 +134,18 @@ jobs:
       - name: Fetch and build the libraries
         run: ${{ matrix.libraries }}
 
+      # The two game engines take the longest and seldom change.
+      - id: engine-key
+        run: echo "key=engines-${{ matrix.runner }}-$(tools/engine-key.sh ${{ matrix.engine_script }})" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: engines
+        with:
+          path: ${{ matrix.engines }}
+          key: ${{ steps.engine-key.outputs.key }}
+
       - name: Build the game and put it in a zip
         env:
+          OPENCNC3D_KEPT_ENGINES: ${{ steps.engines.outputs.cache-hit == 'true' && '1' || '' }}
           # Two engine compile jobs fit in the memory of the smallest runner.
           OPENCNC3D_WIN_JOBS: 2
         run: tools/${{ matrix.folder }}/package.sh
