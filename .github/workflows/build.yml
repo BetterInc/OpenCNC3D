@@ -5,8 +5,8 @@
 name: Build
 
 on:
-  release:
-    types: [published]
+  push:
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -41,9 +41,9 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Check that the release tag matches VERSION
-        if: github.event_name == 'release'
+        if: github.ref_type == 'tag'
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           version=$(tr -d '[:space:]' < VERSION)
           if [ "${TAG#v}" != "$version" ]; then
@@ -285,7 +285,8 @@ jobs:
 
   publish:
     name: Attach to the release
-    if: github.event_name == 'release'
+    # A release becomes visible here, with its files on it, and never before.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: [linux, desktop, play]
     runs-on: ubuntu-latest
     permissions:
@@ -301,7 +302,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           cd packages
           # GitHub turns ~ in a file name into a dot, so do that before the sums are made.
@@ -310,4 +311,9 @@ jobs:
           done
           sha256sum -- * > SHA256SUMS.txt
           cat SHA256SUMS.txt
+          # A draft with this tag has the title and the text ready. Without one, GitHub lists
+          # the changes itself. Either way it is hidden until every file is on it.
+          gh release view "$TAG" > /dev/null 2>&1 ||
+            gh release create "$TAG" --draft --verify-tag --title "OpenCNC3D ${TAG#v}" --generate-notes
           gh release upload "$TAG" --clobber -- *
+          gh release edit "$TAG" --draft=false --latest

@@ -182,9 +182,14 @@ the cores and the free memory; `BUILD_JOBS` sets it.
 `.github/workflows/build.yml` does all of this on each pull request: a job per distribution,
 one for Windows, one for macOS, and then a play test on each of the three systems.
 
-To make a release, set the number in `VERSION` and publish a GitHub release whose tag is that
-number, such as `v0.10.0`. The same workflow then builds and tests everything, and attaches
-the packages and their SHA-256 sums to the release.
+To make a release:
+
+1. Set the number in `VERSION`, such as `0.10.1`, and push it to `main`.
+2. If you want to write the text yourself, make a **draft** release for the tag `v0.10.1`.
+3. Push the tag: `git tag v0.10.1 && git push origin v0.10.1`.
+
+The same workflow then builds and tests everything, puts the packages and their SHA-256 sums on
+the release, and only then makes it visible. If something fails, nothing is published.
 
 `VERSION` is the number of this project. `DATA_VERSION` is the release of the original project
 whose game data it plays with; change it only together with the code of that release. Because
