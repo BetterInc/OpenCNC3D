@@ -1588,25 +1588,39 @@ static const char *l_m_note(L_App *a, int which)
  * The screen.
  * ------------------------------------------------------------------------ */
 
-/* A NEWER VERSION OF THE PROGRAMS, looked for once while the launcher is open. No answer
- * from GitHub is not worth a word: the player came to play. */
+/* A NEWER VERSION OF THE PROGRAMS. Asked a few times, because one failed connection says
+ * little; then the corner of the window says that it did not work, and the launcher keeps
+ * trying for as long as it is open. Playing never waits for it. */
+#define L_SELF_TRIES 3
+#define L_SELF_SOON 3000        /* ms between the first tries */
+#define L_SELF_LATER 120000     /* ms after that; GitHub answers 60 questions an hour */
 typedef struct
 {
     LSELF_Place place;
     LSELF_Release release;
     int newer;
-    SDL_atomic_t phase; /* 0 asking, 1 there is one, 2 nothing (more) to say, 3 the player said yes */
+    SDL_atomic_t phase; /* 0 asking, 1 there is one, 2 nothing (more) to say, 3 the player
+                           said yes, 4 no answer yet, still trying */
 } L_Self;
 
 static L_Self l_self;
 
 static int l_self_thread(void *user)
 {
-    char err[512] = "";
-    const int r = lself_check(LCFG_BUILD, l_self.place.kind, &l_self.release, err, sizeof err);
+    char err[512];
+    int r, tries = 0;
     (void)user;
-    if (r < 0)
+    for (;;) {
+        err[0] = '\0';
+        r = lself_check(LCFG_BUILD, l_self.place.kind, &l_self.release, err, sizeof err);
+        if (r >= 0)
+            break;
         fprintf(stderr, "LAUNCHER|self|unknown|%s\n", err);
+        if (++tries >= L_SELF_TRIES)
+            SDL_AtomicSet(&l_self.phase, 4);
+        SDL_Delay(tries < L_SELF_TRIES ? L_SELF_SOON : L_SELF_LATER);
+    }
+    fprintf(stderr, "LAUNCHER|self|%s|%s\n", r ? "newer" : "up to date", l_self.release.version);
     l_self.newer = r == 1;
     SDL_AtomicSet(&l_self.phase, r == 1 ? 1 : 2);
     return 0;
@@ -2860,8 +2874,12 @@ static void l_draw(L_App *a)
 #if LCFG_OWN_PROGRAMS
     /* No program zip on the site is this build. Say so in the slot that
        would otherwise offer another version and a button that installs it. */
-    snprintf(line, sizeof line, "%s", SDL_AtomicGet(&l_self.phase) == 0 ? "AVAILABLE  CHECKING..." : l_self.newer
-             ? "AVAILABLE  NEW UPDATE" : "");
+    {
+        const int phase = SDL_AtomicGet(&l_self.phase);
+        snprintf(line, sizeof line, "%s", phase == 0 ? "CHECKING FOR UPDATES..."
+                 : phase == 4 ? "COULD NOT CHECK FOR UPDATES"
+                 : l_self.newer ? "NEW UPDATE AVAILABLE" : "UP TO DATE");
+    }
     (void)ph;
 #else
     switch (ph) {
