@@ -198,10 +198,13 @@ jobs:
             runner: ubuntu-24.04
             package: package-debian-12
             image: ghcr.io/steamdeckhomebrew/holo-base:latest
+            engine: docker
           - name: Bazzite
             runner: ubuntu-24.04
             package: package-debian-12
             image: ghcr.io/ublue-os/bazzite-deck:stable
+            # The image has 256 layers and Docker stops at 128.
+            engine: sudo podman
     defaults:
       run:
         shell: bash
@@ -251,11 +254,12 @@ jobs:
         if: matrix.image
         env:
           IMAGE: ${{ matrix.image }}
+          ENGINE: ${{ matrix.engine }}
         run: |
           # The image of Bazzite is large. These are not used here.
           sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/share/swift
           mkdir -p pictures
-          docker run --rm -v "$PWD:/src" --entrypoint /bin/sh "$IMAGE" \
+          $ENGINE run --rm -v "$PWD:/src" --entrypoint /bin/sh "$IMAGE" \
               -c 'chmod -R a+rwX /src/playdata &&
                   /src/tools/linux/check-steamdeck.sh /src/package/*-steamdeck-bazzite.tar.gz /src/playdata /src/pictures'
 
