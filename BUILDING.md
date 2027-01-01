@@ -187,8 +187,14 @@ number, such as `v0.9.12`. The same workflow then builds and tests everything, a
 the packages and their SHA-256 sums to the release.
 
 A release that is not the original author's has its own ending after a `+`, such as
-`0.9.12+betterinc.1`. The launcher ignores the ending when it looks for the game data of
-0.9.12. Multiplayer does compare it, so two different builds cannot join one match.
+`0.9.12+betterinc.1`. The launcher of such a build:
+
+- asks the site for the game data of 0.9.12, not for the newest;
+- keeps that data in the player's own folder and starts the programs it came with, because
+  the data packages for Windows and macOS bring the site's programs along;
+- never installs the site's updates. Linux builds always work this way.
+
+Multiplayer does compare the ending, so two different builds cannot join one match.
 
 The renderer is the heavy step. Its files are listed in `game/eyes_sources.txt`, those of the
 menu and game program in `app/oc3d_sources.txt`. Every build on Linux, Windows and macOS

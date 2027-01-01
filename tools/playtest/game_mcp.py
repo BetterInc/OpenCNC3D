@@ -27,7 +27,8 @@ def user_folders():
     home = pathlib.Path.home()
     if os.name == 'nt':
         local = pathlib.Path(os.environ.get('LOCALAPPDATA') or home / 'AppData/Local')
-        return [local / 'OpenCNC3D', local / 'Programs/OpenCNC3D']
+        roaming = pathlib.Path(os.environ.get('APPDATA') or home / 'AppData/Roaming')
+        return [roaming / 'OpenCNC3D', local / 'OpenCNC3D', local / 'Programs/OpenCNC3D']
     if sys.platform == 'darwin':
         return [home / 'Library/Application Support/OpenCNC3D']
     share = pathlib.Path(os.environ.get('XDG_DATA_HOME') or home / '.local/share')

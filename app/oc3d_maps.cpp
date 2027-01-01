@@ -435,22 +435,10 @@ bool ra_ant_scenario(const char* scen);
 /* Set by load_slot_prepare when it refused a slot because another kind of build wrote it
    (dossave.h ds_slot_loadable), so its caller shows the player the sentence. */
 bool g_loadWidthRefused = false;
-/* The engine for that module. On Linux opencnc3d_find_ra_brain() looks in the
-   working directory and then beside the executable. The Windows module's
-   ra3d/RedAlert.dll is the data package's copy, not the brain this process loads. */
-#if defined(_WIN32)
-#define OPENCNC3D_RA_BRAIN "ra3d/RedAlert.dll"
-#elif !defined(__linux__)
-#define OPENCNC3D_RA_BRAIN "ra3d/RedAlert.dylib"
-#endif
-
+/* The engine for that module: game/brain_path.h says where it is looked for. */
 const char* ra_brain_path(void)
 {
-#if defined(__linux__)
     return opencnc3d_find_ra_brain();
-#else
-    return OPENCNC3D_RA_BRAIN;
-#endif
 }
 
 int load_slot_prepare(GameOpts* opt, int slot)

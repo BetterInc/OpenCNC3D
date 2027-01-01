@@ -636,6 +636,24 @@ static int l_has_named_file(const char *dir, const char *name)
     return 1;
 }
 
+#if LCFG_OWN_PROGRAMS
+/* The per-user folder the game keeps its saves in, for the game's data as well. SDL
+   creates it. */
+static int l_player_folder(L_App *a)
+{
+    char *pref = SDL_GetPrefPath(OPENCNC3D_PREF_ORG, OPENCNC3D_PREF_APP);
+    size_t n;
+    if (!pref)
+        return 0;
+    n = strlen(pref);
+    while (n > 1 && (pref[n - 1] == '/' || pref[n - 1] == '\\'))
+        pref[--n] = '\0';
+    snprintf(a->dir, sizeof a->dir, "%s", pref);
+    SDL_free(pref);
+    return 1;
+}
+#endif
+
 static void l_find_install(L_App *a)
 {
     char cur[1024], own[1024];
@@ -643,6 +661,14 @@ static void l_find_install(L_App *a)
 
     if (a->dir[0] && l_has_install(a->dir))
         return; /* --dir won, and it exists */
+
+#if LCFG_OWN_PROGRAMS && !defined(__linux__)
+    /* THE DATA NEVER GOES BESIDE THESE PROGRAMS. The Windows and macOS packages carry
+       the site's own programs, under the names this build's have, and would replace
+       them. Nor is a game found beside the launcher used: it is another version's. */
+    if (a->dir[0] || l_player_folder(a))
+        return;
+#endif
 
     if (!lp_self(cur, sizeof cur))
         snprintf(cur, sizeof cur, "./x");
@@ -671,20 +697,12 @@ static void l_find_install(L_App *a)
             break; /* at the root: there is nowhere further up to look */
     }
     if (!a->dir[0]) {
-#if defined(__linux__)
+#if LCFG_OWN_PROGRAMS
         /* No dosmenu.pack beside the binary: this is the packaged layout, whose
-           program lives under /usr/lib/opencnc3d. Downloads go to the same
-           per-user folder the game uses for saves. SDL creates it. A flat
-           folder that does hold dosmenu.pack was returned above. */
-        char *pref = SDL_GetPrefPath(OPENCNC3D_PREF_ORG, OPENCNC3D_PREF_APP);
-        if (pref) {
-            size_t n = strlen(pref);
-            while (n > 1 && (pref[n - 1] == '/' || pref[n - 1] == '\\'))
-                pref[--n] = '\0';
-            snprintf(a->dir, sizeof a->dir, "%s", pref);
-            SDL_free(pref);
+           program lives under /usr/lib/opencnc3d. A flat folder that does hold
+           dosmenu.pack was returned above. */
+        if (l_player_folder(a))
             return;
-        }
 #endif
         snprintf(a->dir, sizeof a->dir, "%s", own);
     }
@@ -905,7 +923,18 @@ static int l_launch(const char *dir, const char *exe, const char *module,
     static char cmd[32767];
     size_t n = 0;
     const char *at = path;
+#if LCFG_OWN_PROGRAMS
+    /* The program beside this launcher, never the one the data package brought. */
+    char self[1024];
+    if (!lp_self(self, sizeof self)) {
+        snprintf(err, (size_t)errlen, "could not find this launcher");
+        return 0;
+    }
+    lp_dirname(self);
+    snprintf(path, sizeof path, "%s\\%s", self, exe);
+#else
     snprintf(path, sizeof path, "%s\\%s", dir, exe);
+#endif
     cmd[0] = '\0';
     if (lc_win_append(cmd, sizeof cmd, &n, path)
         && (!module || (lc_win_append(cmd, sizeof cmd, &n, at = "--module")
@@ -959,7 +988,7 @@ static int l_launch(const char *dir, const char *exe, const char *module,
     CloseHandle(pi.hProcess);
     return 1;
 #else
-#if defined(__linux__)
+#if LCFG_OWN_PROGRAMS
     /* The working directory is the data folder. The program sits beside this
        launcher, which in a package is /usr/lib/opencnc3d and not that folder. */
     {
@@ -981,7 +1010,7 @@ static int l_launch(const char *dir, const char *exe, const char *module,
         snprintf(err, (size_t)errlen, "could not enter %s", dir);
         return 0;
     }
-#if !defined(__linux__)
+#if !LCFG_OWN_PROGRAMS
     /* dir may be relative. Resolve the executable from the new working directory. */
     snprintf(path, sizeof path, "./%s", exe);
 #endif
@@ -1003,11 +1032,15 @@ static int l_launch(const char *dir, const char *exe, const char *module,
 
 #ifdef _WIN32
 #define L_GAME_EXE "opencnc3d-game.exe"
+#if LCFG_OWN_PROGRAMS
+#define L_RA_GAME_EXE L_GAME_EXE
+#else
 #define L_RA_GAME_EXE "ra3d\\opencnc3d-game.exe"
+#endif
 #define L_EDIT_EXE "cnc_eyes.exe"
-#elif defined(__linux__)
-/* The Windows module ships ra3d/opencnc3d-game.exe. The program that runs
-   here is the Linux binary beside the module data, for both games. */
+#elif LCFG_OWN_PROGRAMS
+/* The module brings a program of its own in ra3d/. The one that runs here is
+   this build's, beside the launcher, for both games. */
 #define L_GAME_EXE "opencnc3d"
 #define L_RA_GAME_EXE "opencnc3d"
 #define L_EDIT_EXE "cnc_eyes"
@@ -2322,7 +2355,9 @@ static void l_m_tick(L_App *a)
 static int l_catalog_worker(void *user)
 {
     L_App *a=(L_App *)user;
-    int ok=lmod_catalog_fetch(NULL,&a->catalog,a->catalog_error,sizeof a->catalog_error);
+    /* A build of its own takes the data of its own version. The newest may be in a form
+     * it cannot read, and two players with different data cannot share a match. */
+    int ok=lmod_catalog_fetch(LCFG_OWN_PROGRAMS?LCFG_BUILD:NULL,&a->catalog,a->catalog_error,sizeof a->catalog_error);
     if(!ok)fprintf(stderr,"LAUNCHER|catalog|failed|%s\n",a->catalog_error);
     SDL_AtomicSet(&a->catalog_phase,ok?2:-1);return 0;
 }
@@ -2773,9 +2808,9 @@ static void l_draw(L_App *a)
     }
     lui_print(&a->surf, a->f6, line, L_PANEL_X, L_INFO_Y, DM_TEXT_MEDIUM);
 
-#if defined(__linux__)
-    /* No program zip on the site is a Linux build. Say so in the slot that
-       would otherwise offer a macOS version and a button that installs it. */
+#if LCFG_OWN_PROGRAMS
+    /* No program zip on the site is this build. Say so in the slot that
+       would otherwise offer another version and a button that installs it. */
     snprintf(line, sizeof line, "AVAILABLE  UPDATES OFF");
     (void)ph;
 #else
@@ -3397,6 +3432,28 @@ static int l_headless(L_App *a, int mode)
     printf("install:   %s\n", a->dir);
     {char version[100];printf("installed: v%s\n",l_selected_version(a,version));}
     printf("host:      %s\n", lu_host_summary());
+
+#if LCFG_OWN_PROGRAMS
+    /* There is no newer build to ask for. What matters is that the site still has the
+       data of this version, for both games. */
+    if (mode < 2) {
+        static const char *const game[2] = {"Tiberian Dawn", "Red Alert"};
+        LMOD_Catalog catalog;
+        char err[512];
+        int i, bad = 0;
+        if (!lmod_catalog_fetch(LCFG_BUILD, &catalog, err, sizeof err)) {
+            printf("result:    FAILED, %s\n", err);
+            return 1;
+        }
+        for (i = 0; i < 2; i++) {
+            printf("data:      %s v%s %s\n", game[i], catalog.version,
+                   catalog.module[i].available ? "can be installed" : "is not on the site");
+            bad += !catalog.module[i].available;
+        }
+        printf("result:    %s\n", bad ? "a game cannot be installed" : "both games can be installed");
+        return bad ? 1 : 0;
+    }
+#endif
 
     if (lu_phase(a->up) == LU_NOTCONFIGURED) {
         lu_status(a->up, status, sizeof status);
@@ -4099,7 +4156,7 @@ int main(int argc, char **argv)
     l_find_ra_module(&a);
     l_find_third_module(&a);
     if(module_site){
-        if(!lmod_catalog_fetch_at(module_site,NULL,&a.catalog,err,sizeof err)){fprintf(stderr,"%s\n",err);lu_destroy(a.up);return 1;}
+        if(!lmod_catalog_fetch_at(module_site,LCFG_OWN_PROGRAMS?LCFG_BUILD:NULL,&a.catalog,err,sizeof err)){fprintf(stderr,"%s\n",err);lu_destroy(a.up);return 1;}
         SDL_AtomicSet(&a.catalog_phase,2);l_module_versions(&a);
     }
     a.remove_module = a.mod_sel;

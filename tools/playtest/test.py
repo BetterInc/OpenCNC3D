@@ -6,8 +6,10 @@
 It opens the menu, clicks through it with the mouse, and runs the first mission of both
 sides twice: the same mission has to give the same result each time. The pictures it takes
 go to the folder that is named.
+With CI set it also starts the launcher the way a new player has it. That writes in the
+player's own folder, so it is not done on somebody's computer.
 """
-import pathlib, re, sys, zlib
+import os, pathlib, re, shutil, subprocess, sys, zlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import game_mcp as mcp
@@ -70,8 +72,55 @@ def mission(scenario):
           '\n'.join('%s\n%s' % p for p in zip(*runs) if p[0] != p[1])[:3000])
 
 
+def launcher():
+    """A new player has the unpacked programs and an empty folder of their own."""
+    programs, data = mcp.find_programs(), mcp.find_data('td')
+    exe = programs / ('OpenCNC3D.exe' if os.name == 'nt' else 'opencnc3d-launcher')
+    own = mcp.user_folders()[0]
+    own.mkdir(parents=True, exist_ok=True)
+    shutil.copy(data / 'dosmenu.pack', own)     # the launcher's first, small download
+
+    def run(*args, before=(), **env):
+        p = subprocess.run([*before, str(exe)] + [str(a) for a in args], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
+                           env=dict(os.environ, **env))
+        return p.returncode, p.stdout.decode('utf-8', 'replace')
+
+    code, out = run('--check', SDL_VIDEODRIVER='dummy')
+    print(out, flush=True)
+    check('the launcher keeps the game data in the folder of the player', str(own) in out, out)
+    check('the site has the data of this version, for both games',
+          code == 0 and 'both games can be installed' in out, out)
+
+    # The data packages bring programs of their own. Put something in their place that
+    # cannot run: the launcher has to start the game that came with it.
+    names = ['opencnc3d-game.exe', 'opencnc3d', 'TiberianDawn.dll', 'TiberianDawn.dylib']
+    aside = [n for n in names if (data / n).exists()]
+    for n in aside:
+        (data / n).rename(data / (n + '.aside'))
+    shot = (OUT / 'launched.png').resolve()
+    try:
+        for n in names:
+            (data / n).write_bytes(b'not a program')
+        screen = ['xvfb-run', '-a'] if sys.platform.startswith('linux') else []
+        code, out = run('--dir', data, '--play', '--', '--mpshot', shot, before=screen)
+        for _ in range(60):
+            if shot.is_file() and shot.stat().st_size:
+                break
+            mcp.time.sleep(1)
+        check('the launcher starts the game that came with it', shot.is_file(), 'exit %s\n%s' % (code, out))
+    finally:
+        for n in names:
+            (data / n).unlink()
+        for n in aside:
+            (data / (n + '.aside')).rename(data / n)
+
+
 def main():
-    for step in (menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA')):
+    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA')]
+    if os.environ.get('CI'):
+        steps.append(launcher)
+    for step in steps:
         try:
             step()
         except Exception as e:

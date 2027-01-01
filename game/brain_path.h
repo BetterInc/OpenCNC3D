@@ -150,6 +150,25 @@ static const char* opencnc3d_find_ra_brain(void)
 
     return "./RedAlert.so";
 }
+#else
+/* Red Alert's library on Windows and macOS: beside the executable when it is there, as in
+   a build that keeps its programs apart from the data, or else the module's own copy. */
+static const char* opencnc3d_find_ra_brain(void)
+{
+#if defined(_WIN32)
+    static const char name[] = "RedAlert.dll", module[] = "ra3d/RedAlert.dll";
+#else
+    static const char name[] = "RedAlert.dylib", module[] = "ra3d/RedAlert.dylib";
+#endif
+    static char beside[1024];
+    char* base = SDL_GetBasePath();
+    int found = 0;
+    if (base) {
+        found = opencnc3d_brain_path(beside, sizeof beside, base, name);
+        SDL_free(base);
+    }
+    return found ? beside : module;
+}
 #endif
 
 #endif /* OPENCNC3D_BRAIN_PATH_H */

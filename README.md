@@ -60,6 +60,9 @@ Download the zip from the **Releases** page and unpack it.
 The programs are not signed, so both systems warn you the first time. On a Mac, read
 `READ-ME.txt` in the zip. The launcher then downloads the game, as described above.
 
+The game data goes in your own user folder, not beside the programs. To update, unpack the
+new zip and throw the old folder away; the game is not downloaded again.
+
 The original author's installers are on [opencnc3d.com](https://www.opencnc3d.com).
 
 ## Multiplayer
@@ -70,6 +73,9 @@ Open **Multiplayer** in the main menu. There are two ways to play over the inter
   code. Nobody has to change a router.
 - **Directly.** The host forwards **UDP port 17421** to their computer, and the others type
   the host's address.
+
+Everybody needs the **same version**. The list of games shows which version a game runs, and
+a game of another version is grey.
 
 The host is one of the players. There is no separate server program. More in
 [docs/PLAY-MULTIPLAYER.md](docs/PLAY-MULTIPLAYER.md).
