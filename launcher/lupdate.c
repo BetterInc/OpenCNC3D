@@ -1328,10 +1328,8 @@ int lu_fetch_pack(const char *dir, int (*cb)(void *user, long long done, long lo
        is taken out of it. */
 #if LCFG_OWN_PROGRAMS
     {
-        /* This version's art, not the newest's: the number before the "+". */
-        char want[32];
-        snprintf(want, sizeof want, "%.*s", (int)strcspn(LCFG_BUILD, "+"), LCFG_BUILD);
-        lu_want(u, want);
+        /* The art this build was made for, not the newest. */
+        lu_want(u, LCFG_DATA);
     }
     if (!lu_do_check(u, "windows", err, errlen)) {
 #else

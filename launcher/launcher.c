@@ -725,7 +725,7 @@ static int l_module_actionable(const L_App *a,int target)
  * accepts the v0.9.0 package and does not treat it as a different build. */
 static const char *l_catalog_build(const L_App *a)
 {
-    return a->catalog.version[0] ? a->catalog.version : LCFG_BUILD;
+    return a->catalog.version[0] ? a->catalog.version : LCFG_DATA;
 }
 static void l_module_versions(L_App *a)
 {
@@ -849,7 +849,7 @@ static void l_read_installed(L_App *a)
      * rather than the launcher; a folder built straight out of the tree has no
      * such record, and "v0.6.2+09447d6-dirty" is a far better answer there than
      * a question mark. */
-    snprintf(a->version, sizeof a->version, "%s", LCFG_BUILD[0] ? LCFG_BUILD : "?");
+    snprintf(a->version, sizeof a->version, "%s", LCFG_OWN_PROGRAMS ? LCFG_DATA : LCFG_BUILD[0] ? LCFG_BUILD : "?");
     snprintf(path, sizeof path, "%s/opencnc3d-install.txt", a->dir);
     blob = l_read_file(path, NULL);
     for (p = blob; p && *p;) {
@@ -2404,7 +2404,7 @@ static int l_catalog_worker(void *user)
     L_App *a=(L_App *)user;
     /* A build of its own takes the data of its own version. The newest may be in a form
      * it cannot read, and two players with different data cannot share a match. */
-    int ok=lmod_catalog_fetch(LCFG_OWN_PROGRAMS?LCFG_BUILD:NULL,&a->catalog,a->catalog_error,sizeof a->catalog_error);
+    int ok=lmod_catalog_fetch(LCFG_OWN_PROGRAMS?LCFG_DATA:NULL,&a->catalog,a->catalog_error,sizeof a->catalog_error);
     if(!ok)fprintf(stderr,"LAUNCHER|catalog|failed|%s\n",a->catalog_error);
     SDL_AtomicSet(&a->catalog_phase,ok?2:-1);return 0;
 }
@@ -2851,7 +2851,9 @@ static void l_draw(L_App *a)
         snprintf(line, sizeof line, "INSTALLED  NOTHING YET");
     else {
         char version[100];
-        snprintf(line, sizeof line, "INSTALLED  v%s", l_selected_version(a,version));
+        /* A build of our own has a number of its own; the record in the folder is the data's. */
+        snprintf(line, sizeof line, "INSTALLED  v%.60s",
+                 LCFG_OWN_PROGRAMS ? LCFG_BUILD : l_selected_version(a,version));
     }
     lui_print(&a->surf, a->f6, line, L_PANEL_X, L_INFO_Y, DM_TEXT_MEDIUM);
 
@@ -3516,7 +3518,7 @@ static int l_headless(L_App *a, int mode)
         LMOD_Catalog catalog;
         char err[512];
         int i, bad = 0;
-        if (!lmod_catalog_fetch(LCFG_BUILD, &catalog, err, sizeof err)) {
+        if (!lmod_catalog_fetch(LCFG_DATA, &catalog, err, sizeof err)) {
             printf("result:    FAILED, %s\n", err);
             return 1;
         }
@@ -4255,7 +4257,7 @@ int main(int argc, char **argv)
     if (lz_held_here(a.dir)) lsdl_tidy(a.dir);
 #endif
     if (restore_module >= 0) {
-        int ok=lmod_install_cached(a.dir,restore_module,LCFG_BUILD,NULL,NULL,err,sizeof err);
+        int ok=lmod_install_cached(a.dir,restore_module,LCFG_DATA,NULL,NULL,err,sizeof err);
         printf("MODULE-INSTALL|%s|%s\n",ok?"PASS":"FAIL",ok?"verified cached game installed":err);
         lu_destroy(a.up);return ok?0:1;
     }
@@ -4268,7 +4270,7 @@ int main(int argc, char **argv)
     l_find_ra_module(&a);
     l_find_third_module(&a);
     if(module_site){
-        if(!lmod_catalog_fetch_at(module_site,LCFG_OWN_PROGRAMS?LCFG_BUILD:NULL,&a.catalog,err,sizeof err)){fprintf(stderr,"%s\n",err);lu_destroy(a.up);return 1;}
+        if(!lmod_catalog_fetch_at(module_site,LCFG_OWN_PROGRAMS?LCFG_DATA:NULL,&a.catalog,err,sizeof err)){fprintf(stderr,"%s\n",err);lu_destroy(a.up);return 1;}
         SDL_AtomicSet(&a.catalog_phase,2);l_module_versions(&a);
     }
     a.remove_module = a.mod_sel;

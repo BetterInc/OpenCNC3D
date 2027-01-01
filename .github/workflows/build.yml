@@ -137,7 +137,7 @@ jobs:
           path: build/win/*.log
 
   data:
-    # The game data, once for all three tests, and only downloaded when the version changes.
+    # The game data, once for all three tests, and only downloaded when DATA_VERSION changes.
     # It stays in this repository's cache and is never offered as a download.
     name: Game data
     needs: linux
@@ -147,13 +147,13 @@ jobs:
       key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v7
-      # The name of the cache, worked out once for every job: Windows checks VERSION out with
+      # The name of the cache, worked out once for every job: Windows checks the file out with
       # other line endings, so its hash would differ there.
       - id: key
         env:
-          HASH: ${{ hashFiles('VERSION') }}
+          HASH: ${{ hashFiles('DATA_VERSION') }}
         run: |
-          if [ -z "$HASH" ]; then echo "::error::VERSION was not found, so the game data has no name"; exit 1; fi
+          if [ -z "$HASH" ]; then echo "::error::DATA_VERSION was not found, so the game data has no name"; exit 1; fi
           echo "key=playdata-1-$HASH" >> "$GITHUB_OUTPUT"
       - id: cache
         uses: actions/cache@v6

@@ -35,6 +35,7 @@ int main(int argc, char **argv)
     ok("plain is not newer than ours", !lself_newer("0.9.12", "0.9.12+betterinc.1"));
     ok("0.9.13 is newer", lself_newer("0.9.13+betterinc.1", "0.9.12+betterinc.7"));
     ok("0.10 is newer than 0.9.12", lself_newer("0.10.0", "0.9.12"));
+    ok("0.10 is newer than our builds of 0.9.12", lself_newer("0.10.0", "0.9.12+betterinc.3"));
     ok("garbage is refused", !lself_read("{}", LSELF_WINDOWS, &r, err, sizeof err)
        && !lself_read("<html>", LSELF_WINDOWS, &r, err, sizeof err));
 #define A(u, d) "{\"tag_name\":\"v1.0\",\"html_url\":\"https://evil.example/\",\"assets\":[{\"name\":\"a-x86_64.AppImage\",\"size\":5,\"browser_download_url\":\"" u "\",\"digest\":" d "}]}"
