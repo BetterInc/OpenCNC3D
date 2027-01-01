@@ -78,6 +78,7 @@
 #include "launcher_logos.h"
 #include "llogo.h"
 #include "lupdate.h"
+#include "lself.h"
 #include "lzip.h"
 #include "pngwrite.h"
 
@@ -205,6 +206,7 @@ static void l_log_open(void)
 #define L_VIEW_MODULE_RUN 8
 #define L_VIEW_MODULE_OPTIONS 9 /* same accepted media form, before module writes */
 #define L_VIEW_REMOVE 7    /* confirmed removal of the selected installed module */
+#define L_VIEW_SELF 10      /* a newer version of these programs: download it?     */
 #define L_VIEW_INSTALL 6   /* a folder with the launcher and not the game         */
 
 /* The heading row inside the well, shared by every screen. */
@@ -1586,6 +1588,46 @@ static const char *l_m_note(L_App *a, int which)
  * The screen.
  * ------------------------------------------------------------------------ */
 
+/* A NEWER VERSION OF THE PROGRAMS, looked for once while the launcher is open. No answer
+ * from GitHub is not worth a word: the player came to play. */
+typedef struct
+{
+    LSELF_Place place;
+    LSELF_Release release;
+    int newer;
+    SDL_atomic_t phase; /* 0 asking, 1 there is one, 2 nothing (more) to say, 3 the player said yes */
+} L_Self;
+
+static L_Self l_self;
+
+static int l_self_thread(void *user)
+{
+    char err[512] = "";
+    const int r = lself_check(LCFG_BUILD, l_self.place.kind, &l_self.release, err, sizeof err);
+    (void)user;
+    if (r < 0)
+        fprintf(stderr, "LAUNCHER|self|unknown|%s\n", err);
+    l_self.newer = r == 1;
+    SDL_AtomicSet(&l_self.phase, r == 1 ? 1 : 2);
+    return 0;
+}
+
+static void l_self_start(void)
+{
+    SDL_Thread *t;
+    lself_place(&l_self.place);
+    lself_tidy(&l_self.place);
+    t = LCFG_OWN_PROGRAMS ? SDL_CreateThread(l_self_thread, "opencnc3d-self", NULL) : NULL;
+    if (t)
+        SDL_DetachThread(t);
+}
+
+/* A release without a file for this system can only be shown. */
+static int l_self_page_only(void)
+{
+    return l_self.place.kind == LSELF_PAGE || !l_self.release.name[0];
+}
+
 static void l_set_buttons(L_App *a)
 {
     LU_Phase ph = a->up ? lu_phase(a->up) : LU_NOTCONFIGURED;
@@ -1830,7 +1872,7 @@ static void l_set_buttons(L_App *a)
             a->btn[L_BTN_QUIT].disabled = a->m_cancelling;
         }
     }
-    if (a->view == L_VIEW_REMOVE) {
+    if (a->view == L_VIEW_REMOVE || a->view == L_VIEW_SELF) {
         for (i = 0; i < L_BTN_COUNT; i++) a->btn[i].hidden = 1;
         a->btn[L_BTN_PLAY].hidden = a->btn[L_BTN_QUIT].hidden = 0;
         a->btn[L_BTN_PLAY].label = "Remove";
@@ -1846,6 +1888,11 @@ static void l_set_buttons(L_App *a)
         a->btn[L_BTN_QUIT].h = 14;
         a->btn[L_BTN_QUIT].disabled = 0;
         a->btn[L_BTN_WINDOW_CLOSE].hidden = 0;
+        if (a->view == L_VIEW_SELF) {
+            a->btn[L_BTN_PLAY].label = l_self_page_only() ? "Open page" : "Download";
+            a->btn[L_BTN_PLAY].disabled = 0;
+            a->btn[L_BTN_QUIT].label = "Later";
+        }
     }
     if (a->view == L_VIEW_MODULE_RUN) {
         int running = SDL_AtomicGet(&a->module_phase) == 1 || SDL_AtomicGet(&a->module_phase) == 2;
@@ -2811,7 +2858,8 @@ static void l_draw(L_App *a)
 #if LCFG_OWN_PROGRAMS
     /* No program zip on the site is this build. Say so in the slot that
        would otherwise offer another version and a button that installs it. */
-    snprintf(line, sizeof line, "AVAILABLE  UPDATES OFF");
+    snprintf(line, sizeof line, "%s", SDL_AtomicGet(&l_self.phase) == 0 ? "AVAILABLE  CHECKING..." : l_self.newer
+             ? "AVAILABLE  NEW UPDATE" : "");
     (void)ph;
 #else
     switch (ph) {
@@ -2857,6 +2905,7 @@ static void l_draw(L_App *a)
         lui_gauge_draw(&a->surf,L_RUN_GAUGE_X,L_RUN_GAUGE_Y,L_RUN_GAUGE_W,L_RUN_GAUGE_H,
                        SDL_AtomicGet(&a->module_progress),a->frame);
         break;
+    case L_VIEW_SELF:
     case L_VIEW_REMOVE: {
         char question[96];
         l_draw_modules(a);
@@ -2866,6 +2915,21 @@ static void l_draw(L_App *a)
                 ls_pixel_rgba(px, py, 0, 0, 0, 140);
             ls_image("confirm-frame", (ls_width() - 676) / 2, (ls_height() - 340) / 2);
         } else lui_panel(&a->surf, 48, 44, 224, 112);
+        if (a->view == L_VIEW_SELF) {
+            const LSELF_Release *n = &l_self.release;
+            lui_print_centered(&a->surf, a->f6, "THERE IS A NEW UPDATE", 160, 56, DM_TEXT_BRIGHT);
+            snprintf(question, sizeof question, "New: %.60s", n->version);
+            lui_print_centered(&a->surf, a->f6, question, 160, 70, DM_TEXT_MEDIUM);
+            snprintf(question, sizeof question, "Yours: %.60s", LCFG_BUILD);
+            lui_print_centered(&a->surf, a->f6, question, 160, 80, DM_TEXT_MEDIUM);
+            if (l_self_page_only())
+                snprintf(question, sizeof question, "Do you want to open the download page?");
+            else
+                snprintf(question, sizeof question, "Do you want to download it? (%lld MB)",
+                         (n->size + 999999) / 1000000);
+            lui_print_centered(&a->surf, a->f6, question, 160, 94, DM_TEXT_BRIGHT);
+            break;
+        }
         lui_print_centered(&a->surf, a->f6, "ARE YOU SURE?", 160, 60, DM_TEXT_BRIGHT);
         snprintf(question, sizeof question, "Remove %s?", a->mod[a->remove_module].name);
         lui_print_centered(&a->surf, a->f6, question, 160, 80, DM_TEXT_MEDIUM);
@@ -3016,6 +3080,17 @@ static void l_activate(L_App *a, int item)
             if (SDL_AtomicGet(&a->module_phase)==1 || SDL_AtomicGet(&a->module_phase)==2) SDL_AtomicSet(&a->module_cancel,1);
             else {SDL_AtomicSet(&a->module_phase,0); l_set_view(a,L_VIEW_BROWSE);}
         } else if(item==L_BTN_PLAY && SDL_AtomicGet(&a->module_phase)==-1) l_module_start(a,a->module_target);
+        return;
+    }
+    if (a->view == L_VIEW_SELF) {
+        if (item == L_BTN_PLAY && l_self_page_only())
+            SDL_OpenURL(l_self.release.page);
+        else if (item == L_BTN_PLAY)
+            SDL_AtomicSet(&l_self.phase, 3);
+        if (item == L_BTN_PLAY || item == L_BTN_QUIT) {
+            a->hot = L_BTN_PLAY;
+            l_set_view(a, L_VIEW_MODULES);
+        }
         return;
     }
     if (a->view == L_VIEW_REMOVE) {
@@ -3324,7 +3399,7 @@ static void l_event(L_App *a, const SDL_Event *e)
              * it does nothing at all: a key pressed by accident must not throw
              * a long download away, and Cancel is a button of its own. */
             if (a->view == L_VIEW_SETUP || a->view == L_VIEW_SETTINGS ||
-                a->view == L_VIEW_INSTALL || a->view == L_VIEW_REMOVE || a->view == L_VIEW_MODULE_RUN || a->view == L_VIEW_MODULE_OPTIONS)
+                a->view == L_VIEW_INSTALL || a->view == L_VIEW_REMOVE || a->view == L_VIEW_SELF || a->view == L_VIEW_MODULE_RUN || a->view == L_VIEW_MODULE_OPTIONS)
                 l_activate(a, L_BTN_QUIT);
             else if (a->view == L_VIEW_MEDIA_RUN) {
                 if (!a->m_running && a->i_job) {
@@ -3650,6 +3725,8 @@ static int l_ask_fetch_pack(const char *dir)
 typedef struct
 {
     const char *dir;
+    const LSELF_Place *place;  /* set: a new version of the programs, not the menu art */
+    const LSELF_Release *release;
     SDL_mutex *mx;
     long long got, total;
     volatile int cancel, done;
@@ -3670,7 +3747,10 @@ static int l_pack_cb(void *user, long long done, long long total)
 static int l_pack_thread(void *user)
 {
     L_PackJob *j = (L_PackJob *)user;
-    j->ok = lu_fetch_pack(j->dir, l_pack_cb, j, &j->unreachable, j->err, sizeof j->err);
+    if (j->release)
+        j->ok = lself_install(j->place, j->release, l_pack_cb, j, j->err, sizeof j->err);
+    else
+        j->ok = lu_fetch_pack(j->dir, l_pack_cb, j, &j->unreachable, j->err, sizeof j->err);
     j->done = 1;
     return 0;
 }
@@ -3679,13 +3759,15 @@ static int l_pack_thread(void *user)
  * a better one with yet: the frame and fill in the dialog's own two greens, and
  * nothing else. Closing the window stops it. Returns 1 with the pack in the folder;
  * 0 having said why, or quietly when the player closed the window. */
-static int l_fetch_pack_window(L_App *a)
+static int l_fetch_window(L_App *a, const LSELF_Place *place, const LSELF_Release *release)
 {
     L_PackJob j;
     SDL_Thread *t;
     int close_pressed=0;
     memset(&j, 0, sizeof j);
     j.dir = a->dir;
+    j.place = place;
+    j.release = release;
     j.mx = SDL_CreateMutex();
     t = SDL_CreateThread(l_pack_thread, "opencnc3d-menu-art", &j);
     if (!t) {
@@ -3745,13 +3827,39 @@ static int l_fetch_pack_window(L_App *a)
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     if (!j.ok && !j.cancel) {
         char msg[1200];
-        snprintf(msg, sizeof msg,
+        if (release)
+            snprintf(msg, sizeof msg, "The new version was not installed.\n\n%s\n\n"
+                     "You can keep playing with the version you have.", j.err);
+        else
+            snprintf(msg, sizeof msg,
                  "The menu art could not be downloaded: %s.\n\n"
                  "Run OpenCNC3D Setup again, or download the game from opencnc3d.com.",
                  j.err);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenCNC3D", msg, a->win);
     }
     return j.ok;
+}
+
+static int l_fetch_pack_window(L_App *a)
+{
+    return l_fetch_window(a, NULL, NULL);
+}
+
+/* Called every frame. 1 when the launcher has to close and start as the new version. The
+ * question waits until the player is on the first screen, so it never covers another. */
+static int l_self_tick(L_App *a)
+{
+    const int phase = SDL_AtomicGet(&l_self.phase);
+    if (phase == 1 && a->view == L_VIEW_MODULES && !l_m_busy(a)) {
+        SDL_AtomicSet(&l_self.phase, 2);
+        a->on_mods = 0;
+        a->hot = L_BTN_PLAY;
+        l_set_view(a, L_VIEW_SELF);
+    }
+    if (phase != 3)
+        return 0;
+    SDL_AtomicSet(&l_self.phase, 2);
+    return l_fetch_window(a, &l_self.place, &l_self.release);
 }
 
 #ifdef __APPLE__
@@ -4484,6 +4592,7 @@ int main(int argc, char **argv)
      * the player has finished reading the changelog they already had. */
     lu_check(a.up);
     a.catalog_allowed=1;l_catalog_start(&a);
+    l_self_start();
 
     signal_start = SDL_GetTicks();
     while (!a.quit) {
@@ -4495,6 +4604,15 @@ int main(int argc, char **argv)
             snprintf(a.mstatus,sizeof a.mstatus,"%s",
                      a.catalog_error[0]?a.catalog_error:"Catalog unavailable. Reopen browser to retry.");
         l_m_tick(&a);
+        if (l_self_tick(&a)) {
+            lu_destroy(a.up); /* the lock on the folder is for the next launcher */
+            SDL_DestroyWindow(a.win);
+            SDL_Quit();
+            if (lself_restart(&l_self.place))
+                return 0;
+            fprintf(stderr, "The new version is installed. Please start OpenCNC3D again.\n");
+            return 1;
+        }
         l_set_buttons(&a);
         while (SDL_PollEvent(&e))
             l_event(&a, &e);

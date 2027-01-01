@@ -1174,7 +1174,7 @@ void lu_check(LU_State *u)
 #if LCFG_OWN_PROGRAMS
     /* The site's program zips are not this build. Applying one would replace
        it. Module packages are fetched on their own path and are not affected. */
-    lu_set(u, LU_UPTODATE, "This build is not updated from the site.");
+    lu_set(u, LU_UPTODATE, "The game data comes from opencnc3d.com.");
     return;
 #endif
     lu_start(u, LU_CHECKING, "Checking opencnc3d.com for a newer build...");
@@ -1185,7 +1185,7 @@ void lu_apply(LU_State *u)
     if (!u)
         return;
 #if LCFG_OWN_PROGRAMS
-    lu_set(u, LU_FAILED, "This build is not updated from the site.");
+    lu_set(u, LU_FAILED, "The game data comes from opencnc3d.com.");
     return;
 #endif
     /* LU_DOWNLOADING is the worker's instruction as well as its report; the

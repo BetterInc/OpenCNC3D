@@ -16,7 +16,7 @@
 # needs the network, and the list it holds is a decision, so it is source rather than
 # a build product.
 
-LAUNCHER_SOURCES="launcher.c lui.c lskin.c lsignal.c llogo.c lpath.c lcmdline.c lnet.c ljson.c lzip.c lupdate.c \
+LAUNCHER_SOURCES="launcher.c lui.c lskin.c lsignal.c llogo.c lpath.c lcmdline.c lnet.c ljson.c lzip.c lupdate.c lself.c \
                   lmedia.c lmedia_manifest.c lmodule.c lsetup_cli.c \
                   launcher_logo_module.c launcher_logo_ra.c launcher_logo_wordmark.c \
                   ../game/dosbar.c ../menu/dosmenu.c ../video/pngwrite.c"
