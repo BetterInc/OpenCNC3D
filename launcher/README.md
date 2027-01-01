@@ -179,6 +179,9 @@ targets. The only Tier 2 dependency is SDL2, exactly as the game has.
 | `lui.c/h` | buttons, checkboxes, the gear, the inset panel, the wrapped scrolling text, the gauge, the scaled blit the module tile draws its emblem with |
 | `lmedia.c/h` | the movies and music: fetch by byte range, check, remove, and the `opencnc3d-media.txt` record |
 | `lmedia_manifest.c` | **generated**, committed: which file sits where on which disc image, with its size and SHA-256 |
+| `lresume.c/h` | Play now: the copy of the launcher that finishes the movies and music while the game runs |
+| `lcheck.c/h` | the installed files against the list they came with |
+| `lkit.c/h` | the frame, buttons and letters for the screens shown before there is any game data; `lkit_art.h` is made by `tools/launcher/make-kit.sh` |
 | `lsetup_cli.c` | the headless `--media-install`, `--install-game` and `--fetch-menu-art` modes the Windows setup program runs |
 | `lpath.c/h` | where am I: `_NSGetExecutablePath` / `GetModuleFileName`, not `SDL_GetBasePath` |
 | `lcmdline.c/h` | the game's command line: how many arguments after `--` are carried (a longer list is refused, never cut), and the quoting of each one into the single string Windows' CreateProcess takes |

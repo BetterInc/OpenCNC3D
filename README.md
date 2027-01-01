@@ -48,6 +48,10 @@ The launcher downloads the game for you and asks what you want:
 | Movies (optional) | about 660 MB |
 | Music (optional) | about 80 MB |
 
+You do not have to wait for the movies and music: press **Play now** and the rest arrives
+while you play. If a file goes missing or breaks later, the launcher can find and repair it:
+press the gear, then **Check files**.
+
 Keep about 5 GB of disk space free for each game.
 
 ## Steam Deck and Bazzite
