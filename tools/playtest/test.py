@@ -84,7 +84,11 @@ def launcher():
         p = subprocess.run([*before, str(exe)] + [str(a) for a in args], stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120,
                            env=dict(os.environ, **env))
-        return p.returncode, p.stdout.decode('utf-8', 'replace')
+        text = p.stdout
+        # Without a console the Windows launcher writes what it has to say beside itself.
+        for log in programs.glob('opencnc3d-launcher-log.txt'):
+            text += log.read_bytes()
+        return p.returncode, text.decode('utf-8', 'replace')
 
     code, out = run('--check', SDL_VIDEODRIVER='dummy')
     print(out, flush=True)
@@ -98,17 +102,18 @@ def launcher():
     aside = [n for n in names if (data / n).exists()]
     for n in aside:
         (data / n).rename(data / (n + '.aside'))
-    shot = (OUT / 'launched.png').resolve()
+    OUT.mkdir(parents=True, exist_ok=True)
+    shot = (OUT / 'launched').resolve()           # the game adds _join.png and more
     try:
         for n in names:
             (data / n).write_bytes(b'not a program')
         screen = ['xvfb-run', '-a'] if sys.platform.startswith('linux') else []
         code, out = run('--dir', data, '--play', '--', '--mpshot', shot, before=screen)
         for _ in range(60):
-            if shot.is_file() and shot.stat().st_size:
+            if list(OUT.glob('launched_*.png')):
                 break
             mcp.time.sleep(1)
-        check('the launcher starts the game that came with it', shot.is_file(), 'exit %s\n%s' % (code, out))
+        check('the launcher starts the game that came with it', list(OUT.glob('launched_*.png')), 'exit %s\n%s' % (code, out))
     finally:
         for n in names:
             (data / n).unlink()
