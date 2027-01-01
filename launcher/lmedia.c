@@ -41,6 +41,7 @@
 #include "lmedia.h"
 #include "lmodule.h"
 #include "lmzip.h"
+#include "lown.h"
 #include "lnet.h"
 #include "lpath.h"
 #include "lzip.h"
@@ -168,6 +169,7 @@ struct LM_State
     char item[200];
     char status[512];
     int offline;
+    int own;             /* files that came from the player's own discs        */
     volatile int cancel; /* the player stopped the job                        */
     volatile int stop;   /* cancel, or one download failed: the others end too */
 };
@@ -1787,6 +1789,103 @@ static void lm_zip_all(LM_Job *job)
         lm_fetch_all(job);
 }
 
+/* ------------------------------------------------------------------------ *
+ * The player's own discs (lown.h), before anything is downloaded.
+ * ------------------------------------------------------------------------ */
+
+static void lm_own_found(void *user, int i)
+{
+    LM_Job *job = (LM_Job *)user;
+    LM_State *m = job->m;
+    lm_lock(m);
+    m->own++;
+    job->finished += job->fetch[i]->size;
+    lm_progress_locked(job);
+    lm_unlock(m);
+}
+
+/* What they give is put in place and leaves the job. 0 when the disk refused, with the
+ * reason in job->why. */
+static int lm_own_all(LM_Job *job)
+{
+    LM_State *m = job->m;
+    LOWN_Want *w = (LOWN_Want *)calloc((size_t)job->nfetch, sizeof *w);
+    long long rest = 0;
+    int i, n = 0, ok = 1, left = job->nfetch;
+    if (!w)
+        return 1; /* then they are downloaded */
+    for (i = 0; i < job->nfetch && ok; i++) {
+        const LM_File *f = job->fetch[i];
+        char path[1600];
+        ok = lm_path(m, f->rel, path, sizeof path, job->why, sizeof job->why);
+        if (!ok)
+            break;
+        lm_make_parent(path);
+        w[i].size = f->size;
+        w[i].sha = f->sha;
+        w[i].head = f->head;
+        w[i].nhead = f->nhead;
+        /* not the download's part file, which may hold most of a movie already */
+        snprintf(w[i].part, sizeof w[i].part, "%s.own%s", path, LZ_PART);
+    }
+    for (i = 0; ok && i < lown_count() && left && !m->stop; i++) {
+        const char *b = lown_path(i), *p;
+        int k, rc;
+        for (p = b; *p; p++)
+            if (*p == '/' || *p == '\\')
+                b = p + 1;
+        lm_set_phase(m, LM_CHECKING);
+        lm_set_item(m, job->fetch[0]->comp, "READING ", b, i + 1, lown_count());
+        rc = lown_take(lown_path(i), w, job->nfetch, &m->stop, lm_own_found, job);
+        if (rc == LOWN_DISK) {
+            snprintf(job->why, sizeof job->why, "the disk would not take the files. Make some room, then try again");
+            ok = 0;
+        }
+        for (k = left = 0; k < job->nfetch; k++)
+            left += !w[k].got;
+        printf("LMEDIA|own|%s|%s|left=%d\n", b, rc == LOWN_READ ? "read" : rc == LOWN_BAD ? "not to its end" : "stopped", left);
+    }
+    for (i = 0; i < job->nfetch; i++) {
+        const LM_File *f = job->fetch[i];
+        char path[1600], other[1660];
+        if (w[i].got) {
+            if (lm_path(m, f->rel, path, sizeof path, job->why, sizeof job->why) && lm_replace(w[i].part, path)) {
+                snprintf(other, sizeof other, "%s%s", path, LZ_PART);
+                remove(other);
+                snprintf(other, sizeof other, "%s%s", path, LM_RANGE_PART);
+                remove(other);
+                continue;
+            }
+            remove(w[i].part);
+            snprintf(job->why, sizeof job->why, "%.200s could not be put in place. Close the game, then try again",
+                     lm_base(f->rel));
+            ok = 0;
+        }
+        job->fetch[n] = f;
+        ((long long *)job->parts)[n] = job->parts[i];
+        rest += job->parts[i];
+        n++;
+    }
+    free(w);
+    if (!ok)
+        job->fail_comp = job->nfetch ? job->fetch[0]->comp : 0;
+    job->nfetch = n;
+    lm_lock(m);
+    job->rest = rest;
+    lm_progress_locked(job);
+    lm_unlock(m);
+    return ok;
+}
+
+int lm_own_got(LM_State *m)
+{
+    int n;
+    lm_lock(m);
+    n = m->own;
+    lm_unlock(m);
+    return n;
+}
+
 static int lm_thread(void *user)
 {
     LM_State *m = (LM_State *)user;
@@ -2016,7 +2115,12 @@ static int lm_thread(void *user)
         failed = 1;
         goto finish;
     }
-    if (nfetch) {
+    if (nfetch && lown_count()) {
+        if (!lm_own_all(&job))
+            job.failed = 1;
+        nfetch = job.nfetch;
+    }
+    if (nfetch && !job.failed && !m->stop) {
         lm_fetch_all(&job);
         for (i = 0; i < nfetch && !job.left[i]; i++) {}
         if (i < nfetch && !job.failed && !m->stop)
@@ -2105,7 +2209,7 @@ static int lm_apply_mode(LM_State *m, int want_movies, int want_music, int add_o
     m->item[0] = '\0';
     m->status[0] = '\0';
     m->offline = 0;
-    m->cancel = m->stop = 0;
+    m->cancel = m->stop = m->own = 0;
     /* The worker's first report, set before it exists, so a caller that asks at once
      * sees a job rather than the idle state it came from. */
     m->phase = (want_movies || want_music || add_only) ? LM_CHECKING : LM_REMOVING;

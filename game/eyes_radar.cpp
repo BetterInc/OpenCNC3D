@@ -476,13 +476,13 @@ void band_view_rect(int fbw, int fbh, float* x0, float* y0, float* x1, float* y1
 {
     if (g_fx.dos_classic) {
         sb_layout(fbw, fbh);
-        const float scale = g_dos2dRa ? (float)g_ra95WorldScale : (float)g_dbScale;
-        const int viewW = g_dos2dRa ? g_ra95ViewW : sb_td_classic_view_w();
-        const int viewH = g_dos2dRa ? g_ra95ViewH : 200;
-        *x0 = g_dbX0 - viewW * scale;
+        const float scale = (float)classic_scale();
+        const int viewW = classic_view_w();
+        const int viewH = classic_view_h();
+        *x0 = fmaxf(0.0f, g_dbX0 - viewW * scale);
         *x1 = g_dbX0 - 1.0f;
         *y0 = g_dbY0;
-        *y1 = g_dbY0 + viewH * scale - 1.0f;
+        *y1 = fminf((float)fbh, g_dbY0 + viewH * scale) - 1.0f;
         return;
     }
     *x0 = 0.0f;

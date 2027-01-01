@@ -182,7 +182,7 @@ echo "== link"
 # older install may have left a 32-bit SDL2.dll that a 64-bit launcher could not load.
 LIBS="-static -lmingw32 -lSDL2main -lSDL2 -lopengl32 -lwininet -lz -lm \
       -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 -lwinmm -limm32 -lole32 -loleaut32 \
-      -lshell32 -lsetupapi -lversion -luuid"
+      -lshell32 -lsetupapi -lversion -luuid -lcomdlg32"
 # Loaded anywhere in the 64-bit space; tools/win/build-win.sh says why at LDSEC.
 LDSEC="-Wl,--dynamicbase -Wl,--high-entropy-va -Wl,--nxcompat"
 

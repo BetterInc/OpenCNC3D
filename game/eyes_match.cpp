@@ -205,6 +205,7 @@ void opt_apply_gameplay(void* user, const DOPT_Gameplay* g)
     g_fx.pic_colour        = (float)g->colour;
     g_fx.hb_mode           = (float)g->bars;
     g_fx.quiet_queue       = g->quiet;
+    g_fx.classic_large     = g->large;
 }
 
 /* THE DISPLAY ROWS: the window is switched only when the mode or the size actually
@@ -484,6 +485,7 @@ void opt_reset_visuals(void* user, DOPT_Visuals* v, int mode)
     d.pic_colour            = g_fx.pic_colour;
     d.hb_mode               = g_fx.hb_mode;
     d.quiet_queue           = g_fx.quiet_queue;
+    d.classic_large         = g_fx.classic_large;
     d.display_mode          = g_fx.display_mode;
     d.res_w                 = g_fx.res_w;
     d.res_h                 = g_fx.res_h;

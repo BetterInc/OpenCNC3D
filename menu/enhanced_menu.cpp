@@ -731,6 +731,9 @@ void setrow(DOPT_State *st,int which,const char *label,int x,int y,int w){
  const std::string val=setvalue(which,value,max,false);text(label,x,y+10);text(val,x+w-textwidth(val),y+10,ACCENT);
  Seat &q=add(EM_SETTING_SEAT-which,label,x+136,y,w-216,34,RANGE);q.action=SETRANGE;q.arg=which;q.value=value;q.max=max;q.active=false;
 }
+void setcheck(DOPT_State *st,int which,const char *label,int x,int y){
+ Seat &q=add(EM_SETTING_SEAT-which,label,x,y,424,36,CHECK);q.action=SETSTEP;q.value=dopt_enh_setting_value(st,which);q.arg=which*16+!q.value;q.active=false;
+}
 /* THE LANGUAGE ROW AND ITS BOX (EM_LangHooks, answered by the game). Picking a language
    whose pack is on the disk uses it at once; picking one that is not opens the box, which
    says what will be fetched and how much, fetches it with a bar on the screen when asked,
@@ -863,6 +866,7 @@ void visuals(DOPT_State *st){
   optcheck(st,DOPT_VE_NEWHUD,56,210);optcheck(st,DOPT_VE_SMOOTH,56,262);optdrop(st,DOPT_VE_UISCALE,56,362);optdrop(st,DOPT_VE_PERSPECTIVE,536,244);
   text("Classic: top-down view",536,v.compact?296:306,MUTED);text("Isometric: angled view",536,v.compact?322:334,MUTED);
   setrange(st,DOPT_ES_BARS,"Health bars",536,v.compact?394:420,424,false);
+  setcheck(st,DOPT_ES_LARGE,"Larger view in Classic",56,v.compact?404:420);
 
  }else if(v.section==4){
   well("WORLD DETAIL",38,160,460,358-shrink);well("TERRAIN DETAIL",518,160,460,358-shrink);
@@ -893,8 +897,7 @@ void visuals(DOPT_State *st){
   setrange(st,DOPT_ES_VOICES,"Voices",536,v.compact?238:252,424,true);
   text("The announcer's reports",536,v.compact?286:300,MUTED);
   setrange(st,DOPT_ES_AMBIENCE,"Ambience",536,v.compact?350:380,424,true);
-  {Seat &q=add(EM_SETTING_SEAT-DOPT_ES_QUIET,"Silent waypoints",536,v.compact?398:440,424,36,CHECK);q.action=SETSTEP;
-   q.value=dopt_enh_setting_value(st,DOPT_ES_QUIET);q.arg=DOPT_ES_QUIET*16+!q.value;q.active=false;}
+  setcheck(st,DOPT_ES_QUIET,"Silent waypoints",536,v.compact?398:440);
  }
  if(v.section<4){Seat &q=add(-1,"More Settings",342,v.h-86,192);q.action=TAB;q.arg=4;}
  if(v.section==5&&v.langBox<0&&keyhooks){Seat &q=add(EM_KEYS_OPEN,"Key Bindings",342,v.h-86,192);q.action=TAB;q.arg=7;}
@@ -1046,7 +1049,7 @@ extern "C" int em_opt_release(DOPT_State *st,int x,int y){
    const int *w=v.section==5?game:sound,n=4;for(int k=0;k<n;k++)dopt_enh_setting(st,w[k],dopt_enh_setting_value(&d,w[k]));}
   else{DOPT_Gameplay d;dopt_gameplay_defaults(&d);dopt_enh_action(st,DOPT_A_RESET);
    dopt_enh_setting(st,DOPT_ES_BRIGHT,d.bright);dopt_enh_setting(st,DOPT_ES_CONTRAST,d.contrast);
-   dopt_enh_setting(st,DOPT_ES_COLOUR,d.colour);dopt_enh_setting(st,DOPT_ES_BARS,d.bars);}
+   dopt_enh_setting(st,DOPT_ES_COLOUR,d.colour);dopt_enh_setting(st,DOPT_ES_BARS,d.bars);dopt_enh_setting(st,DOPT_ES_LARGE,d.large);}
   return 0;
  case MODE:dopt_enh_mode(st,q.arg);v.drop=-1;return 0;
  case DROP:v.drop=v.drop==q.arg?-1:q.arg;v.popupChoice=-1;st->texdrop=v.drop;st->restop=0;return 0;

@@ -14,6 +14,7 @@
  * bytes off the count, and the bar waits for them to come back rather than dropping.
  */
 
+#include "lown.h"
 #include "lsetup_cli.h"
 #include "lmedia.h"
 #include "lmodule.h"
@@ -847,6 +848,8 @@ int lsetup_cli_main(int argc, char **argv, int *handled)
         else if(!strcmp(a,"--module-site")&&v){
             if(strncmp(v,"http://127.0.0.1:",17)&&strncmp(v,"http://localhost:",17)){fprintf(stderr,"--module-site requires a loopback qualification server\n");return 1;}
             module_site=v;i++;
+        }else if(!strcmp(a,"--media-from")&&v){
+            if(!lown_add(v)){fprintf(stderr,"--media-from could not read %s\n",v);return 1;}i++;
         }else if(!strcmp(a,"--media-add-only")){media_add_only=1;
         }else if(!strcmp(a,"--media-game")&&v){
             media_game=!strcmp(v,"td")?0:!strcmp(v,"ra")?1:-1;

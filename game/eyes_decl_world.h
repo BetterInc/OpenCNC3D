@@ -1097,8 +1097,18 @@ void camera_startup_zoom(int fbw, int fbh, bool editing);
 /* ONE place owns the sense of the zoom control, because the two modes disagree about it:
    ours counts pixels per cell (bigger = closer), the console counts distance in leptons
    (bigger = FURTHER). dir > 0 always means "closer", whatever is driving it. */
+int classic_fit_scale(int fbh);
+bool classic_large_now(void);
+extern int g_fbH;
 static void zoom_step(int dir)
 {
+    if (classic_large_now() && g_camMode == CAM_N64) {
+        /* Classic's zoom goes in whole pixels: on to the next one, or as far as it goes. */
+        const int was = classic_fit_scale(g_fbH);
+        for (int k = 0; k < 64 && classic_fit_scale(g_fbH) == was; k++)
+            set_dist(g_dist - (float)dir * N64_DIST_STEP);
+        return;
+    }
     if (g_camMode == CAM_N64) set_dist(g_dist - (float)dir * N64_DIST_STEP);
     else                      set_zoom(g_zoom * (dir > 0 ? ZOOM_STEP : 1.0f / ZOOM_STEP));
 }

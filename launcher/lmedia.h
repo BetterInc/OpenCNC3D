@@ -148,6 +148,9 @@ int lm_apply(LM_State *m, int want_movies, int want_music);
 /* Installer/Browser choices only add selected content. Unchecked components,
  * including their existing preference and completion state, are untouched. */
 int lm_apply_add_only(LM_State *m, int movies, int music);
+/* How many files the last job took out of the player's own discs (lown.h), which every
+ * job looks through before it asks a server for anything. */
+int lm_own_got(LM_State *m);
 
 void lm_cancel(LM_State *m);
 LM_Phase lm_phase(LM_State *m);

@@ -2785,6 +2785,10 @@ void h6_radar_plot(unsigned char* rgba, int w, int h, const DB_Pack* p, int acti
    below and the dialog's apply callback need them. */
 extern float EDGE_SPEED;
 extern float KEY_SPEED;
+/* THE SPEEDS ARE FOR A WINDOW 720 ROWS HIGH, and this makes them the same share of any
+   larger one. They used to be spent as they are, so the map crossed a 4K screen at a third
+   of the speed it crossed a 720 row window, with the slider at the same step. */
+static inline float scroll_fit(int fbh) { return fbh > 720 ? (float)fbh / 720.0f : 1.0f; }
 
 /* THE RIGHT-BUTTON PUSH, in the same units and down the same road: framebuffer pixels per
    second, spent through pan_screen_px, scaled by its own Right-button push slider in

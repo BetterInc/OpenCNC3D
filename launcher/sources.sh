@@ -17,6 +17,6 @@
 # a build product.
 
 LAUNCHER_SOURCES="launcher.c lui.c lskin.c lkit.c lsignal.c llogo.c lpath.c lcmdline.c lnet.c ljson.c lzip.c lupdate.c lself.c \
-                  lmedia.c lmedia_manifest.c lmzip.c lresume.c lcheck.c lmodule.c lsetup_cli.c \
+                  lmedia.c lmedia_manifest.c lmzip.c lown.c lownask.c lresume.c lcheck.c lmodule.c lsetup_cli.c \
                   launcher_logo_module.c launcher_logo_ra.c launcher_logo_wordmark.c \
                   ../game/dosbar.c ../menu/dosmenu.c ../video/pngwrite.c"

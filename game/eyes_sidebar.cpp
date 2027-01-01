@@ -247,6 +247,8 @@ int g_ra95ViewH = 400;
 int g_ra95WorldScale = 1;
 float g_ra95UiScale = 1.0f;
 int   g_dbScale = 3;
+int   g_tdWorldScale = 3, g_tdViewW = 240, g_tdViewH = 200;
+bool  classic_large_now(void) { return classic_large(); }
 float g_dbX0 = 240.0f, g_dbY0 = 0.0f, g_dbW = 240.0f, g_dbH = 600.0f;
 int g_h6SlideX = 0;
 int g_h6SlideTarget = 0;
@@ -1043,7 +1045,7 @@ void sb_layout(int fbw, int fbh)
             const int heightUnit = fbh / 352;
             if (unit > heightUnit) unit = heightUnit;
             if (unit < 1) unit = 1;
-            g_ra95WorldScale = unit;
+            g_ra95WorldScale = classic_large() ? classic_fit_scale(fbh) : unit;
             g_ra95UiScale = (float)fbh / 480.0f;
             if (g_ra95UiScale > (float)unit) g_ra95UiScale = (float)unit;
             if (g_ra95UiScale < 1.0f) g_ra95UiScale = 1.0f;
@@ -1055,8 +1057,8 @@ void sb_layout(int fbw, int fbh)
                 g_ra95ExtraRows = DB_RA95_MAX_EXTRA_ROWS;
             g_ra95Pad = g_ra95Height - (400 + 48 * g_ra95ExtraRows);
             g_ra95ViewW = (int)floorf(((float)fbw - 160.0f * g_ra95UiScale)
-                                          / (float)unit);
-            g_ra95ViewH = fbh / unit;
+                                          / (float)g_ra95WorldScale);
+            g_ra95ViewH = fbh / g_ra95WorldScale;
         } else if (s < 1) s = 1;
         if (g_fx.dos_classic && !g_sbRa) {
             while (s > 1 && DB_SCREEN_W * s > fbw) s--;
@@ -1070,8 +1072,14 @@ void sb_layout(int fbw, int fbh)
               ? (float)g_ra95Height * g_ra95UiScale : (float)DB_SCREEN_H * s;
     }
     g_dbX0 = (float)fbw - g_dbW;
-    if (g_fx.dos_classic && !(sb_hud_active()) && !g_sbRa)
+    const bool tdClassic = g_fx.dos_classic && !sb_hud_active() && !g_sbRa;
+    const bool tdLarge = tdClassic && classic_large();
+    if (tdClassic && !tdLarge)
         g_dbX0 = floorf(((float)fbw - 320.0f * g_dbScale) * 0.5f) + sb_td_classic_view_w() * g_dbScale;
+    g_tdWorldScale = tdLarge ? classic_fit_scale(fbh) : g_dbScale;
+    /* rounded up, so that no black line is left beside or under the map */
+    g_tdViewW = tdLarge ? ((int)g_dbX0 + g_tdWorldScale - 1) / g_tdWorldScale : sb_td_classic_view_w();
+    g_tdViewH = tdLarge ? (fbh + g_tdWorldScale - 1) / g_tdWorldScale : 200;
     /* THE DRAWER OFFSET, applied in exactly ONE place so the hit test, the item rects,
        the minimap hotspot, the wheel and the edge-scroll suppression all follow for free
        -- every one of them reads g_dbX0. Gated on the new HUD: the DOS bar shares g_dbX0
@@ -1080,7 +1088,7 @@ void sb_layout(int fbw, int fbh)
         g_dbX0 += (float)g_h6SlideX * g_h6Scale;
     /* Enhanced chrome starts at the viewport top. Any spare height stays below
        the panel; drawing and hit tests share this origin. */
-    g_dbY0 = eh_enabled() ? 0.0f : floorf(((float)fbh - g_dbH) * 0.5f);
+    g_dbY0 = eh_enabled() || tdLarge ? 0.0f : floorf(((float)fbh - g_dbH) * 0.5f);
     g_dbFbw = fbw;
     g_dbFbh = fbh;
     /* A new layout starts every composed HUD surface afresh (hud_compose.h). */

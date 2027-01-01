@@ -180,6 +180,8 @@ targets. The only Tier 2 dependency is SDL2, exactly as the game has.
 | `launcher.c` | main: window, event loop, the screens, starting the game |
 | `lui.c/h` | buttons, checkboxes, the gear, the inset panel, the wrapped scrolling text, the gauge, the scaled blit the module tile draws its emblem with |
 | `lmedia.c/h` | the movies and music: fetch by byte range, check, remove, and the `opencnc3d-media.txt` record |
+| `lown.c/h`, `lownask.c` | the movies and music out of the player's own ISO, BIN, ZIP or MIX files, looked through before anything is downloaded, and the system's window for choosing them (`--media-from <file>` in the headless modes) |
+| `lcursor.h` | the launcher's pointer, part of `launcher.c` |
 | `lmedia_manifest.c` | **generated**, committed: which file sits where on which disc image, with its size and SHA-256 |
 | `lresume.c/h` | Play now: the copy of the launcher that finishes the movies and music while the game runs |
 | `lcheck.c/h` | the installed files against the list they came with |

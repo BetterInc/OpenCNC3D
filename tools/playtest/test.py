@@ -145,6 +145,38 @@ def wishes():
     mcp.stop()
 
 
+def scrolling():
+    """The map moves as fast in a large window as in a small one, and Classic shows more of it."""
+    def speed(verb):
+        out = mcp.verbs(verb)[0]
+        xs = [float(x) for x in re.findall(r'^CAM\|[^|]*\|x=([-\d.]+)', out, re.M)]
+        return (xs[0] - xs[-1]) * 10        # cells per second, over six frames of 1/60
+
+    seen = {}
+    # Elsewhere the desktop may be smaller than the large window.
+    sizes = [(1280, 720), (2560, 1440)] if sys.platform.startswith('linux') else [(1280, 720)]
+    for w, h in sizes:
+        mcp.start_mission('SCG01EA', (w, h))
+        mcp.verbs('tick 300\nscrollspeeds 3 3 3')
+        for mode, name in enumerate(['Classic', 'N64', 'Enhanced']):
+            mcp.verbs('gfxmode %d' % mode)
+            edge = speed('cam 60 50\nedge L 6')
+            push = speed('cam 60 50\nrdown %d %d\nrmove %d %d\nrpush 6' % (w * .4, h / 2, w * .1, h / 2))
+            mcp.verbs('rup %d %d' % (w * .1, h / 2))
+            check('%s at %d rows: the edge and the right button move the map' % (name, h), edge > 5 and push > 5, (edge, push))
+            seen.setdefault(name, []).append((edge, push))
+        mcp.verbs('gfxmode 0\ngfx classic_large 0\ncam 50 50')
+        save('classic-usual-%d' % h, mcp.look()[-1])
+        mcp.verbs('gfx classic_large 1\ncam 50 50')
+        save('classic-larger-%d' % h, mcp.look()[-1])
+        out = mcp.verbs('lclickobj E1:GoodGuy 0')[0]
+        check('the larger Classic view at %d rows: a click finds the soldier' % h, 'type=E1' in out and 'selected' in out, out)
+        mcp.stop()
+    for name, v in seen.items():
+        check('%s: the same speed in every window' % name,
+              all(abs(a - b) < .1 * b for other in v for a, b in zip(other, v[0])), v)
+
+
 def launcher():
     """A new player has the unpacked programs and an empty folder of their own."""
     programs, data = mcp.find_programs(), mcp.find_data('td')
@@ -195,7 +227,7 @@ def launcher():
 
 
 def main():
-    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller, wasd, wishes]
+    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller, wasd, wishes, scrolling]
     if os.environ.get('CI'):
         steps.append(launcher)
     for step in steps:

@@ -329,6 +329,7 @@ enum
      * table so that no index a test reads moves; it is placed in the row by hand, and
      * only while Update is on offer. */
     L_BTN_LAUNCH_INSTALLED,
+    L_BTN_OWN, /* the player's own discs, in the two slots between Install and Quit */
     L_BTN_COUNT
 };
 #define L_BTN_ROW 4 /* how many of the above are the row along the bottom */
@@ -445,6 +446,7 @@ typedef struct
     /* THE FIRST INSTALL, from INSTALL in a folder that holds the launcher and not the
      * game. Its own updater state, made when Install is pressed and gone when the job
      * ends; it holds the folder's lock, and the movies and music job runs under it. */
+    int own_asking;     /* the system's window for choosing files is open */
     int install_offer;  /* this folder holds the launcher and not the game */
     int private_source; /* current local main build; public modules cannot replace it */
     LU_State *fresh;
@@ -465,143 +467,8 @@ typedef struct
     char shot_reason[256];
 } L_App;
 
-/* The exact Enhanced menu CUR00 asset and camera from menu/enhanced_menu_cursor.h.
- * Live presentation uses the same GL triangles/blend modes as the game. The
- * CPU witness raster uses that mesh, UVs, texture and ordered blend operations. */
-typedef struct { float x,y,u,v,c[4]; } L_CurVertex;
-typedef struct {
-    unsigned char *bytes;
-    size_t size;
-    const unsigned char *texture[256], *triangles;
-    int width[256],height[256];
-    unsigned ntex,ntri;
-    GLuint gl[256];
-    unsigned long crc;
-} L_Cursor;
-static L_Cursor l_cursor;
-static unsigned l_cur_u32(const unsigned char *p)
-{ return (unsigned)p[0]|(unsigned)p[1]<<8|(unsigned)p[2]<<16|(unsigned)p[3]<<24; }
-static float l_cur_float(const unsigned char *p)
-{ unsigned n=l_cur_u32(p);float f;memcpy(&f,&n,4);return f; }
-static int l_cursor_load(const char *dir)
-{
-    char path[1200];FILE *f;long size;size_t pos;unsigned i,j,nmesh;
-    snprintf(path,sizeof path,"%s/ecur/ecur.bin",dir);
-    f=fopen(path,"rb");if(!f)return 0;
-    if(fseek(f,0,SEEK_END)||((size=ftell(f))<16)||size>64*1024*1024||fseek(f,0,SEEK_SET)){fclose(f);return 0;}
-    l_cursor.bytes=(unsigned char *)malloc((size_t)size);if(!l_cursor.bytes){fclose(f);return 0;}
-    l_cursor.size=(size_t)size;
-    if(fread(l_cursor.bytes,1,l_cursor.size,f)!=l_cursor.size){fclose(f);goto bad;}fclose(f);
-    if(memcmp(l_cursor.bytes,"ECUR",4)||l_cur_u32(l_cursor.bytes+4)!=1)goto bad;
-    l_cursor.ntex=l_cur_u32(l_cursor.bytes+8);nmesh=l_cur_u32(l_cursor.bytes+12);
-    if(l_cursor.ntex>256||nmesh>256)goto bad;
-    pos=16;
-    for(i=0;i<l_cursor.ntex;i++){
-        size_t bytes;int w,h;if(pos+4>l_cursor.size)goto bad;
-        w=l_cursor.bytes[pos]|l_cursor.bytes[pos+1]<<8;h=l_cursor.bytes[pos+2]|l_cursor.bytes[pos+3]<<8;pos+=4;
-        if(w<1||h<1||w>256||h>256)goto bad;
-        bytes=(size_t)w*h*4;
-        if(bytes>l_cursor.size-pos)goto bad;
-        l_cursor.texture[i]=l_cursor.bytes+pos;l_cursor.width[i]=w;l_cursor.height[i]=h;pos+=bytes;
-    }
-    for(i=0;i<nmesh;i++){
-        unsigned count;int wanted;if(pos+20>l_cursor.size)goto bad;
-        wanted=!memcmp(l_cursor.bytes+pos,"CUR00\0",6);count=l_cur_u32(l_cursor.bytes+pos+16);pos+=20;
-        if(count>100000||(size_t)count*76>l_cursor.size-pos)goto bad;
-        if(wanted){l_cursor.triangles=l_cursor.bytes+pos;l_cursor.ntri=count;}
-        for(j=0;j<count;j++){
-            const unsigned char *t=l_cursor.bytes+pos+(size_t)j*76;int tex=(short)(t[0]|t[1]<<8),k;
-            if(tex< -1||tex>=(int)l_cursor.ntex||(t[2]!=0&&t[2]!=3))goto bad;
-            for(k=0;k<15;k++){float v=l_cur_float(t+4+(k/5)*24+(k%5)*4);if(!(v>-10000000.f&&v<10000000.f))goto bad;}
-        }
-        pos+=(size_t)count*76;
-    }
-    if(pos!=l_cursor.size||!l_cursor.ntri)goto bad;
-    l_cursor.crc=crc32(0,l_cursor.bytes,(uInt)l_cursor.size);
-    return 1;
-bad:free(l_cursor.bytes);memset(&l_cursor,0,sizeof l_cursor);return 0;
-}
-static void l_cursor_vertices(const unsigned char *t,L_CurVertex p[3],float x,float y,float scale)
-{
-    const float unit=40.f*scale/(770.949f*.819152f);int k,c;
-    for(k=0;k<3;k++){
-        const unsigned char *a=t+4+k*24;
-        p[k].x=x+(l_cur_float(a)-16.9984f)*unit;
-        p[k].y=y+((l_cur_float(a+8)-7.00416f)*.819152f-(l_cur_float(a+4)-88.4019f)*.573576f)*unit;
-        p[k].u=l_cur_float(a+12);p[k].v=l_cur_float(a+16);
-        for(c=0;c<4;c++)p[k].c[c]=a[20+c]/255.f;
-    }
-}
-static float l_cursor_edge(const L_CurVertex *a,const L_CurVertex *b,float x,float y)
-{ return (b->x-a->x)*(y-a->y)-(b->y-a->y)*(x-a->x); }
-static int l_cursor_top_left(const L_CurVertex *a,const L_CurVertex *b)
-{ return b->y<a->y||(b->y==a->y&&b->x>a->x); }
-static void l_cursor_cpu(float x,float y)
-{
-    unsigned i;unsigned char *rgba=ls_pixels();int w=ls_width(),h=ls_height();
-    if(!l_cursor.ntri||x<0||y<0||x>=w||y>=h)return;
-    for(i=0;i<l_cursor.ntri;i++){
-        const unsigned char *t=l_cursor.triangles+(size_t)i*76;
-        L_CurVertex p[3],swap;float area,minx,maxx,miny,maxy;int xx,yy,x0,x1,y0,y1,tex=(short)(t[0]|t[1]<<8),k;
-        l_cursor_vertices(t,p,x,y,1.f);area=l_cursor_edge(p,p+1,p[2].x,p[2].y);if(area==0)continue;
-        if(area<0){swap=p[1];p[1]=p[2];p[2]=swap;area=-area;}
-        minx=maxx=p[0].x;miny=maxy=p[0].y;
-        for(k=1;k<3;k++){if(p[k].x<minx)minx=p[k].x;if(p[k].x>maxx)maxx=p[k].x;if(p[k].y<miny)miny=p[k].y;if(p[k].y>maxy)maxy=p[k].y;}
-        x0=(int)minx-1;x1=(int)maxx+1;y0=(int)miny-1;y1=(int)maxy+1;
-        if(x0<0)x0=0;
-        if(y0<0)y0=0;
-        if(x1>=w)x1=w-1;
-        if(y1>=h)y1=h-1;
-        for(yy=y0;yy<=y1;yy++)for(xx=x0;xx<=x1;xx++){
-            float e0=l_cursor_edge(p+1,p+2,xx+.5f,yy+.5f),e1=l_cursor_edge(p+2,p,xx+.5f,yy+.5f),e2=l_cursor_edge(p,p+1,xx+.5f,yy+.5f);
-            float b[3],src[4];unsigned char *d;int c;
-            if(e0<0||(e0==0&&!l_cursor_top_left(p+1,p+2))||e1<0||(e1==0&&!l_cursor_top_left(p+2,p))||e2<0||(e2==0&&!l_cursor_top_left(p,p+1)))continue;
-            b[0]=e0/area;b[1]=e1/area;b[2]=e2/area;
-            for(c=0;c<4;c++)src[c]=p[0].c[c]*b[0]+p[1].c[c]*b[1]+p[2].c[c]*b[2];
-            if(tex>=0){
-                float u=p[0].u*b[0]+p[1].u*b[1]+p[2].u*b[2],v=p[0].v*b[0]+p[1].v*b[1]+p[2].v*b[2];
-                int tx=(int)(u*l_cursor.width[tex]),ty=(int)(v*l_cursor.height[tex]);const unsigned char *sample;
-                if(tx<0)tx=0;
-                if(ty<0)ty=0;
-                if(tx>=l_cursor.width[tex])tx=l_cursor.width[tex]-1;
-                if(ty>=l_cursor.height[tex])ty=l_cursor.height[tex]-1;
-                sample=l_cursor.texture[tex]+((size_t)ty*l_cursor.width[tex]+tx)*4;
-                for(c=0;c<4;c++)src[c]*=sample[c]/255.f;
-            }
-            d=rgba+((size_t)yy*w+xx)*4;
-            for(c=0;c<3;c++){
-                float out=t[2]==3?src[c]*255.f+d[c]:src[c]*src[3]*255.f+d[c]*(1.f-src[3]);
-                int value=(int)(out+.5f);d[c]=(unsigned char)(value>255?255:value<0?0:value);
-            }
-        }
-    }
-}
-static void l_cursor_gl(float x,float y,float scale)
-{
-    unsigned i;const float unit=40.f*scale/(770.949f*.819152f);
-    if(!l_cursor.ntri)return;
-    glEnable(GL_BLEND);glDisable(GL_DEPTH_TEST);glDepthMask(GL_FALSE);glDisable(GL_SCISSOR_TEST);glShadeModel(GL_SMOOTH);
-    for(i=0;i<l_cursor.ntri;i++){
-        const unsigned char *t=l_cursor.triangles+(size_t)i*76;int tex=(short)(t[0]|t[1]<<8),k;
-        glBlendFunc(t[2]==3?GL_ONE:GL_SRC_ALPHA,t[2]==3?GL_ONE:GL_ONE_MINUS_SRC_ALPHA);
-        if(tex>=0){
-            if(!l_cursor.gl[tex]){
-                glGenTextures(1,&l_cursor.gl[tex]);glBindTexture(GL_TEXTURE_2D,l_cursor.gl[tex]);
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-                glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,0x812F);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,0x812F);
-                glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,l_cursor.width[tex],l_cursor.height[tex],0,GL_RGBA,GL_UNSIGNED_BYTE,l_cursor.texture[tex]);
-            }
-            glEnable(GL_TEXTURE_2D);glBindTexture(GL_TEXTURE_2D,l_cursor.gl[tex]);
-        }else glDisable(GL_TEXTURE_2D);
-        glBegin(GL_TRIANGLES);
-        for(k=0;k<3;k++){
-            const unsigned char *p=t+4+k*24;
-            glColor4ub(p[20],p[21],p[22],p[23]);glTexCoord2f(l_cur_float(p+12),l_cur_float(p+16));
-            glVertex2f(x+(l_cur_float(p)-16.9984f)*unit,y+((l_cur_float(p+8)-7.00416f)*.819152f-(l_cur_float(p+4)-88.4019f)*.573576f)*unit);
-        }glEnd();
-    }
-    glEnable(GL_TEXTURE_2D);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);glColor4f(1,1,1,1);
-}
+#include "lcursor.h"
+#include "lown.h"
 
 /* ------------------------------------------------------------------------ *
  * Finding the install.
@@ -1531,6 +1398,14 @@ static void l_m_result(const L_App *a, char *buf, int len)
         snprintf(buf, (size_t)len, "Game installed. Existing movies and music kept.");
     else
         snprintf(buf, (size_t)len, "No movies or music. The gear adds them whenever you like.");
+    if (lown_count() && (a->job_movies || a->job_music)) {
+        const size_t n = strlen(buf);
+        const int got = lm_own_got(a->media);
+        if (got)
+            snprintf(buf + n, (size_t)len - n, " %d files came from your own discs.", got);
+        else
+            snprintf(buf + n, (size_t)len - n, " Nothing came from your own files.");
+    }
 }
 
 /* THE START-UP LINE FOR A RECORD LEFT PENDING: a download that was stopped, failed or
@@ -1660,6 +1535,42 @@ static int l_self_page_only(void)
     return l_self.place.kind == LSELF_PAGE || !l_self.release.name[0];
 }
 
+/* What the screens say of the files the player chose. */
+static void l_own_say(L_App *a)
+{
+    char names[200];
+    lown_names(names, sizeof names);
+    snprintf(a->mstatus, sizeof a->mstatus, "From your own: %s. What is not on them is downloaded.", names);
+}
+
+/* Files dropped on the window, or chosen. Only on the screens that offer it. */
+static int l_own_here(const L_App *a)
+{
+    return !a->m_confirm && (a->view == L_VIEW_INSTALL || a->view == L_VIEW_SETUP || a->view == L_VIEW_SETTINGS);
+}
+
+static void l_own_drop(L_App *a, const char *path)
+{
+    if (!l_own_here(a))
+        return;
+    if (lown_add(path))
+        l_own_say(a);
+    else
+        snprintf(a->mstatus, sizeof a->mstatus, "That could not be read. Use an ISO, BIN, ZIP or MIX file.");
+}
+
+static void l_own_tick(L_App *a)
+{
+    int got;
+    if (!a->own_asking || (got = lown_answer()) == LOWN_ASKING)
+        return;
+    a->own_asking = 0;
+    if (got == LOWN_CHOSEN)
+        l_own_say(a);
+    else if (got == LOWN_NOWINDOW)
+        snprintf(a->mstatus, sizeof a->mstatus, "Drag your ISO or ZIP files onto this window.");
+}
+
 static void l_set_buttons(L_App *a)
 {
     LU_Phase ph = a->up ? lu_phase(a->up) : LU_NOTCONFIGURED;
@@ -1670,7 +1581,7 @@ static void l_set_buttons(L_App *a)
     int i, offering = 0;
     static const char *labels[L_BTN_COUNT] = {"Launch", "Changelog", "Editor", "Quit",
                                               "Close", "", "", "", "X", "X", "X", "X", "X", "", "",
-                                              "Launch"};
+                                              "Launch", "Use own discs"};
 
     for (i = 0; i < L_BTN_COUNT; i++) {
         a->btn[i].x = L_BTN_X0 + i * L_BTN_STEP;
@@ -1684,7 +1595,7 @@ static void l_set_buttons(L_App *a)
         a->btn[i].checked = 0;
         a->btn[i].note = NULL;
     }
-    a->btn[L_BTN_LAUNCH_INSTALLED].hidden = 1;
+    a->btn[L_BTN_LAUNCH_INSTALLED].hidden = a->btn[L_BTN_OWN].hidden = 1;
 
     /* The two ticks. The same rows on Setup and on Settings; only the words
      * differ, because Setup is asking whether to download and Settings is saying
@@ -1703,7 +1614,7 @@ static void l_set_buttons(L_App *a)
         if (a->view == L_VIEW_SETTINGS)
             c->label = i ? "MUSIC" : "MOVIES";
         else
-            c->label = i ? "DOWNLOAD MUSIC" : "DOWNLOAD MOVIES";
+            c->label = lown_count() ? (i ? "MUSIC" : "MOVIES") : i ? "DOWNLOAD MUSIC" : "DOWNLOAD MOVIES";
         c->note = form ? l_m_note(a, i) : NULL;
     }
 
@@ -1885,6 +1796,16 @@ static void l_set_buttons(L_App *a)
                 a->btn[L_BTN_NOTES].label = "Check files";
                 a->btn[L_BTN_NOTES].disabled = l_m_busy(a);
             }
+        }
+        if (!a->m_confirm && a->view != L_VIEW_MODULE_OPTIONS) {
+            LUI_Button *own = &a->btn[L_BTN_OWN];
+            const int one = a->view == L_VIEW_SETTINGS; /* Check files has the other slot */
+            own->x = L_BTN_X0 + (one ? 2 : 1) * L_BTN_STEP;
+            own->y = L_BTN_Y;
+            own->w = one ? L_BTN_W : 2 * L_BTN_W + (L_BTN_STEP - L_BTN_W);
+            own->hidden = 0;
+            own->disabled = a->own_asking || (!a->want_movies && !a->want_music);
+            own->label = one ? "Own discs" : lown_count() ? "Add another disc" : "Use own ISO or ZIP";
         }
     } else if (a->view == L_VIEW_MEDIA_RUN) {
         if (l_m_phase(a) == LM_FAILED && !a->m_running) {
@@ -2276,6 +2197,7 @@ static void l_i_done(L_App *a)
     l_i_stop(a, LM_DONE, "");
     a->i_job = 0;
     l_m_result(a, media, sizeof media);
+    lown_clear();
     snprintf(a->mstatus, sizeof a->mstatus, "Dawn3D v%s is installed. %s", a->version, media);
     a->hot = L_BTN_PLAY;
     l_set_view(a, L_VIEW_MODULES);
@@ -2419,6 +2341,7 @@ static void l_m_tick(L_App *a)
         a->m_running = 0;
         l_m_refresh(a);
         l_m_result(a, a->mstatus, sizeof a->mstatus);
+        lown_clear();
         a->hot = L_BTN_PLAY; /* done: the next thing is to play */
         l_set_view(a, L_VIEW_MODULES);
     } else if (ph == LM_CANCELLED || (ph == LM_FAILED && a->m_cancelling)) {
@@ -2720,8 +2643,8 @@ static void l_draw_media_form(L_App *a)
 
     lui_print_wrapped(&a->surf, a->f6,
                       install ? "This folder holds the launcher but not the game. Install "
-                                "downloads the newest build from opencnc3d.com, then the "
-                                "movies and music ticked below."
+                                "downloads the game, and the movies and music ticked "
+                                "below. Have the discs? Use your own ISO or ZIP."
                       : setup ? "Movies from the 1995 Gold discs, EA's 2007 freeware "
                                 "release. Music from the Covert Operations disc. Add them "
                                 "now, or later with the gear."
@@ -3205,7 +3128,10 @@ static void l_activate(L_App *a, int item)
     }
     /* The movies and music screens give the four slots their own jobs. */
     if (a->view == L_VIEW_SETUP || a->view == L_VIEW_SETTINGS || a->view == L_VIEW_INSTALL) {
-        if (item == L_BTN_PLAY) {
+        if (item == L_BTN_OWN) {
+            a->own_asking = lown_ask();
+            snprintf(a->mstatus, sizeof a->mstatus, "Choose your ISO, BIN, ZIP or MIX files.");
+        } else if (item == L_BTN_PLAY) {
             if (a->m_confirm)
                 l_m_start(a);
             else
@@ -3448,6 +3374,10 @@ static void l_event(L_App *a, const SDL_Event *e)
         a->pressed = -1;
         a->mod_pressed = -1;
         break;
+    case SDL_DROPFILE:
+        l_own_drop(a, e->drop.file);
+        SDL_free(e->drop.file);
+        break;
     case SDL_MOUSEWHEEL:
         /* Only the changelog scrolls. A wheel over the grid used to move text
          * nobody could see, which is how a screen ends up remembering a position
@@ -3680,6 +3610,8 @@ static void l_usage(void)
            "  -- <args>        everything after -- is passed to the game\n"
            "  --check          ask the update host what it has, print it, exit\n"
            "  --update         check and, if there is one, install it. No window.\n");
+    printf("  --media-from <file>   with --media-install or --install-game: take them from your\n"
+           "                   own ISO, BIN, ZIP or MIX first; can be given more than once\n");
     printf("  --media-install movies,music|movies|music|none --dir <folder>\n"
            "                   download or remove the movies and music. No window.\n"
            "  --media-game td|ra --media-add-only\n"
@@ -4869,6 +4801,7 @@ int main(int argc, char **argv)
             snprintf(a.mstatus,sizeof a.mstatus,"%s",
                      a.catalog_error[0]?a.catalog_error:"Catalog unavailable. Reopen browser to retry.");
         l_m_tick(&a);
+        l_own_tick(&a);
         if (l_self_tick(&a)) {
             lu_destroy(a.up); /* the lock on the folder is for the next launcher */
             SDL_DestroyWindow(a.win);

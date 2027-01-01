@@ -614,6 +614,10 @@ extern float g_ra95UiScale;
    only free parameter is a WHOLE-number magnification; anything else would resample
    1995 pixel art. g_dbY0 is where DOS row 0 lands. */
 extern int   g_dbScale;
+/* CLASSIC'S MAP: screen pixels to a 1995 pixel, and how many of those the window shows.
+   In the 1995 view that is the sidebar's own zoom over 240x200; in the larger one the zoom
+   is N64's at the middle of the screen and the map fills the window (sb_layout). */
+extern int   g_tdWorldScale, g_tdViewW, g_tdViewH;
 extern float g_dbX0, g_dbY0, g_dbW, g_dbH;
 enum SbHit {
     SBH_NONE = 0, SBH_ITEM, SBH_UP, SBH_DOWN,
@@ -1137,6 +1141,14 @@ static int sb_td_classic_view_w()
 void sb_layout(int fbw, int fbh);
 
 static int sb_scale(void) { return g_dbScale; }
+
+extern bool g_dos2dRa;
+static int classic_scale(void)  { return g_dos2dRa ? g_ra95WorldScale : g_tdWorldScale; }
+static int classic_view_w(void) { return g_dos2dRa ? g_ra95ViewW : g_tdViewW; }
+static int classic_view_h(void) { return g_dos2dRa ? g_ra95ViewH : g_tdViewH; }
+/* The player's choice of the larger view. The shooting range is laid out for 320x200. */
+static bool classic_large(void) { return g_fx.dos_classic && g_fx.classic_large && !g_sb.GunPlayers; }
+int classic_fit_scale(int fbh);
 
 /* WHERE THE TOP CHROME ENDS, in framebuffer rows. The OPTIONS plate is pinned to g_dbY0
    and is one tab tall, so this is the first row underneath it and the place anything

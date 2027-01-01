@@ -1008,9 +1008,9 @@ void dos2d_scene(int fbw, int fbh)
     g_fbW = fbw; g_fbH = fbh;
     g_laserDrawn = 0;      /* the beams this picture draws, counted by dos2d_draw_lasers */
     sb_layout(fbw, fbh);
-    const int scale = g_dos2dRa ? g_ra95WorldScale : g_dbScale;
-    const int viewW = g_dos2dRa ? g_ra95ViewW : sb_td_classic_view_w();
-    const int viewH = g_dos2dRa ? g_ra95ViewH : 200;
+    const int scale = classic_scale();
+    const int viewW = classic_view_w();
+    const int viewH = classic_view_h();
     /* The map window (winX, winY, the scissor) stays where the bar puts it; the map
        drawn inside it moves by whole screen pixels between two 1995 pixels
        (classic_view_origin), so ox and oy sit up to one 1995 pixel up and left of the
@@ -1049,6 +1049,14 @@ void dos2d_scene(int fbw, int fbh)
             ((mapY+mapH)*24-viewY)*scale - sy);
         glScissor((int)winX+x0, fbh-(int)winY-y1,
                   std::max(0,x1-x0), std::max(0,y1-y0));
+    }
+    if (!g_dos2dRa && classic_large()) {
+        /* and the same for Dawn3D, whose 1995 view never reached past a mission's edge */
+        const int x0 = std::max(0, (g_mapX*24-viewX)*scale - (int)subX);
+        const int y0 = std::max(0, (g_mapY*24-viewY)*scale - (int)subY);
+        const int x1 = std::min(viewW*scale, ((g_mapX+g_mapW)*24-viewX)*scale - (int)subX);
+        const int y1 = std::min(viewH*scale, ((g_mapY+g_mapH)*24-viewY)*scale - (int)subY);
+        glScissor((int)winX+x0, fbh-(int)winY-y1, std::max(0,x1-x0), std::max(0,y1-y0));
     }
     glEnable(GL_TEXTURE_2D);
     if (g_dos2dRa) {

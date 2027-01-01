@@ -43,7 +43,10 @@ GAME_SPLIT_NOINLINE void game_loop_camera_input(SDL_Window* const win, int& tick
         /* the controller's right stick, as far as it is pushed */
         { float px, py; pad_camera(&px, &py); dc += px; dr += py; }
         if (dc != 0.0f || dr != 0.0f)
-            pan_screen_px(dc * KEY_SPEED * camDt, dr * KEY_SPEED * camDt, dw, dh);
+            {
+                const float step = KEY_SPEED * scroll_fit(dh) * camDt;
+                pan_screen_px(dc * step, dr * step, dw, dh);
+            }
 
         /* Edge scroll, suppressed while a middle-drag is in progress so the two do not
            fight each other, and DISARMED until the first real mouse move (the pointer

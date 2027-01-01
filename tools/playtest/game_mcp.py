@@ -65,11 +65,11 @@ class Screen:
     """Linux only: a virtual X display, so that it works without a desktop. On Windows and
     macOS the game draws into a hidden window instead."""
 
-    def __init__(self):
+    def __init__(self, size):
         r, w = os.pipe()
         # Xvfb picks a free display itself and writes its number to the pipe.
         self.proc = subprocess.Popen(
-            ['Xvfb', '-displayfd', str(w), '-screen', '0', '1280x720x24', '+extension', 'GLX',
+            ['Xvfb', '-displayfd', str(w), '-screen', '0', '%dx%dx24' % size, '+extension', 'GLX',
              '-nolisten', 'tcp'], pass_fds=[w], stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         os.close(w)
@@ -101,14 +101,15 @@ class Game:
     real time) or 'mission' (one mission that moves only when a script verb tells it to, so
     runs repeat exactly)."""
 
-    def __init__(self, mode, scenario=None, classic=True, module='td'):
+    def __init__(self, mode, scenario=None, classic=True, module='td',
+                 size=(1280, 720)):
         self.mode = mode
         self.log = []
         self.last = b''
         self.n = 0
         programs, data = find_programs(), find_data(module)
         self.work = pathlib.Path(tempfile.mkdtemp(prefix='opencnc3d-test-'))
-        self.screen = Screen() if sys.platform.startswith('linux') else None
+        self.screen = Screen(size) if sys.platform.startswith('linux') else None
         env = dict(os.environ, SDL_AUDIODRIVER='dummy')
         # Its own empty home, so that a test never touches the player's saves and settings.
         for k in ('HOME', 'XDG_DATA_HOME', 'XDG_CONFIG_HOME', 'APPDATA', 'LOCALAPPDATA',
@@ -123,7 +124,8 @@ class Game:
             cmd += ['--classic'] if classic else []
             cmd += ['--module', module] if module != 'td' else []
         else:
-            cmd = [find_exe(programs, 'cnc_eyes'), '--scen', scenario, '--script', '-']
+            cmd = [find_exe(programs, 'cnc_eyes'), '--scen', scenario, '--script', '-',
+                   '--w', size[0], '--h', size[1]]
             if (data / (scenario + '.pack')).is_file():
                 cmd += ['--pack', scenario + '.pack']
         cmd = [str(c) for c in cmd]
@@ -287,10 +289,10 @@ def start_game(classic=True, module='td'):
     return [g.tail(5), g.picture()]
 
 
-def start_mission(scenario='SCG01EA'):
+def start_mission(scenario='SCG01EA', size=(1280, 720)):
     if not re.fullmatch(r'[A-Za-z0-9]{4,12}', scenario):
         raise ValueError('a scenario is a name such as SCG01EA (GDI 1) or SCB01EA (Nod 1)')
-    g = replace(mode='mission', scenario=scenario)
+    g = replace(mode='mission', scenario=scenario, size=size)
     g.verbs('tick 1')
     return [g.tail(3), g.picture()]
 

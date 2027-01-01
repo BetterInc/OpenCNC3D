@@ -1351,7 +1351,8 @@ int edge_scroll(int mx, int my, int fbw, int fbh, float dt)
     static const int DIR[3][3] = { { 7, 0, 1 }, { 6, -1, 2 }, { 5, 4, 3 } };
     const int dir = DIR[(int)dr + 1][(int)dc + 1];
     if (dc != 0.0f && dr != 0.0f) { dc *= 0.70710678f; dr *= 0.70710678f; }
-    pan_screen_px(dc * EDGE_SPEED * dt, dr * EDGE_SPEED * dt, fbw, fbh);
+    const float step = EDGE_SPEED * scroll_fit(fbh) * dt;
+    pan_screen_px(dc * step, dr * step, fbw, fbh);
     return dir;
 }
 
@@ -1468,7 +1469,8 @@ bool rpush_step(float mc, float mr, int fbw, int fbh, float dt)
         if (dx < 0.0f) tx = -tx;
         if (dy < 0.0f) ty = -ty;
         if (tx == 0.0f && ty == 0.0f) return false;
-        pan_screen_px(tx * PUSH_SPEED * dt, ty * PUSH_SPEED * dt, fbw, fbh);
+        const float step = PUSH_SPEED * scroll_fit(fbh) * dt;
+        pan_screen_px(tx * step, ty * step, fbw, fbh);
         return true;
     }
 }

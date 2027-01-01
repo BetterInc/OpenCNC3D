@@ -116,6 +116,17 @@ void n64_eye(double wx, double wy, double wz,
    whole map layer by the remaining screen pixels makes each step 13 or 14. A camera on a
    whole 1995 pixel, as every `cam X Z` on whole or half cells is, has no remainder and
    draws exactly as before. dos2d_scene, the projection and its inverse all read this. */
+/* THE ZOOM OF CLASSIC'S LARGER VIEW: the whole number of screen pixels to a 1995 pixel
+   that comes nearest to the size N64 and Enhanced give a cell at the middle of the screen,
+   so all three show about as much map and the wheel zooms all three. Never closer than
+   the 1995 view, which fits 200 rows in the window. */
+int classic_fit_scale(int fbh)
+{
+    const double cell = cam_f() * (double)fbh * 0.5 / n64_dist_cells();
+    const int s = (int)floor(cell / 24.0 + 0.5), most = fbh / 200 > 1 ? fbh / 200 : 1;
+    return s < 1 ? 1 : (s > most ? most : s);
+}
+
 void classic_view_origin(int viewW, int viewH, int scale, int* vx, int* vy,
                                 float* subX, float* subY)
 {
@@ -138,9 +149,9 @@ bool project_point_original(float wx, float wy, float wz, int fbw, int fbh,
 {
     if (g_fx.dos_classic) {
         sb_layout(fbw, fbh);
-        const float scale = g_dos2dRa ? (float)g_ra95WorldScale : (float)g_dbScale;
-        const int viewW = g_dos2dRa ? g_ra95ViewW : sb_td_classic_view_w();
-        const int viewH = g_dos2dRa ? g_ra95ViewH : 200;
+        const float scale = (float)classic_scale();
+        const int viewW = classic_view_w();
+        const int viewH = classic_view_h();
         int vx = 0, vy = 0;
         float subX = 0.0f, subY = 0.0f;
         classic_view_origin(viewW, viewH, (int)scale, &vx, &vy, &subX, &subY);
@@ -232,9 +243,9 @@ bool screen_to_world(float col, float row, int fbw, int fbh, float* wx, float* w
 {
     if (g_fx.dos_classic) {
         sb_layout(fbw, fbh);
-        const float scale = g_dos2dRa ? (float)g_ra95WorldScale : (float)g_dbScale;
-        const int viewW = g_dos2dRa ? g_ra95ViewW : sb_td_classic_view_w();
-        const int viewH = g_dos2dRa ? g_ra95ViewH : 200;
+        const float scale = (float)classic_scale();
+        const int viewW = classic_view_w();
+        const int viewH = classic_view_h();
         const float ox = g_dbX0 - viewW * scale;
         int vx = 0, vy = 0;
         float subX = 0.0f, subY = 0.0f;
@@ -493,8 +504,8 @@ void clamp_camera(int fbw, int fbh)
            in source pixels matches the floor used by dos2d_scene exactly and
            avoids a one-pixel strip past the north or west border. */
         sb_layout(fbw, fbh);
-        const int vw = g_dos2dRa ? g_ra95ViewW : sb_td_classic_view_w();
-        const int vh = g_dos2dRa ? g_ra95ViewH : 200;
+        const int vw = classic_view_w();
+        const int vh = classic_view_h();
         /* Red Alert's exported MapCell rectangle includes a one-cell sampling
            collar on each side. Terrain and shroud use it, but a player must
            never scroll the camera into that collar. OriginalMapCell is the
@@ -518,9 +529,10 @@ void clamp_camera(int fbw, int fbh)
            the same picture and loses nothing. */
         float left = g_camX * 24.0f - vw * 0.5f;
         float top  = g_camZ * 24.0f - vh * 0.5f;
-        left = maxX < minX ? (float)minX
+        /* a map smaller than the view stands in the middle of it */
+        left = maxX < minX ? (float)((minX + maxX) / 2)
              : (left < (float)minX ? (float)minX : left > (float)maxX ? (float)maxX : left);
-        top  = maxY < minY ? (float)minY
+        top  = maxY < minY ? (float)((minY + maxY) / 2)
              : (top < (float)minY ? (float)minY : top > (float)maxY ? (float)maxY : top);
         g_camX = (left + vw * 0.5f) / 24.0f;
         g_camZ = (top + vh * 0.5f) / 24.0f;
@@ -528,9 +540,9 @@ void clamp_camera(int fbw, int fbh)
            the floor would draw one pixel past it. Stepped up one float at a time rather
            than by a fixed amount, because a fixed nudge rounds away to nothing once the
            camera is far enough from the origin; a few steps always suffice. */
-        for (int k = 0; k < 16 && floorf(g_camX * 24.0f - vw * 0.5f) < (float)minX; k++)
+        for (int k = 0; k < 16 && maxX >= minX && floorf(g_camX * 24.0f - vw * 0.5f) < (float)minX; k++)
             g_camX = nextafterf(g_camX, 1e30f);
-        for (int k = 0; k < 16 && floorf(g_camZ * 24.0f - vh * 0.5f) < (float)minY; k++)
+        for (int k = 0; k < 16 && maxY >= minY && floorf(g_camZ * 24.0f - vh * 0.5f) < (float)minY; k++)
             g_camZ = nextafterf(g_camZ, 1e30f);
         return;
     }

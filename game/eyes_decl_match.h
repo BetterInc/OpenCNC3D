@@ -153,6 +153,7 @@ static void gp_from_fx(DOPT_Gameplay* g)
     g->colour   = (int)(g_fx.pic_colour + 0.5f);
     g->bars     = (int)(g_fx.hb_mode + 0.5f);
     g->quiet    = g_fx.quiet_queue ? 1 : 0;
+    g->large    = g_fx.classic_large ? 1 : 0;
 }
 
 void opt_apply_gameplay(void* user, const DOPT_Gameplay* g);

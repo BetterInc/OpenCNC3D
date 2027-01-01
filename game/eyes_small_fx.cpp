@@ -277,9 +277,9 @@ void gmw_rip_capture(int fbw, int fbh)
     float cellPx = H / 8.0f;
     float panelX = g_dbW > 0.0f ? sb_panel_x(fbw) : W;
     if (flat) {
-        const float scale = g_dos2dRa ? (float)g_ra95WorldScale : (float)g_dbScale;
-        const int viewW = g_dos2dRa ? g_ra95ViewW : 240;
-        const int viewH = g_dos2dRa ? g_ra95ViewH : 200;
+        const float scale = (float)classic_scale();
+        const int viewW = classic_view_w();
+        const int viewH = classic_view_h();
         mx0 = g_dbX0 - (float)viewW * scale; mx1 = g_dbX0;
         my0 = g_dbY0;                        my1 = g_dbY0 + (float)viewH * scale;
         cellPx = 24.0f * scale;
@@ -475,7 +475,7 @@ void gmw_draw_rip(int fbw, int fbh)
            the new one shake as one surface. */
         float sx, sz;
         shake_offset(&sx, &sz);
-        const float ppc = g_fx.dos_classic ? 24.0f * (float)g_dbScale : W / 24.6f;
+        const float ppc = g_fx.dos_classic ? 24.0f * (float)classic_scale() : W / 24.6f;
         glTranslatef(-sx * ppc, -sz * ppc * 0.7f, 0.0f);
     }
 

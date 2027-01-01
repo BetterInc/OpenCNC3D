@@ -48,6 +48,10 @@ The launcher downloads the game for you and asks what you want:
 | Movies (optional) | about 660 MB |
 | Music (optional) | about 80 MB |
 
+**Have the original discs?** Choose **Use own ISO or ZIP** on the launcher's first screen, or drag
+the files onto it. It takes the movies and music from your ISO, BIN, ZIP or MIX files, and
+downloads only what is not on them. The game itself is still downloaded.
+
 You do not have to wait for the movies and music: press **Play now** and the rest arrives
 while you play. If a file goes missing or breaks later, the launcher can find and repair it:
 press the gear, then **Check files**.
@@ -116,6 +120,9 @@ The game is made for mouse and keyboard; a controller works too. Every key can b
 | E | Select everything on screen |
 | H | Go to your base |
 | Ctrl + 1 to 0, then 1 to 0 | Make a group, select it |
+
+The map moves equally fast on every screen size; **Settings** has the speed. In Classic you see as
+much of the map as in N64. For the view of 1995, switch off **Larger view in Classic** there.
 
 To move the map with **WASD**, switch on **WASD scrolls map** under **Settings > Gameplay**.
 Attack-move is then on Q, stop on F and build again on R.

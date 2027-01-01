@@ -249,6 +249,10 @@ struct FxState {
           next points without a word. ON by default; OFF, every leg is acknowledged. */
     int   quiet_queue;
 
+    /* 0k. CLASSIC'S LARGER VIEW. ON, it shows as much of the map as N64 and Enhanced do and
+          the wheel zooms it; OFF, the 240x200 window of 1995 (classic_large). */
+    int   classic_large;
+
     int   enabled;          /* the master switch. 0 = the chain does not run at all   */
     int   dos_classic;      /* original 320x200 top-down 2D presentation */
 
@@ -1728,6 +1732,8 @@ static const FxParam FX_PARAMS[] = {
 { FXP_STEP,  "pic_colour", "colour", FXO(pic_colour), 0,10,1, "the whole screen, every mode; 0 = grey, 5 = as drawn" },
 { FXP_BOOL,  "quiet_queue", "silent waypoints", FXO(quiet_queue), 0,1,0,
   "units answer the first order of a route only; off = they answer every leg" },
+{ FXP_BOOL,  "classic_large", "larger Classic view", FXO(classic_large), 0,1,0,
+  "Classic shows as much map as N64 and Enhanced; off = the 1995 window" },
 { FXP_BOOL,  "enabled", "post chain", FXO(enabled), 0,1,0,
   "off = the native N64 presentation" },
 { FXP_BOOL,  "dos_classic", "DOS Classic", FXO(dos_classic), 0,1,0,

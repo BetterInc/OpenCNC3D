@@ -252,6 +252,7 @@ static void settings_tabs(DOPT_State *state,const char *prefix){
   for(int which:picture)slide(which);
   v.section=3;em_options(state);slide(DOPT_ES_BARS);assert(state->gp.bars==3);
   dopt_enh_setting(state,DOPT_ES_BARS,2);
+  {const int large=state->gp.large;click(state,EM_SETTING_SEAT-DOPT_ES_LARGE);em_options(state);assert(state->gp.large==!large);}
   v.section=6;em_options(state);const int was=state->gp.quiet;click(state,EM_SETTING_SEAT-DOPT_ES_QUIET);em_options(state);assert(state->gp.quiet==!was);
  }
  v.section=0;printf("ENMENU|%s|settings-tabs|gameplay and audio drawn, sliders to both ends, mouse scheme set three ways, switches toggled, page kept=PASS\n",prefix);
