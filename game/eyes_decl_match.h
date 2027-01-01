@@ -147,6 +147,7 @@ static void gp_from_fx(DOPT_Gameplay* g)
     g->on[DOPT_G_MOUSE]    = fx_mouse_scheme(&g_fx);
     g->on[DOPT_G_RPUSH]    = g_fx.right_drag_scroll ? 1 : 0;
     g->on[DOPT_G_CASHTICK] = g_fx.cash_tick ? 1 : 0;
+    g->on[DOPT_G_WASD]     = g_fx.wasd_scroll ? 1 : 0;
 }
 
 void opt_apply_gameplay(void* user, const DOPT_Gameplay* g);

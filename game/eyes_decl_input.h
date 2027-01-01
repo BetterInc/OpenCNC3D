@@ -87,6 +87,11 @@ static int kb_cfg_code(const char* name) { return (int)SDL_GetKeyFromName(name);
 extern const bool s_kbHooksSet;
 
 const char* kb_reserved(int code, int scancode);
+/* The key a command answers to now. Its own, except that with "WASD scrolls map" on, a
+   command on W, A, S or D moves to the nearest key that is free: by default attack-move to
+   Q, stop to F and rebuild to R. The player's own binding is kept, and is back when the
+   switch goes off. */
+int kb_effective(int cmd);
 /* The command a key gives, or -1. A RESERVED key gives none even when the table names it:
    the page refuses one, but a hand-edited settings file can still say "key.stop Escape",
    and a binding there would shadow the menu key (or a control group) for good. */
@@ -95,6 +100,9 @@ static int kb_command_for(int code)
     for (int k = 0; k < FXK_COUNT; k++)
         if (g_fx.keybind[k] == code)
             return kb_reserved(code, (int)SDL_GetScancodeFromKey((SDL_Keycode)code)) ? -1 : k;
+    if (g_fx.wasd_scroll)
+        for (int k = 0; k < FXK_COUNT; k++)
+            if (kb_effective(k) == code) return k;
     return -1;
 }
 

@@ -200,6 +200,9 @@ void fx_defaults(FxState* s)
        silent runs; the sound gates that measure a silent stretch turn it off by name. */
     s->cash_tick = 1;
 
+    /* OFF: S, A and D keep their orders for anyone who does not ask otherwise. */
+    s->wasd_scroll = 0;
+
     /* 2. NOT COPIED FROM THE FILE (2 of 2). The saved preset says enabled 1 because it
           was saved from a running Enhanced session. The compiled default stays OFF: the
           gates must see the shipped picture, and the GAME turns the chain on for itself

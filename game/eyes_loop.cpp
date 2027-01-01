@@ -32,9 +32,9 @@ GAME_SPLIT_NOINLINE void game_loop_camera_input(SDL_Window* const win, int& tick
         }
         // The launch code owns the keyboard until the strike is sent or cancelled.
         if (ks && !g_gunLaunch.active && !rly_owns_input()) {
-        const bool wasd = gun_game_wasd_pan();
+        const bool wasd = wasd_pans();
         /* Mirror Madness swaps left and right for its victim. */
-        const bool mirror = wasd && ga_mirrored();
+        const bool mirror = gun_game_wasd_pan() && ga_mirrored();
         if (ks[SDL_SCANCODE_LEFT]  || (wasd && ks[SDL_SCANCODE_A])) dc -= mirror ? -1.0f : 1.0f;
         if (ks[SDL_SCANCODE_RIGHT] || (wasd && ks[SDL_SCANCODE_D])) dc += mirror ? -1.0f : 1.0f;
         if (ks[SDL_SCANCODE_UP]    || (wasd && ks[SDL_SCANCODE_W])) dr -= 1.0f;

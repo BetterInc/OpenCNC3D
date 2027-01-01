@@ -2422,7 +2422,7 @@ SCRIPT_VERB_NOINLINE bool script_verbs_08_orderqdump(SCRIPT_VERB_PARAMS)
            default, then the mouse scheme and the drag button. */
         for (int k = 0; k < FXK_COUNT; k++) {
             char now[64], def[64];
-            snprintf(now, sizeof now, "%s", SDL_GetKeyName((SDL_Keycode)g_fx.keybind[k]));
+            snprintf(now, sizeof now, "%s", SDL_GetKeyName((SDL_Keycode)kb_effective(k)));
             snprintf(def, sizeof def, "%s", SDL_GetKeyName((SDL_Keycode)FX_KEYS[k].code));
             printf("KEYS|bind|cmd=%s|key=%s|default=%s\n", FX_KEYS[k].key, now, def);
         }

@@ -662,7 +662,7 @@ GAME_SPLIT_NOINLINE bool game_loop_ev_keydown(const GameOpts* const o, int& exit
                    beats ALT beats SHIFT (conquer.cpp:478-489). */
                 {
                     const SDL_Scancode sc = e.key.keysym.scancode;
-                    if (gun_game_wasd_pan() && (sc == SDL_SCANCODE_W || sc == SDL_SCANCODE_A
+                    if (wasd_pans() && (sc == SDL_SCANCODE_W || sc == SDL_SCANCODE_A
                         || sc == SDL_SCANCODE_S || sc == SDL_SCANCODE_D)) return false;
                     if (!sim_over && !g_optOpen && !fxp_is_open()
                         && sc >= SDL_SCANCODE_1 && sc <= SDL_SCANCODE_0) {

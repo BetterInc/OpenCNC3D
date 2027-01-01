@@ -199,6 +199,7 @@ void opt_apply_gameplay(void* user, const DOPT_Gameplay* g)
                                      ? FX_MOUSE_COUNT - 1 : g->on[DOPT_G_MOUSE]);
     g_fx.right_drag_scroll = g->on[DOPT_G_RPUSH];
     g_fx.cash_tick         = g->on[DOPT_G_CASHTICK];
+    g_fx.wasd_scroll       = g->on[DOPT_G_WASD];
 }
 
 /* THE DISPLAY ROWS: the window is switched only when the mode or the size actually
@@ -471,6 +472,7 @@ void opt_reset_visuals(void* user, DOPT_Visuals* v, int mode)
     memcpy(d.keybind, g_fx.keybind, sizeof d.keybind);
     d.right_drag_scroll     = g_fx.right_drag_scroll;
     d.cash_tick             = g_fx.cash_tick;
+    d.wasd_scroll           = g_fx.wasd_scroll;
     d.display_mode          = g_fx.display_mode;
     d.res_w                 = g_fx.res_w;
     d.res_h                 = g_fx.res_h;

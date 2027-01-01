@@ -2847,6 +2847,15 @@ static bool gun_game_wasd_pan()
     return g_sb.GunPlayers && !g_editOn && !g_freeCam
         && !(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI | KMOD_ALT));
 }
+/* W A S D MOVE THE MAP: always in a Gun Game, and elsewhere when the Gameplay page's switch
+   asks for it. Not in the editor or the free cam, which fly on those keys, and not with
+   Ctrl, Cmd or Alt held, because then it is a shortcut. */
+static bool wasd_pans()
+{
+    return gun_game_wasd_pan()
+        || (g_fx.wasd_scroll && !g_sb.GunPlayers && !g_editOn && !g_freeCam
+            && !(SDL_GetModState() & (KMOD_CTRL | KMOD_GUI | KMOD_ALT)));
+}
 /* The banded texture reads (gl_readback.h) keep the whole reads while the editor is open,
    which rebuilds the ground and the sea on every frame; declared there, answered here. */
 static bool gl_readback_editor_open(void) { return g_editOn; }

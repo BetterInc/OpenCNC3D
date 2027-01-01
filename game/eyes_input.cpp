@@ -463,6 +463,40 @@ const char* kb_reserved(int code, int scancode)
     }
 }
 
+static bool kb_is_wasd(int scancode)
+{
+    return scancode == SDL_SCANCODE_W || scancode == SDL_SCANCODE_A
+        || scancode == SDL_SCANCODE_S || scancode == SDL_SCANCODE_D;
+}
+
+int kb_effective(int cmd)
+{
+    const int own = g_fx.keybind[cmd];
+    if (!g_fx.wasd_scroll || !kb_is_wasd((int)SDL_GetScancodeFromKey((SDL_Keycode)own))) return own;
+    /* Handed out in a fixed order, each to the first key here that no command holds. */
+    static const SDL_Scancode from[4] = { SDL_SCANCODE_A, SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_W };
+    static const SDL_Scancode spare[] = { SDL_SCANCODE_Q, SDL_SCANCODE_F, SDL_SCANCODE_R, SDL_SCANCODE_V,
+        SDL_SCANCODE_E, SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_J, SDL_SCANCODE_K,
+        SDL_SCANCODE_L };
+    size_t next = 0;
+    for (int i = 0; i < 4; i++) {
+        const int held = (int)SDL_GetKeyFromScancode(from[i]);
+        bool used = false;
+        for (int k = 0; k < FXK_COUNT; k++) used = used || g_fx.keybind[k] == held;
+        if (!used) continue;
+        for (; next < sizeof spare / sizeof spare[0]; next++) {
+            const int code = (int)SDL_GetKeyFromScancode(spare[next]);
+            bool taken = code == SDLK_UNKNOWN || kb_reserved(code, (int)spare[next]) != NULL;
+            for (int k = 0; k < FXK_COUNT; k++) taken = taken || g_fx.keybind[k] == code;
+            if (!taken) break;
+        }
+        if (next == sizeof spare / sizeof spare[0]) return own;
+        if (held == own) return (int)SDL_GetKeyFromScancode(spare[next]);
+        next++;
+    }
+    return own;
+}
+
 /* Bind a command to a key: refused for a reserved key, and a key another command already
    holds SWAPS with it, so no command is ever left without a key by surprise and no key
    ever answers two. Writes g_fx, which the settings sync then saves on the way out of the
@@ -473,13 +507,14 @@ int kb_assign(int cmd, int code, int scancode, char* msg, int msglen)
     if (cmd < 0 || cmd >= FXK_COUNT) { if (msg) snprintf(msg, msglen, "no such command"); return 0; }
     snprintf(name, sizeof name, "%s", SDL_GetKeyName((SDL_Keycode)code));
     const char* why = kb_reserved(code, scancode);
+    if (!why && g_fx.wasd_scroll && kb_is_wasd(scancode)) why = "W, A, S and D scroll the map";
     if (why) {
         if (msg) snprintf(msg, msglen, "%s not changed: %s", FX_KEYS[cmd].label, why);
         printf("KEYS|refused|cmd=%s|key=%s|%s\n", FX_KEYS[cmd].key, name, why);
         fflush(stdout);
         return 0;
     }
-    const int old = g_fx.keybind[cmd], other = kb_command_for(code);
+    const int old = kb_effective(cmd), other = kb_command_for(code);
     if (other == cmd) {
         if (msg) snprintf(msg, msglen, "%s is already %s", FX_KEYS[cmd].label, name);
         return 1;
@@ -506,7 +541,7 @@ const char* kb_hook_key(int cmd)
 {
     static char name[64];
     if (cmd < 0 || cmd >= FXK_COUNT) return "";
-    snprintf(name, sizeof name, "%s", SDL_GetKeyName((SDL_Keycode)g_fx.keybind[cmd]));
+    snprintf(name, sizeof name, "%s", SDL_GetKeyName((SDL_Keycode)kb_effective(cmd)));
     return name;
 }
 

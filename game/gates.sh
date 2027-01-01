@@ -11835,8 +11835,8 @@ if [ "$GPRC" != "0" ] || [ "$ADRC" != "0" ]; then
   bad "G143 the Gameplay page: a run failed (page exit $GPRC, advanced exit $ADRC)"
 elif [ "${GPPAGE:-0}" != "1" ]; then
   bad "G143 the Gameplay page: clicking Gameplay on the pause menu did not land on page 7 [$GP1]. 7 is DOPT_PAGE_GAMEPLAY, APPENDED after CONFIRM so that ADVANCED, SOUND, CHEATS and CONFIRM keep 3, 4, 5 and 6, which four gates in this file match as literals"
-elif [ "${GPRECTS:-0}" != "4" ]; then
-  bad "G143 the Gameplay page: the page answered with $GPRECTS distinct rectangles, want 4 (three checkbox rows and OK). Fewer means a control has no rectangle and no click can reach it"
+elif [ "${GPRECTS:-0}" != "5" ]; then
+  bad "G143 the Gameplay page: the page answered with $GPRECTS distinct rectangles, want 5 (four checkbox rows and OK). Fewer means a control has no rectangle and no click can reach it"
 elif [ "${GPOVER:-99}" != "0" ]; then
   bad "G143 the Gameplay page: $GPOVER pairs of controls share a pixel. A row through the OK button makes OK partly unclickable"
 elif [ "${GPOUT:-99}" != "0" ]; then
@@ -17794,8 +17794,8 @@ if [ "$GRC" != "0" ]; then
   bad "G232 Reset to defaults: a run failed (GRC=$GRC). Nothing below was measured"
 elif [ "${G232BEFORE:-0}" -lt 40 ]; then
   bad "G232 Reset to defaults: the storm only moved $G232BEFORE dials off their defaults (want >=40). The gate cannot go red on a reset that does nothing, so this is the gate failing and not the button"
-elif [ "$G232KEEP" != "cash_tick display_mode enabled mouse_scheme res_h res_w right_drag_scroll " ]; then
-  bad "G232 Reset to defaults: $G232AFTER dials still stand off their defaults after the press and they are [$G232KEEP], want exactly [cash_tick display_mode enabled mouse_scheme res_h res_w right_drag_scroll ]. More than those means the reset does not cover the whole picture; FEWER means it has reached something that is not a picture at all -- the two input switches are the player's mouse and the credit tick is a sound, and the Visuals screen writes the preset on the way out, so clearing them rewrites the player's choice on disc"
+elif [ "$G232KEEP" != "cash_tick display_mode enabled mouse_scheme res_h res_w right_drag_scroll wasd_scroll " ]; then
+  bad "G232 Reset to defaults: $G232AFTER dials still stand off their defaults after the press and they are [$G232KEEP], want exactly [cash_tick display_mode enabled mouse_scheme res_h res_w right_drag_scroll wasd_scroll ]. More than those means the reset does not cover the whole picture; FEWER means it has reached something that is not a picture at all -- the two input switches are the player's mouse and the credit tick is a sound, and the Visuals screen writes the preset on the way out, so clearing them rewrites the player's choice on disc"
 elif [ "${G232DISP:-0}" != "1" ] || ! echo "$G232DISPLAST" | grep -q 'DISPLAY|deferred|mode=0|'; then
   bad "G232 Reset to defaults: the window was touched by the press ($G232DISP DISPLAY| lines, last [$G232DISPLAST], want exactly 1, the Windowed click, reading mode=0). The display is a Global row above the graphics mode tabs; Reset resets the mode the tabs point at and must leave the window where the player put it"
 elif [ "$G232OK" != "1" ]; then

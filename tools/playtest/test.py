@@ -89,6 +89,32 @@ def controller():
     mcp.stop()
 
 
+def wasd():
+    """With "WASD scrolls map" on, the orders on those keys move to keys that are free."""
+    mcp.start_mission('SCG01EA')
+    mcp.verbs('tick 300')
+
+    def keys():
+        return dict(re.findall(r'KEYS\|bind\|cmd=(\w+)\|key=([^|]*)', mcp.verbs('keys')[0]))
+
+    before = keys()
+    check('WASD off: the usual keys', [before.get(k) for k in ('attackmove', 'stop', 'rebuild')] == ['A', 'S', 'D'], before)
+    mcp.verbs('gfx wasd_scroll 1')
+    on = keys()
+    check('WASD on: attack-move, stop and rebuild have a key of their own',
+          [on.get(k) for k in ('attackmove', 'stop', 'rebuild')] == ['Q', 'F', 'R'], on)
+    check('WASD on: no key does two things', len(set(on.values())) == len(on), on)
+    check('WASD on: the other keys stay', {k for k in on if on[k] != before[k]} == {'attackmove', 'stop', 'rebuild'}, on)
+    for name, answer in [('Q', 'attackmove'), ('F', 'stop'), ('R', 'rebuild'), ('E', 'selectview')]:
+        out = mcp.verbs('keypress ' + name)[0]
+        check('WASD on: %s is %s' % (name, answer), 'cmd=' + answer in out, out[-2000:])
+    out = mcp.verbs('keybind guard S')[0]
+    check('WASD on: a command cannot take S', 'KEYBIND|refused' in out, out[-2000:])
+    mcp.verbs('gfx wasd_scroll 0')
+    check('WASD off again: the usual keys are back', keys() == before, keys())
+    mcp.stop()
+
+
 def launcher():
     """A new player has the unpacked programs and an empty folder of their own."""
     programs, data = mcp.find_programs(), mcp.find_data('td')
@@ -139,7 +165,7 @@ def launcher():
 
 
 def main():
-    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller]
+    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller, wasd]
     if os.environ.get('CI'):
         steps.append(launcher)
     for step in steps:

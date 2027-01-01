@@ -56,6 +56,13 @@ jobs:
           IMAGE: ${{ matrix.image }}
         run: tools/linux/package-all.sh "$IMAGE"
 
+      - name: Test that the launcher can update itself
+        if: matrix.name
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy libsdl2-dev libcurl4-openssl-dev zlib1g-dev
+          tests/self/run.sh
+
       - name: Name the artifact
         id: name
         if: always()

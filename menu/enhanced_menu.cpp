@@ -867,7 +867,7 @@ void visuals(DOPT_State *st){
   setrange(st,DOPT_ES_SCROLLPUSH,"Right-button drag",56,y0+2*dy,424,false);
   setrange(st,DOPT_ES_SCROLLGRAB,"Middle-button drag",56,y0+3*dy,424,false);
   schemerow(st,536,v.compact?210:214);
-  for(int i=1;i<DOPT_G_TOGGLES;i++){Seat &q=add(EM_GAMEPLAY_SEAT-i,dopt_gp_label(i),536,v.compact?238+i*46:244+i*52,424,36,CHECK);q.action=GPCHECK;q.arg=i;q.value=st->gp.on[i];q.active=false;}
+  for(int i=1;i<DOPT_G_TOGGLES;i++){Seat &q=add(EM_GAMEPLAY_SEAT-i,dopt_gp_label(i),536,v.compact?244+i*36:250+i*46,424,36,CHECK);q.action=GPCHECK;q.arg=i;q.value=st->gp.on[i];q.active=false;}
   langrow(536,v.compact?400:430);
  }else if(v.section==7&&keyhooks){
   keyspage();
@@ -931,7 +931,7 @@ extern "C" void em_options(DOPT_State *st){
  }else if(st->page==DOPT_PAGE_GAMEPLAY){
   well("INPUT",38,110,460,v.h-228);well("FEEDBACK",518,110,460,v.h-228);
   schemerow(st,56,170);
-  for(int i=1;i<DOPT_G_TOGGLES;i++){Seat &q=opt(st,i,dopt_gp_label(i),i==2?536:56,i==1?266:202,424,36,CHECK);q.value=st->gp.on[i];q.active=false;}
+  for(int i=1;i<DOPT_G_TOGGLES;i++){Seat &q=opt(st,i,dopt_gp_label(i),i==DOPT_G_CASHTICK?536:56,i==DOPT_G_CASHTICK?202:i==1?266:330,424,36,CHECK);q.value=st->gp.on[i];q.active=false;}
   optback(st,38);opt(st,DOPT_G_OK,"OK",758,v.h-86,220);
  }else if(st->page==DOPT_PAGE_ADVANCED){visuals(st);
  }else if(st->page==DOPT_PAGE_SLOTS){

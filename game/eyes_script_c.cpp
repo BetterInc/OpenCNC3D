@@ -1665,12 +1665,13 @@ SCRIPT_VERB_NOINLINE bool script_verbs_24_optvis(SCRIPT_VERB_PARAMS)
         /* cash= sits BEFORE fx_enabled= and never at the end: box= is extracted anchored
            to the end of the line, so a field appended after it would break that read. */
         printf("OPTGP|page=%d|scheme=%d|fx_scheme=%d|push=%d|fx_push=%d|cash=%d|fx_cash=%d"
-               "|fx_enabled=%d"
+               "|wasd=%d|fx_wasd=%d|fx_enabled=%d"
                "|head=%d|headrect=%d,%d %dx%d|box=%d..%d,%d..%d\n",
                g_optState.page,
                g_optState.gp.on[DOPT_G_MOUSE], fx_mouse_scheme(&g_fx),
                g_optState.gp.on[DOPT_G_RPUSH], g_fx.right_drag_scroll,
                g_optState.gp.on[DOPT_G_CASHTICK], g_fx.cash_tick,
+               g_optState.gp.on[DOPT_G_WASD], g_fx.wasd_scroll,
                g_fx.enabled, head, hx, hy, hw, hh,
                DOPT_V_X, DOPT_V_X + DOPT_V_W - 1, DOPT_V_Y, DOPT_V_Y + DOPT_V_H - 1);
         if (g_optState.page == DOPT_PAGE_GAMEPLAY) {
