@@ -1,7 +1,6 @@
 /* eyes_all.cpp -- every part of the game view as one unit, for the programs that include
    it whole (iOS and two test harnesses). The normal builds compile the files of
    eyes_sources.txt one by one. Keep the two lists the same. */
-#include "cnc_eyes.cpp"
 #include "eyes_globals.cpp"
 #include "eyes_audio.cpp"
 #include "eyes_base.cpp"
@@ -95,3 +94,4 @@
 #include "eyes_water.cpp"
 #include "eyes_water_surface.cpp"
 #include "eyes_weather.cpp"
+#include "cnc_eyes.cpp"
