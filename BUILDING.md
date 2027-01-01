@@ -186,6 +186,10 @@ To make a release, set the number in `VERSION` and publish a GitHub release whos
 number, such as `v0.9.12`. The same workflow then builds and tests everything, and attaches
 the packages and their SHA-256 sums to the release.
 
+A release that is not the original author's has its own ending after a `+`, such as
+`0.9.12+betterinc.1`. The launcher ignores the ending when it looks for the game data of
+0.9.12. Multiplayer does compare it, so two different builds cannot join one match.
+
 The renderer is the heavy step. Its files are listed in `game/eyes_sources.txt`, those of the
 menu and game program in `app/oc3d_sources.txt`. Every build on Linux, Windows and macOS
 reads these lists, so a new file is added there and nowhere else (one of the launcher in

@@ -50,7 +50,8 @@ case "$1" in
     # It exists so tools/win/build-win.sh can stamp the resource from the VERSION file
     # rather than from a number typed a second time into the .rc, which is the same rule
     # the menu plate already follows through --header.
-    echo "$base" | awk -F. '{ printf "%d,%d,%d,0\n", $1, $2, $3 }'
+    # Only the numbers: a "+name.1" after them, for a build by someone else, is left out.
+    echo "${base%%+*}" | awk -F. '{ printf "%d,%d,%d,0\n", $1, $2, $3 }'
     exit 0
     ;;
 esac
