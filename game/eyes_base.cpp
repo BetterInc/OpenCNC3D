@@ -334,6 +334,10 @@ void ev_cb(const EventCallbackStruct& e)
 {
     switch (e.EventType) {
     case CALLBACK_EVENT_SOUND_EFFECT: {
+        if (g_amqHush > 0) {     /* a waypoint reached is no news (amq_issue) */
+            printf("QUEUE|hush|%s\n", e.SoundEffect.SoundEffectName);
+            return;
+        }
         g_sfxAsked++;
         char ra_name[sizeof e.SoundEffect.SoundEffectName + 1];
         memcpy(ra_name, e.SoundEffect.SoundEffectName,

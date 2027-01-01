@@ -662,8 +662,13 @@ void dos2d_selection(const CNCObjectStruct& o, int px, int py,
                             float ox, float oy, int scale)
 {
     const bool selected = (o.IsSelectedMask & dos2d_player_mask()) != 0;
-    if (!selected && !(g_hbHovId >= 0 && o.ID == g_hbHovId && hb_show_mode() != HB_MODE_OFF
-                       && (int)o.Type == dll_type_of((ObjKind)g_hbHovKind))) return;
+    if (!selected) {
+        const bool hovered = g_hbHovId >= 0 && o.ID == g_hbHovId
+                          && (int)o.Type == dll_type_of((ObjKind)g_hbHovKind);
+        const bool mortal = o.Type == INFANTRY || o.Type == UNIT || o.Type == AIRCRAFT
+                         || o.Type == BUILDING || o.Type == VESSEL;
+        if (!mortal || !hb_should_show(o.Strength, o.MaxStrength, hovered ? 1 : 0)) return;
+    }
     const int w = std::max(4,std::min(192,(int)o.DimensionX));
     const int h = std::max(4,std::min(192,(int)o.DimensionY));
     if (o.Type == INFANTRY) py -= 6;

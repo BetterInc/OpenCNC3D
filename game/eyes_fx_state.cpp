@@ -203,6 +203,9 @@ void fx_defaults(FxState* s)
     /* OFF: S, A and D keep their orders for anyone who does not ask otherwise. */
     s->wasd_scroll = 0;
 
+    s->pic_bright = s->pic_contrast = s->pic_colour = FX_PIC_MID;
+    s->quiet_queue = 1;
+
     /* 2. NOT COPIED FROM THE FILE (2 of 2). The saved preset says enabled 1 because it
           was saved from a running Enhanced session. The compiled default stays OFF: the
           gates must see the shipped picture, and the GAME turns the chain on for itself

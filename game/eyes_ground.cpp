@@ -819,7 +819,8 @@ int hb_should_show(int strength, int maxstrength, int selected)
         return 0;
     if (selected)
         return 1;
-    return mode == HB_MODE_DAMAGED_TOO && strength < maxstrength;
+    return mode == HB_MODE_ALWAYS
+        || (mode == HB_MODE_DAMAGED_TOO && strength < maxstrength);
 }
 
 /* One bar. Screen-space pixels, y down; the caller has an ortho pixel projection up

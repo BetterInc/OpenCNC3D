@@ -115,6 +115,36 @@ def wasd():
     mcp.stop()
 
 
+def wishes():
+    """Health bars on everything, and a route of several points without a word on the way."""
+    mcp.start_mission('SCG01EA')
+    mcp.verbs('tick 300')
+
+    def bars(mode):
+        out = mcp.verbs('gfx hb_mode %d\nhbdump' % mode)[0]
+        return re.findall(r'^HB\|.*', out, re.M)
+
+    none, chosen, always = bars(0), bars(1), bars(3)
+    check('health bars: off, selected and always', not none and len(always) > len(chosen), (none, chosen, always))
+    check('health bars: always shows unhurt units too', any('ratio=0x100' in b and 'sel=0' in b for b in always), always)
+    bars(1)
+
+    def route(quiet):
+        out = mcp.verbs('\n'.join(['gfx enabled 1', 'gfx quiet_queue %d' % quiet, 'lclickobj E1:GoodGuy 0',
+                                   'actcell 56 52 s', 'actcell 54 52 s', 'actcell 57 54 s']))[0]
+        for _ in range(8):
+            out += '\n' + mcp.verbs('tick 60')[0]
+        return re.findall(r'^QUEUE\|.*', out, re.M)
+
+    for name, quiet, held in (('off', 0, 0), ('on', 1, 2)):
+        lines = route(quiet)
+        check('silent waypoints %s: the soldier goes to all three points' % name,
+              sum(l.startswith('QUEUE|issue') for l in lines) == 3, lines)
+        check('silent waypoints %s: %d answers held back' % (name, held),
+              sum(l.startswith('QUEUE|hush') for l in lines) == held, lines)
+    mcp.stop()
+
+
 def launcher():
     """A new player has the unpacked programs and an empty folder of their own."""
     programs, data = mcp.find_programs(), mcp.find_data('td')
@@ -165,7 +195,7 @@ def launcher():
 
 
 def main():
-    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller, wasd]
+    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller, wasd, wishes]
     if os.environ.get('CI'):
         steps.append(launcher)
     for step in steps:

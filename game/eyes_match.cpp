@@ -200,6 +200,11 @@ void opt_apply_gameplay(void* user, const DOPT_Gameplay* g)
     g_fx.right_drag_scroll = g->on[DOPT_G_RPUSH];
     g_fx.cash_tick         = g->on[DOPT_G_CASHTICK];
     g_fx.wasd_scroll       = g->on[DOPT_G_WASD];
+    g_fx.pic_bright        = (float)g->bright;
+    g_fx.pic_contrast      = (float)g->contrast;
+    g_fx.pic_colour        = (float)g->colour;
+    g_fx.hb_mode           = (float)g->bars;
+    g_fx.quiet_queue       = g->quiet;
 }
 
 /* THE DISPLAY ROWS: the window is switched only when the mode or the size actually
@@ -473,6 +478,12 @@ void opt_reset_visuals(void* user, DOPT_Visuals* v, int mode)
     d.right_drag_scroll     = g_fx.right_drag_scroll;
     d.cash_tick             = g_fx.cash_tick;
     d.wasd_scroll           = g_fx.wasd_scroll;
+    /* (the Settings screen puts these back itself, where they are shown) */
+    d.pic_bright            = g_fx.pic_bright;
+    d.pic_contrast          = g_fx.pic_contrast;
+    d.pic_colour            = g_fx.pic_colour;
+    d.hb_mode               = g_fx.hb_mode;
+    d.quiet_queue           = g_fx.quiet_queue;
     d.display_mode          = g_fx.display_mode;
     d.res_w                 = g_fx.res_w;
     d.res_h                 = g_fx.res_h;

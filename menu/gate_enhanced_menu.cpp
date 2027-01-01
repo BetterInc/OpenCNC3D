@@ -242,6 +242,18 @@ static void settings_tabs(DOPT_State *state,const char *prefix){
    for(int i=1;i<DOPT_G_TOGGLES;i++){const int was=state->gp.on[i],before=tabgp;click(state,EM_GAMEPLAY_SEAT-i);em_options(state);assert(state->gp.on[i]!=was&&tabgp==before+1);}
   }
  }
+ /* THE PLAYERS' WISHES: the picture's three sliders on Display, the health bars on Interface, the silent waypoints on Audio, and Reset for each. */
+ {const int picture[3]={DOPT_ES_BRIGHT,DOPT_ES_CONTRAST,DOPT_ES_COLOUR};const char *const shot[7]={"display","","effects","interface","","","audio"};
+  for(int w:{720,480})for(int tab:{0,2,3,6}){v.section=tab;state->vis.hdr=w==480?2:0;SDL_SetWindowSize(SDL_GL_GetCurrentWindow(),1280,720);em_options(state);em_viewport(1280,720);check_seats();
+   assert(em_write_shot((shotdir+"/"+prefix+(w==720?"-wishes-":"-hdr-wishes-")+shot[tab]+".png").c_str(),1280,720));}
+  state->vis.hdr=0;v.section=0;em_options(state);
+  auto slide=[&](int which){for(int f:{1000,0,1000}){const int before=tabgp;click(state,EM_SETTING_SEAT-which,f);em_options(state);
+   assert(dopt_enh_setting_value(state,which)==(f?dopt_enh_setting_max(which):0));if(f!=1000)assert(tabgp>before);}};
+  for(int which:picture)slide(which);
+  v.section=3;em_options(state);slide(DOPT_ES_BARS);assert(state->gp.bars==3);
+  dopt_enh_setting(state,DOPT_ES_BARS,2);
+  v.section=6;em_options(state);const int was=state->gp.quiet;click(state,EM_SETTING_SEAT-DOPT_ES_QUIET);em_options(state);assert(state->gp.quiet==!was);
+ }
  v.section=0;printf("ENMENU|%s|settings-tabs|gameplay and audio drawn, sliders to both ends, mouse scheme set three ways, switches toggled, page kept=PASS\n",prefix);
  keys_page(state,prefix);
 }

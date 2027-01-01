@@ -829,6 +829,7 @@ int game_visuals_open(SDL_Window* win, const char* dospack, const char* shot)
             if (*shot) game_grab_png(shot, dw, dh);
             break;                       /* "" means one frame and no file: see cnc_game.h */
         }
+        picture_before_swap(win);
         SDL_GL_SwapWindow(win);
         SDL_Delay(TITLE_SCREEN_FRAME_MS);
     }
@@ -953,6 +954,7 @@ int game_load_menu_open(SDL_Window* win, const char* dospack, const char* shot)
             if (*shot) game_grab_png(shot, dw, dh);
             break;
         }
+        picture_before_swap(win);
         SDL_GL_SwapWindow(win);
         SDL_Delay(TITLE_SCREEN_FRAME_MS);
     }
@@ -1078,6 +1080,7 @@ int game_notice_open(SDL_Window* win, const char* dospack, const char* caption,
             if (*shot) game_grab_png(shot, dw, dh);
             break;
         }
+        picture_before_swap(win);
         SDL_GL_SwapWindow(win);
         SDL_Delay(TITLE_SCREEN_FRAME_MS);
     }

@@ -110,6 +110,9 @@ typedef struct DMS {
     const struct MP_State* browser;
 } DMS;
 
+/* Called with the window just before each of the menu's frames is shown, or NULL. The game
+   puts the player's brightness, contrast and colour over the frame here. */
+extern void (*dms_before_swap)(SDL_Window* win);
 int  dms_open(DMS* s, SDL_Window* win, const DMS_Config* cfg, char* err, int errlen);
 int  dms_logo(DMS* s);         /* 1 played/skipped, 0 the window was closed */
 int  dms_intro(DMS* s);        /* the same, for the Intro & Sneak Peek button */

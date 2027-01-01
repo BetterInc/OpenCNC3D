@@ -512,8 +512,9 @@ extern int g_hbOn;
        HB_MODE_OFF          nothing carries a bar, whatever is selected
        HB_MODE_SELECTED     selected only -- the vanilla DOS default (special.h:75
                             HB_SELECTED)
-       HB_MODE_DAMAGED_TOO  selected OR below full health -- the remaster's HB_DAMAGED,
-                            what this module has always drawn, and the default
+       HB_MODE_DAMAGED_TOO  selected OR below full health -- the remaster's HB_DAMAGED
+       HB_MODE_ALWAYS       everything on screen, asked for by players (an enemy's pip
+                            row stays hidden: hb_pips_wanted)
    It was a compile-time 0/1, so neither the strict default nor an off position was
    reachable from inside the game, which is what both of the reports against this rule
    come down to. The third position keeps the name HB_MODE_DAMAGED_TOO so that the
@@ -529,11 +530,11 @@ extern int g_hbOn;
    OFF REACHES THE PIP ROW TOO, because both strips ask this one function. That coupling
    is deliberate: a pip row hovering beside no health bar
    reads as a bug. --nohb is the older switch and still gates the health bars alone. */
-enum { HB_MODE_OFF = 0, HB_MODE_SELECTED = 1, HB_MODE_DAMAGED_TOO = 2 };
+enum { HB_MODE_OFF = 0, HB_MODE_SELECTED = 1, HB_MODE_DAMAGED_TOO = 2, HB_MODE_ALWAYS = 3 };
 
 /* ONE READ OF THE DIAL, and it clamps. Every supported path into g_fx.hb_mode already
    bounds it -- the panel slider, the gfx script verb and the cfg loader all go through
-   fx_quant against the row's own 0..2 -- so the clamp is for a value that arrives some
+   fx_quant against the row's own 0..3 -- so the clamp is for a value that arrives some
    other way, where falling off the end of the range must not silently mean "draw none".
    g_fx comes from fx_state.h, which the one translation unit that includes this header
    includes well above it; shatter_mod.h reaches it the same way. */
@@ -541,7 +542,7 @@ static int hb_show_mode(void)
 {
     float m = g_fx.hb_mode;
     if (m < (float)HB_MODE_OFF)         m = (float)HB_MODE_OFF;
-    if (m > (float)HB_MODE_DAMAGED_TOO) m = (float)HB_MODE_DAMAGED_TOO;
+    if (m > (float)HB_MODE_ALWAYS)      m = (float)HB_MODE_ALWAYS;
     return (int)(m + 0.5f);
 }
 

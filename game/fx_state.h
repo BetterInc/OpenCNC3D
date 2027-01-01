@@ -238,6 +238,17 @@ struct FxState {
           way. Input, so it lives on the Gameplay page beside the switches above. */
     int   wasd_scroll;
 
+    /* 0i. THE PLAYER'S OWN PICTURE, the same in every mode: brightness, contrast and
+          colour, 0 to 10 with FX_PIC_MID leaving the picture alone (eyes_picture.cpp).
+          They suit a screen and a pair of eyes, not a look, so Reset in the F5 panel's
+          sense and the three modes leave them be. */
+#define FX_PIC_MID 5.0f
+    float pic_bright, pic_contrast, pic_colour;
+
+    /* 0j. SILENT WAYPOINTS. ON, units answer the first order of a route and go on to the
+          next points without a word. ON by default; OFF, every leg is acknowledged. */
+    int   quiet_queue;
+
     int   enabled;          /* the master switch. 0 = the chain does not run at all   */
     int   dos_classic;      /* original 320x200 top-down 2D presentation */
 
@@ -634,7 +645,7 @@ struct FxState {
 
     /* 12. THE HEALTH-BAR SHOW RULE. Like the shatter dials above it, and unlike
            everything before those, this changes what the renderer DECIDES rather than
-           how a post pass looks: 0 off, 1 selected only, 2 selected or damaged. It
+           how a post pass looks: 0 off, 1 selected only, 2 selected or damaged, 3 always. It
            lives in this struct so that it saves and loads through opencnc3d-fx.cfg with no
            second mechanism. A float because FXP_STEP rows are floats; game/shroud_mod.h
            rounds and clamps it once, in hb_show_mode. */
@@ -1712,6 +1723,11 @@ static const FxParam FX_PARAMS[] = {
   "the credits readout's step tone (TONE15 up, TONE16 down); off = the readout moves silently" },
 { FXP_BOOL,  "wasd_scroll", "WASD scrolls map", FXO(wasd_scroll), 0,1,0,
   "W A S D pan the view like the arrows; orders on those keys move to free ones (see Key Bindings)" },
+{ FXP_STEP,  "pic_bright", "brightness", FXO(pic_bright), 0,10,1, "the whole screen, every mode; 5 = as drawn" },
+{ FXP_STEP,  "pic_contrast", "contrast", FXO(pic_contrast), 0,10,1, "the whole screen, every mode; 5 = as drawn" },
+{ FXP_STEP,  "pic_colour", "colour", FXO(pic_colour), 0,10,1, "the whole screen, every mode; 0 = grey, 5 = as drawn" },
+{ FXP_BOOL,  "quiet_queue", "silent waypoints", FXO(quiet_queue), 0,1,0,
+  "units answer the first order of a route only; off = they answer every leg" },
 { FXP_BOOL,  "enabled", "post chain", FXO(enabled), 0,1,0,
   "off = the native N64 presentation" },
 { FXP_BOOL,  "dos_classic", "DOS Classic", FXO(dos_classic), 0,1,0,
@@ -2380,8 +2396,8 @@ static const FxParam FX_PARAMS[] = {
    bars off. 26 characters at the 6px advance is 156px, against the 168px the label
    column has between FXP_LABX and the track at FXP_TRKX, so it fits without running
    under the slider. Widen it further and it will not. */
-{ FXP_STEP,  "hb_mode", "health bars 0off 1sel 2dmg", FXO(hb_mode), 0.0f, 2.0f, 1.0f,
-  "0 none; 1 selected only, the 1995 default; 2 selected or damaged, shipped" },
+{ FXP_STEP,  "hb_mode", "bars 0off 1sel 2dmg 3all", FXO(hb_mode), 0.0f, 3.0f, 1.0f,
+  "0 none; 1 selected only, the 1995 default; 2 selected or damaged; 3 always" },
 /* SOLID TIBERIUM. Imported art, so the group says so in its own name: nothing under it
    comes off the cartridge and there is no console picture for it to be measured against.
    Every dial is read only under Enhanced. */

@@ -809,7 +809,7 @@ std::vector<PipRow> collect_pip_rows(void)
            InfantryTypeClass never overrides Max_Pips, so drawing it would put a hollow
            bar beside every rifleman. -1 is a brain older than the export. */
         if (o.maxpips <= 0) continue;
-        if (!hb_wanted(o)) continue;
+        if (!hb_pips_wanted(o)) continue;
         if (o.dimw <= 0) continue;
         int dimw = o.dimw;
         /* (by the health bar's own rule, so the two strips stay together) */

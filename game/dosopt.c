@@ -3323,6 +3323,9 @@ void dopt_gameplay_defaults(DOPT_Gameplay *g)
     g->on[DOPT_G_CASHTICK] = 1;
     /* OFF: S, A and D keep their orders unless the player moves them for the camera. */
     g->on[DOPT_G_WASD] = 0;
+    g->bright = g->contrast = g->colour = DOPT_PIC_MID;
+    g->bars = 1;      /* selected only, as in 1995 */
+    g->quiet = 1;
 }
 
 void dopt_set_gameplay(DOPT_State *st, const DOPT_Gameplay *g)
@@ -3833,12 +3836,21 @@ static int *dopt_enh_setting_slot(DOPT_State *st, int which)
     case DOPT_ES_AMBIENCE: return &st->set.ambience;
     case DOPT_ES_SCROLLPUSH: return &st->set.scrollpush;
     case DOPT_ES_SCROLLGRAB: return &st->set.scrollgrab;
+    case DOPT_ES_BRIGHT:   return &st->gp.bright;
+    case DOPT_ES_CONTRAST: return &st->gp.contrast;
+    case DOPT_ES_COLOUR:   return &st->gp.colour;
+    case DOPT_ES_BARS:     return &st->gp.bars;
+    case DOPT_ES_QUIET:    return &st->gp.quiet;
     default:               return 0;
     }
 }
 int dopt_enh_setting_max(int which)
 {
     if (which == DOPT_ES_SPEED) return DOPT_MAX_SPEED - 1;
+    if (which == DOPT_ES_BRIGHT || which == DOPT_ES_CONTRAST || which == DOPT_ES_COLOUR)
+        return DOPT_PIC_TOP;
+    if (which == DOPT_ES_BARS) return 3;
+    if (which == DOPT_ES_QUIET) return 1;
     if (which == DOPT_ES_SCROLL || which == DOPT_ES_SCROLLPUSH || which == DOPT_ES_SCROLLGRAB)
         return DOPT_MAX_SCROLL_EXT - 1;
     return DOPT_VOL_TOP;
@@ -3857,7 +3869,10 @@ void dopt_enh_setting(DOPT_State *st, int which, int value)
     if (value > max) value = max;
     if (*slot == value) return;
     *slot = value;
-    if (st->bind.apply)
+    if (which >= DOPT_ES_BRIGHT) {
+        if (st->bind.applygp)
+            st->bind.applygp(st->bind.user, &st->gp);
+    } else if (st->bind.apply)
         st->bind.apply(st->bind.user, &st->set);
 }
 void dopt_enh_gameplay_toggle(DOPT_State *st, int which)

@@ -1154,7 +1154,13 @@ typedef enum
 typedef struct
 {
     int on[DOPT_G_TOGGLES];
+    /* Not on the 1995 styled page; the Settings screen has a row for each (DOPT_ES_*). */
+    int bright, contrast, colour;   /* 0 to DOPT_PIC_TOP, DOPT_PIC_MID = as drawn */
+    int bars;                       /* health bars: HB_MODE_* of shroud_mod.h     */
+    int quiet;                      /* 1 = units are silent on a route's later legs */
 } DOPT_Gameplay;
+#define DOPT_PIC_TOP 10
+#define DOPT_PIC_MID 5
 
 /* What the caller has to do about a click. Everything else is handled internally. */
 #define DOPT_ACT_NONE 0
@@ -1609,7 +1615,10 @@ void dopt_enh_control(DOPT_State *st, int item, int value);
 /* The Settings screen's Gameplay and Audio tabs: one setting each, by which. */
 /* (appended rather than inserted, so the numbers already in use do not move) */
 enum { DOPT_ES_SPEED = 0, DOPT_ES_SCROLL, DOPT_ES_MUSIC, DOPT_ES_SOUND, DOPT_ES_VOICES,
-       DOPT_ES_AMBIENCE, DOPT_ES_SCROLLPUSH, DOPT_ES_SCROLLGRAB, DOPT_ES_COUNT };
+       DOPT_ES_AMBIENCE, DOPT_ES_SCROLLPUSH, DOPT_ES_SCROLLGRAB,
+       /* from here on in DOPT_Gameplay */
+       DOPT_ES_BRIGHT, DOPT_ES_CONTRAST, DOPT_ES_COLOUR, DOPT_ES_BARS, DOPT_ES_QUIET,
+       DOPT_ES_COUNT };
 int  dopt_enh_setting_max(int which);
 /* "Normal", "Fast" ...: a game speed setting's name */
 const char *dopt_speed_name(int speed);

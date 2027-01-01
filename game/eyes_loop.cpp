@@ -888,6 +888,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
         fprof_mark("editor + options");
         startup_trace_swap_begin();
         perf_trace_swap_begin();
+        picture_before_swap(win);
         SDL_GL_SwapWindow(win);
         gls_frame_end();
         startup_trace_swap_end();

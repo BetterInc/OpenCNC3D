@@ -99,6 +99,14 @@ The game is made for mouse and keyboard; a controller works too. Every key can b
 To move the map with **WASD**, switch on **WASD scrolls map** under **Settings > Gameplay**.
 Attack-move is then on Q, stop on F and build again on R.
 
+## Settings worth knowing
+
+| Setting | Where |
+|---|---|
+| Brightness, contrast and colour, for the whole screen | **Settings > Display** |
+| Health bars: off, selected, selected and damaged, or always | **Settings > Interface** |
+| Silent waypoints: units answer only the first order of a route (Shift + click) | **Settings > Audio** |
+
 ## Multiplayer
 
 Open **Multiplayer** in the main menu. There are two ways to play over the internet:

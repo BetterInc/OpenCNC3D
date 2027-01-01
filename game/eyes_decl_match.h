@@ -148,6 +148,11 @@ static void gp_from_fx(DOPT_Gameplay* g)
     g->on[DOPT_G_RPUSH]    = g_fx.right_drag_scroll ? 1 : 0;
     g->on[DOPT_G_CASHTICK] = g_fx.cash_tick ? 1 : 0;
     g->on[DOPT_G_WASD]     = g_fx.wasd_scroll ? 1 : 0;
+    g->bright   = (int)(g_fx.pic_bright + 0.5f);
+    g->contrast = (int)(g_fx.pic_contrast + 0.5f);
+    g->colour   = (int)(g_fx.pic_colour + 0.5f);
+    g->bars     = (int)(g_fx.hb_mode + 0.5f);
+    g->quiet    = g_fx.quiet_queue ? 1 : 0;
 }
 
 void opt_apply_gameplay(void* user, const DOPT_Gameplay* g);
@@ -921,6 +926,14 @@ static bool hb_wanted(const SimObject& o)
 {
     const bool hovered = g_hbHovId >= 0 && o.id == g_hbHovId && (int)o.kind == g_hbHovKind;
     return hb_should_show(o.str, o.maxstr, hovered || is_selected(o) ? 1 : 0) != 0;
+}
+
+/* The pip row goes with the bar, except that bars on everything must not tell what an
+   enemy's harvester or transport carries. */
+static bool hb_pips_wanted(const SimObject& o)
+{
+    if (!hb_wanted(o)) return false;
+    return hb_show_mode() != HB_MODE_ALWAYS || is_selected(o) || !strcmp(o.house, g_playerHouse);
 }
 
 struct HBar {

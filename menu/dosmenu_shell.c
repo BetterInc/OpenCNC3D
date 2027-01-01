@@ -53,6 +53,13 @@
 #include <string.h>
 #include "remote_play.h"
 
+void (*dms_before_swap)(SDL_Window *win) = NULL;
+static void dms_swap(SDL_Window *win)
+{
+    if (dms_before_swap) dms_before_swap(win);
+    SDL_GL_SwapWindow(win);
+}
+
 /* The lobby beats the public game list from a loop that sits above where the sender is
    written, so it is named here rather than moved: the sender belongs beside the rest of
    the browser's half of this file. */
@@ -592,7 +599,7 @@ static void dms_present(DMS *s)
         fflush(stdout);
         s_bench_grab = NULL;
     }
-    SDL_GL_SwapWindow(s->win);
+    dms_swap(s->win);
 }
 
 /* RED ALERT'S TITLE IS 640x400, and every screen drawn over the 320x200 plate (the
@@ -844,7 +851,7 @@ int dms_enh_choice(DMS *s, int which)
             em_menu_overlay(s->pack,mx,my);
         }
         em_choice(which,selected,pressed); em_draw(w,h,1); SDL_ShowCursor(SDL_DISABLE);
-        dms_pump_audio(s, DM_FRAME_MS); SDL_GL_SwapWindow(s->win); dms_pace(s);
+        dms_pump_audio(s, DM_FRAME_MS); dms_swap(s->win); dms_pace(s);
     }
 }
 
@@ -1111,7 +1118,7 @@ int dms_ra_enh_side(DMS *s, int auto_side, int auto_difficulty, const char *shot
         }
         em_menu_overlay(s->pack, mx, my);
         em_side_choice(side, diff, pressed); em_draw(w, h, 1); SDL_ShowCursor(SDL_DISABLE);
-        dms_pump_audio(s, DM_FRAME_MS); SDL_GL_SwapWindow(s->win); dms_pace(s);
+        dms_pump_audio(s, DM_FRAME_MS); dms_swap(s->win); dms_pace(s);
     }
 }
 
@@ -1227,7 +1234,7 @@ int dms_match_debrief(DMS *s, const struct EM_Debrief *d0, const char *shot, int
         }
         em_menu_overlay(s->pack, mx, my);
         em_match_debrief(d, pressed); em_draw(w, h, 1); SDL_ShowCursor(SDL_DISABLE);
-        dms_pump_audio(s, DM_FRAME_MS); SDL_GL_SwapWindow(s->win); dms_pace(s);
+        dms_pump_audio(s, DM_FRAME_MS); dms_swap(s->win); dms_pace(s);
     }
 }
 
@@ -3581,7 +3588,7 @@ int dms_multiplayer(DMS *s, struct MP_State *stv, const struct NmSetup *setup,
             dms_upload(s, s->rgba);
             dms_draw(s);
             if (s_mp_grab) s_mp_grab(s_mp_grab_user);
-            SDL_GL_SwapWindow(s->win);
+            dms_swap(s->win);
             printf("MPPLAY|left|after=%ums|frames=%u|rows=%d|status=%s\n",
                    now - t_enter, frames, st->rowcount, st->status);
             fflush(stdout);

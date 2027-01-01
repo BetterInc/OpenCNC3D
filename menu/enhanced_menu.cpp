@@ -48,7 +48,7 @@ enum {BUTTON, CHECK, RANGE, FIELD, ROW, COLOUR, PLATE, ICON};
 enum {OPT=1,MAIN,OPS,LOBBY,BROWSER,DATABASE,CHOICE,SIDE,DEBRIEF,IMPORTMAP};
 enum {TAB=1,RESET,BACK,RANGESET,DROP,DROPCHOICE,MODE,DISP,OPSTOP,OPSFILTER,
  MAPROW,SEATDONE,SEND,MPSETUP,MPHANDLE,OPTROW,SKRANGE,OPTITEM,SKITEM,SKRANDOM,SKCOUNTRY,RARANGE,RACHECK,
- SETRANGE,GPCHECK,LANGDROP,LANGPICK,LANGGO,LANGCANCEL,LANGCLOSE,SKMODE,KEYCAP,KEYDRAG,GPSCHEME,HDRLOOK};
+ SETRANGE,GPCHECK,LANGDROP,LANGPICK,LANGGO,LANGCANCEL,LANGCLOSE,SKMODE,KEYCAP,KEYDRAG,GPSCHEME,HDRLOOK,SETSTEP};
 struct View {
  int kind=0,w=0,h=0,scale=1,x=0,y=0,fbw=0,fbh=0,mousex=-1000,mousey=-1000;
  int held=-1,drag=-1,section=0,sksection=0,opsfilter=-1,opstop=0,drop=-1;
@@ -716,10 +716,20 @@ void optreset(){Seat &q=add(-1,"Reset to Defaults",38,v.h-86,292);q.action=RESET
 /* The three scroll speeds read "Normal" at their default (index 3) and a step number
    elsewhere, 1 slowest to 10 fastest. */
 bool scrollsetting(int which){return which==DOPT_ES_SCROLL||which==DOPT_ES_SCROLLPUSH||which==DOPT_ES_SCROLLGRAB;}
+std::string setvalue(int which,int value,int max,bool percent){
+ static const char *const barnames[4]={"Off","Selected","Selected and damaged","Always"};
+ return percent?std::to_string(value*100/max)+"%":which==DOPT_ES_SPEED?dopt_speed_name(value):which==DOPT_ES_BARS?barnames[value&3]:which>=DOPT_ES_BRIGHT?(value==DOPT_PIC_MID?"Normal":(value>DOPT_PIC_MID?"+":"")+std::to_string(value-DOPT_PIC_MID)):scrollsetting(which)?(value==3?"Normal":std::to_string(value+1)):value==4?"Normal":std::to_string(value+1);
+}
 void setrange(DOPT_State *st,int which,const char *label,int x,int y,int w,bool percent){
  const int value=dopt_enh_setting_value(st,which),max=dopt_enh_setting_max(which);
- text(label,x,y-28);std::string val=percent?std::to_string(value*100/max)+"%":which==DOPT_ES_SPEED?dopt_speed_name(value):scrollsetting(which)?(value==3?"Normal":std::to_string(value+1)):value==4?"Normal":std::to_string(value+1);
+ text(label,x,y-28);const std::string val=setvalue(which,value,max,percent);
  text(val,x+w-textwidth(val),y-28,ACCENT);Seat &q=add(EM_SETTING_SEAT-which,label,x,y,w,36,RANGE);q.action=SETRANGE;q.arg=which;q.value=value;q.max=max;q.active=false;
+}
+/* The same on one line: the label, the slider, the value. */
+void setrow(DOPT_State *st,int which,const char *label,int x,int y,int w){
+ const int value=dopt_enh_setting_value(st,which),max=dopt_enh_setting_max(which);
+ const std::string val=setvalue(which,value,max,false);text(label,x,y+10);text(val,x+w-textwidth(val),y+10,ACCENT);
+ Seat &q=add(EM_SETTING_SEAT-which,label,x+136,y,w-216,34,RANGE);q.action=SETRANGE;q.arg=which;q.value=value;q.max=max;q.active=false;
 }
 /* THE LANGUAGE ROW AND ITS BOX (EM_LangHooks, answered by the game). Picking a language
    whose pack is on the disk uses it at once; picking one that is not opens the box, which
@@ -824,17 +834,20 @@ void visuals(DOPT_State *st){
  if(v.section!=7)kbcap=-1;
  const char *modes[]={"Classic","N64","Enhanced"};
  if(v.section==0){
-  well("DISPLAY",38,160,460,358-shrink);well("GRAPHICS MODE",518,160,460,180);well("OUTPUT",518,360,460,158-shrink);
+  well("DISPLAY",38,160,460,358-shrink);well("GRAPHICS MODE",518,160,460,96);well("PICTURE",518,264,460,254-shrink);
   int dispitems[]={DOPT_VE_FULLSCREEN,DOPT_VE_WINDOWED,DOPT_VE_BORDERLESS};const char *disps[]={"Fullscreen","Windowed","Borderless"};int dispvalues[]={2,0,1};
   for(int i=0;i<3;i++){Seat &q=opt(st,dispitems[i],disps[i],54+i*144,208,140);q.action=OPTITEM;q.active=st->vis.dispmode==dispvalues[i];}
   optdrop(st,DOPT_VE_RESOLUTION,56,v.compact?272:294);optcheck(st,DOPT_VE_VSYNC,56,v.compact?330:356);optcheck(st,DOPT_VE_FPS,56,v.compact?382:408);
   if(st->vis.drawable_w>0&&st->vis.drawable_h>0)text("Current: "+std::to_string(st->vis.drawable_w)+" X "+std::to_string(st->vis.drawable_h),56,v.compact?426:476,MUTED);
   for(int i=0;i<3;i++){Seat &q=add(-1,modes[i],534+i*144,208,140);q.action=MODE;q.arg=i;q.active=st->vis.mode==i;q.disabled=i==1&&st->n64_unavailable;}
-  text(std::string(modes[st->vis.mode])+" presentation",536,278,MUTED);
-  optcheck(st,DOPT_VE_GAMMA,536,406);
+  /* the three sliders hold in every mode (game/eyes_picture.cpp) */
+  const int py=v.compact?302:314,pd=v.compact?35:50;
+  setrow(st,DOPT_ES_BRIGHT,"Brightness",536,py,424);
+  setrow(st,DOPT_ES_CONTRAST,"Contrast",536,py+pd,424);
+  setrow(st,DOPT_ES_COLOUR,"Colour",536,py+2*pd,424);
   /* Only where the screen offers HDR (hdr_present.h). Each press takes the next look. */
   if(st->vis.hdr){static const char *looks[]={"HDR: Off","HDR: Accurate colour","HDR: Wide colour","HDR: Vivid colour"};
-   Seat &q=add(EM_HDR_SEAT,looks[(st->vis.hdr-1)&3],536,298,424,36,CHECK);q.action=HDRLOOK;q.value=st->vis.hdr>1;}
+   Seat &q=add(EM_HDR_SEAT,looks[(st->vis.hdr-1)&3],536,py+3*pd,424,v.compact?34:36,CHECK);q.action=HDRLOOK;q.value=st->vis.hdr>1;}
  }else if(v.section==1){
   well("SURFACES",38,160,460,358-shrink);well("OBJECTS",518,160,460,358-shrink);
   optdrop(st,DOPT_VE_TEXSET,56,244);optcheck(st,DOPT_VE_WATER,56,v.compact?300:314);optcheck(st,DOPT_VE_BILINEAR,56,v.compact?344:366);
@@ -844,10 +857,12 @@ void visuals(DOPT_State *st){
   well("LIGHTING",38,160,460,358-shrink);well("POST PROCESSING",518,160,460,358-shrink);
   int left[]={DOPT_VE_SHADOWS,DOPT_VE_OCCLUSION,DOPT_VE_LIGHT},right[]={DOPT_VE_BLOOM,DOPT_VE_GRADE,DOPT_VE_CRT};
   for(int i=0;i<3;i++){optcheck(st,left[i],56,210+i*52);optcheck(st,right[i],536,210+i*52);}
+  optcheck(st,DOPT_VE_GAMMA,536,366);
  }else if(v.section==3){
-  well("INTERFACE",38,160,460,358-shrink);well("CAMERA",518,160,460,358-shrink);
+  well("INTERFACE",38,160,460,358-shrink);well("CAMERA AND HEALTH BARS",518,160,460,358-shrink);
   optcheck(st,DOPT_VE_NEWHUD,56,210);optcheck(st,DOPT_VE_SMOOTH,56,262);optdrop(st,DOPT_VE_UISCALE,56,362);optdrop(st,DOPT_VE_PERSPECTIVE,536,244);
-  text("Classic: top-down view",536,326,MUTED);text("Isometric: angled view",536,358,MUTED);
+  text("Classic: top-down view",536,v.compact?296:306,MUTED);text("Isometric: angled view",536,v.compact?322:334,MUTED);
+  setrange(st,DOPT_ES_BARS,"Health bars",536,v.compact?394:420,424,false);
 
  }else if(v.section==4){
   well("WORLD DETAIL",38,160,460,358-shrink);well("TERRAIN DETAIL",518,160,460,358-shrink);
@@ -877,7 +892,9 @@ void visuals(DOPT_State *st){
   setrange(st,DOPT_ES_SOUND,"Sound effects",56,v.compact?326:352,424,true);
   setrange(st,DOPT_ES_VOICES,"Voices",536,v.compact?238:252,424,true);
   text("The announcer's reports",536,v.compact?286:300,MUTED);
-  setrange(st,DOPT_ES_AMBIENCE,"Ambience",536,v.compact?362:390,424,true);
+  setrange(st,DOPT_ES_AMBIENCE,"Ambience",536,v.compact?350:380,424,true);
+  {Seat &q=add(EM_SETTING_SEAT-DOPT_ES_QUIET,"Silent waypoints",536,v.compact?398:440,424,36,CHECK);q.action=SETSTEP;
+   q.value=dopt_enh_setting_value(st,DOPT_ES_QUIET);q.arg=DOPT_ES_QUIET*16+!q.value;q.active=false;}
  }
  if(v.section<4){Seat &q=add(-1,"More Settings",342,v.h-86,192);q.action=TAB;q.arg=4;}
  if(v.section==5&&v.langBox<0&&keyhooks){Seat &q=add(EM_KEYS_OPEN,"Key Bindings",342,v.h-86,192);q.action=TAB;q.arg=7;}
@@ -1008,6 +1025,7 @@ extern "C" int em_opt_release(DOPT_State *st,int x,int y){
  case GPSCHEME:dopt_enh_gameplay_set(st,DOPT_G_MOUSE,q.arg);return 0;
  case RANGESET:case SETRANGE:return 0;
  case GPCHECK:dopt_enh_gameplay_toggle(st,q.arg);return 0;
+ case SETSTEP:dopt_enh_setting(st,q.arg/16,q.arg%16);return 0;
  case LANGDROP:v.drop=v.drop==EM_LANG_DROP?-1:EM_LANG_DROP;return 0;
  case LANGPICK:v.drop=-1;if(langhooks){if(langhooks->installed(q.arg))langhooks->choose(q.arg);else{v.langBox=q.arg;v.langStarted=false;}}return 0;
  case LANGGO:if(langhooks)langhooks->download(q.arg);v.langStarted=true;return 0;
@@ -1023,9 +1041,13 @@ extern "C" int em_opt_release(DOPT_State *st,int x,int y){
   /* (the Gameplay and Audio tabs reset their own settings, never the picture's) */
   else if(st->page==DOPT_PAGE_ADVANCED&&v.section==7){if(keyhooks){keyhooks->reset();kbcap=-1;kbmsg="Every key and the drag button are back to their defaults";}}
   else if(st->page==DOPT_PAGE_ADVANCED&&v.section>=5){DOPT_State d=*st;dopt_settings_init(&d.set);
+   if(v.section==6)dopt_enh_setting(st,DOPT_ES_QUIET,1);
    const int game[]={DOPT_ES_SPEED,DOPT_ES_SCROLL,DOPT_ES_SCROLLPUSH,DOPT_ES_SCROLLGRAB},sound[]={DOPT_ES_MUSIC,DOPT_ES_SOUND,DOPT_ES_VOICES,DOPT_ES_AMBIENCE};
    const int *w=v.section==5?game:sound,n=4;for(int k=0;k<n;k++)dopt_enh_setting(st,w[k],dopt_enh_setting_value(&d,w[k]));}
-  else dopt_enh_action(st,DOPT_A_RESET);return 0;
+  else{DOPT_Gameplay d;dopt_gameplay_defaults(&d);dopt_enh_action(st,DOPT_A_RESET);
+   dopt_enh_setting(st,DOPT_ES_BRIGHT,d.bright);dopt_enh_setting(st,DOPT_ES_CONTRAST,d.contrast);
+   dopt_enh_setting(st,DOPT_ES_COLOUR,d.colour);dopt_enh_setting(st,DOPT_ES_BARS,d.bars);}
+  return 0;
  case MODE:dopt_enh_mode(st,q.arg);v.drop=-1;return 0;
  case DROP:v.drop=v.drop==q.arg?-1:q.arg;v.popupChoice=-1;st->texdrop=v.drop;st->restop=0;return 0;
  case DROPCHOICE:dopt_enh_choose(st,q.item,q.arg);v.drop=-1;return 0;

@@ -65,6 +65,7 @@ game/eyes_objects.cpp
 game/eyes_orders.cpp
 game/eyes_pad.cpp
 game/eyes_pick.cpp
+game/eyes_picture.cpp
 game/eyes_post.cpp
 game/eyes_post_shaders.cpp
 game/eyes_props.cpp

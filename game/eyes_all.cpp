@@ -67,6 +67,7 @@
 #include "eyes_orders.cpp"
 #include "eyes_pad.cpp"
 #include "eyes_pick.cpp"
+#include "eyes_picture.cpp"
 #include "eyes_post.cpp"
 #include "eyes_post_shaders.cpp"
 #include "eyes_props.cpp"

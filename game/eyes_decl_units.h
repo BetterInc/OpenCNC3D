@@ -2262,6 +2262,7 @@ struct QOrder {
     int  cx, cy;          /* the cell the click resolved to                            */
     int  tkey;            /* sel_key of the object clicked, -1 for bare ground          */
     unsigned char kind;   /* AMQ_CONTEXT / AMQ_FORCEFIRE / AMQ_ATTACKMOVE               */
+    bool speak;           /* the first order of a route: the unit was standing idle     */
 };
 struct QUnit {
     std::vector<QOrder> pending;
@@ -2271,6 +2272,7 @@ struct QUnit {
 };
 extern std::map<int, QUnit> g_orderQ;    /* keyed by sel_key: kind * 100000 + id        */
 extern int g_amqLastFrame;
+extern int g_amqHush;   /* above 0 the answers to an order are not played (ev_cb) */
 
 /* HOW LONG "FINISHED" HAS TO HOLD, in ENGINE TICKS. Both numbers are OURS: nothing in the
    engine states them and the cartridge has no queue to copy. AMQ_SETTLE is the window an

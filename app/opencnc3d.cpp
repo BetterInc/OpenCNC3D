@@ -1000,6 +1000,7 @@ int main(int argc, char** argv)
 
     DMS menu;
     char err[256];
+    dms_before_swap = picture_before_swap;
     if (!dms_open(&menu, win, &mcfg, err, sizeof err)) {
         fprintf(stderr, "menu: %s\n", err);
         SDL_GL_DeleteContext(ctx);

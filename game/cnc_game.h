@@ -351,6 +351,9 @@ void game_set_movie_player(int (*play)(void* user, const char* name), void* user
  *
  * `preset` is loaded if it exists and ignored in silence if it does not, because a
  * first run has no saved config and that is not an error. */
+/* The player's brightness, contrast and colour over the finished frame: call it just before
+   the window is swapped. Does nothing while all three are in the middle. */
+void picture_before_swap(SDL_Window* win);
 int game_enhanced_menu_enabled(void);
 void game_visuals_default_enhanced(const char* preset);
 /* Let the picture use an HDR screen (hdr_present.h), as the player's hdr_* settings say. */

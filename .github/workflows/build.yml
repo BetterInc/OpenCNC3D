@@ -104,16 +104,24 @@ jobs:
             libraries: tools/win/setup-toolchain.sh
           - name: macOS
             folder: mac
-            runner: macos-15-intel     # builds for Apple and Intel processors
-            # Both are on the runner. Homebrew has no ready-made ones for Intel any more, and
-            # would spend a long time compiling a newer CMake.
-            tools: cmake --version && ninja --version
+            # Builds for Apple and Intel processors. Much faster at it than GitHub's Intel
+            # Macs; the play test below runs the result on one of those.
+            runner: macos-15
+            tools: cmake --version && { ninja --version || brew install ninja; }
             libraries: tools/mac/setup-sdl-mac.sh
+            keep: ~/.opencnc3d-macsdk
     steps:
       - uses: actions/checkout@v7
 
       - name: Install the build tools
         run: ${{ matrix.tools }}
+
+      # They change only with the script that builds them, which checks what it finds.
+      - uses: actions/cache@v6
+        if: matrix.keep
+        with:
+          path: ${{ matrix.keep }}
+          key: libraries-${{ matrix.runner }}-${{ hashFiles(matrix.libraries, 'tools/mac/deployment-target.sh') }}
 
       - name: Fetch and build the libraries
         run: ${{ matrix.libraries }}

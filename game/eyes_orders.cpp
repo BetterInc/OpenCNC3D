@@ -62,6 +62,7 @@ void am_toggle(void)
 }
 
 int g_amqLastFrame = -1;
+int g_amqHush = 0;
 
 /* A NEW ORDER GIVEN WITHOUT SHIFT REPLACES THE QUEUE, which is the rule everywhere this
    gesture exists and the only safe one: without it a plain click would look obeyed and
@@ -96,6 +97,8 @@ void amq_push(unsigned char kind, int cx, int cy, int tkey, const char* why)
         if ((int)u.pending.size() >= AMQ_MAX) { full++; continue; }
         QOrder q;
         q.cx = cx; q.cy = cy; q.tkey = tkey; q.kind = kind;
+        const SimObject* o = amq_find(key);
+        q.speak = u.pending.empty() && o && o->nav < 0 && o->tar < 0;
         u.pending.push_back(q);
         /* The order this one is queued BEHIND was given at or about now, so the settle
            window starts here rather than at some frame nobody recorded. */
@@ -119,6 +122,7 @@ void amq_push(unsigned char kind, int cx, int cy, int tkey, const char* why)
    When the dispatch set IS the current selection -- the ordinary case, because the player
    queued the orders for that group and left it selected -- nothing is swapped and the only
    line spoken is the order's own, exactly as if the click had been made by hand.
+   With quiet_queue on none of this is heard, except the answer to a route's first order.
    THE SHIFT BIT IS DELIBERATELY NOT SET. techno.cpp:2756 makes shift mean force-move onto
    an occupied cell, and a queued order must behave exactly like the same order given
    unqueued. Only ctrl and alt are passed, and only when the order itself asks for them. */
@@ -136,6 +140,8 @@ bool amq_issue(const std::vector<int>& keys, const QOrder& q, int cx, int cy)
         same = found;
     }
     const std::vector<int> saved = g_selected;
+    const int hush = g_fx.quiet_queue ? 1 : 0;
+    g_amqHush += hush;
     if (!same) {
         BrainClearSel(0);
         for (size_t i = 0; i < keys.size(); i++)
@@ -144,13 +150,16 @@ bool amq_issue(const std::vector<int>& keys, const QOrder& q, int cx, int cy)
     const unsigned char flags =
         (unsigned char)((q.kind == AMQ_FORCEFIRE) ? 1 : (q.kind == AMQ_ATTACKMOVE) ? 3 : 0);
     BrainInput(INPUT_REQUEST_SPECIAL_KEYS, flags, 0, 0, 0, 0, 0);
+    if (q.speak) g_amqHush -= hush;
     BrainInput(INPUT_REQUEST_COMMAND_AT_POSITION, 0, 0, px, py, 0, 0);
+    if (q.speak) g_amqHush += hush;
     BrainInput(INPUT_REQUEST_SPECIAL_KEYS, 0, 0, 0, 0, 0, 0);
     if (!same) {
         BrainClearSel(0);
         for (size_t i = 0; i < saved.size(); i++)
             BrainSelect(0, dll_type_of((ObjKind)(saved[i] / 100000)), saved[i] % 100000);
     }
+    g_amqHush -= hush;
     sync_selection_from_brain();
     if (g_orderMarksOn)
         add_order_mark(cx, cy, (q.kind == AMQ_CONTEXT) ? 0 : 1);
@@ -218,7 +227,7 @@ void amq_service(int frame)
        next order and finishes the current one within a tick or two of itself. */
     std::vector<int> group;
     QOrder lead;
-    lead.cx = -1; lead.cy = -1; lead.tkey = -1; lead.kind = AMQ_CONTEXT;
+    lead.cx = -1; lead.cy = -1; lead.tkey = -1; lead.kind = AMQ_CONTEXT; lead.speak = false;
     for (std::map<int, QUnit>::iterator it = g_orderQ.begin(); it != g_orderQ.end(); ++it) {
         QUnit& u = it->second;
         if (u.pending.empty() || u.idleSince < 0)  continue;
