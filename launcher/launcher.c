@@ -76,6 +76,7 @@
 #include "lskin.h"
 #include "lkit.h"
 #include "lresume.h"
+#include "lcheck.h"
 #include "lsignal.h"
 #include "launcher_logos.h"
 #include "llogo.h"
@@ -405,6 +406,7 @@ typedef struct
     char status[256];
     LU_State *up;
     int quit;
+    int repair; /* the game to download again, plus one, once its download is known */
     int play_after; /* leave the loop and start something: 1 the game, 2 the editor */
 
     /* MOVIES AND MUSIC. lmedia owns the files, the worker and the record; this
@@ -762,6 +764,7 @@ static int l_installed_playable(const L_App *a)
 }
 static void l_catalog_start(L_App *a);
 static void l_module_start(L_App *a,int target);
+static void l_check_files(L_App *a);
 static void l_module_offer(L_App *a,int target);
 static void l_find_ra_module(L_App *a)
 {
@@ -1874,6 +1877,11 @@ static void l_set_buttons(L_App *a)
             a->btn[L_BTN_PLAY].label = "Apply";
             a->btn[L_BTN_PLAY].disabled = !l_m_changed(a);
             a->btn[L_BTN_QUIT].label = "Back";
+            if (a->mod_sel < 2 && a->mod[a->mod_sel].installed && !a->private_source) {
+                a->btn[L_BTN_NOTES].hidden = 0;
+                a->btn[L_BTN_NOTES].label = "Check files";
+                a->btn[L_BTN_NOTES].disabled = l_m_busy(a);
+            }
         }
     } else if (a->view == L_VIEW_MEDIA_RUN) {
         if (l_m_phase(a) == LM_FAILED && !a->m_running) {
@@ -3199,6 +3207,8 @@ static void l_activate(L_App *a, int item)
                 l_m_start(a);
             else
                 l_m_request(a);
+        } else if (item == L_BTN_NOTES && a->view == L_VIEW_SETTINGS) {
+            l_check_files(a);
         } else if (item == L_BTN_QUIT) {
             if (a->m_confirm) {
                 a->m_confirm = 0;
@@ -3757,6 +3767,8 @@ typedef struct
     const char *dir;
     const LSELF_Place *place;  /* set: a new version of the programs, not the menu art */
     const LSELF_Release *release;
+    LC_Result *check;          /* set: no download, the installed files against their list */
+    int ra;
     SDL_mutex *mx;
     long long got, total;
     volatile int cancel, done;
@@ -3834,7 +3846,7 @@ static void l_card_draw(L_App *a, const L_Card *c)
             lm_format_size(total, t, sizeof t);
             snprintf(line, sizeof line, "%s OF %s  %d%%", d, t, (int)(got * 100 / total));
         } else
-            snprintf(line, sizeof line, "CONNECTING...");
+            snprintf(line, sizeof line, c->job->check ? "READING..." : "CONNECTING...");
         lui_print_centered(NULL, NULL, c->job->cancel ? "STOPPING..." : line, mid, y + 25, DB_WHITE);
         y += 42;
     } else {
@@ -3915,7 +3927,9 @@ static int l_pack_cb(void *user, long long done, long long total)
 static int l_pack_thread(void *user)
 {
     L_PackJob *j = (L_PackJob *)user;
-    if (j->release)
+    if (j->check)
+        j->ok = lc_check(j->dir, j->ra, 0, l_pack_cb, j, j->check, j->err, sizeof j->err);
+    else if (j->release)
         j->ok = lself_install(j->place, j->release, l_pack_cb, j, j->err, sizeof j->err);
     else
         j->ok = lu_fetch_pack(j->dir, l_pack_cb, j, &j->unreachable, j->err, sizeof j->err);
@@ -3926,7 +3940,7 @@ static int l_pack_thread(void *user)
 /* One download with its screen. 1 when it is in place; 0 with the reason in `err`, which is
  * empty when the player stopped it. */
 static int l_fetch(L_App *a, L_Card *c, const LSELF_Place *place, const LSELF_Release *release,
-                   char *err, size_t errlen)
+                   LC_Result *check, char *err, size_t errlen)
 {
     L_PackJob j;
     SDL_Thread *t;
@@ -3934,6 +3948,8 @@ static int l_fetch(L_App *a, L_Card *c, const LSELF_Place *place, const LSELF_Re
     j.dir = a->dir;
     j.place = place;
     j.release = release;
+    j.check = check;
+    j.ra = a->mod_sel == 1;
     j.mx = SDL_CreateMutex();
     c->job = &j;
     t = SDL_CreateThread(l_pack_thread, "opencnc3d-fetch", &j);
@@ -3979,10 +3995,87 @@ static int l_first_run(L_App *a)
     sorry.no = "Quit";
     if (l_card_run(a, &ask) != L_CARD_YES)
         return 0;
-    while (!l_fetch(a, &get, NULL, NULL, err, sizeof err))
+    while (!l_fetch(a, &get, NULL, NULL, NULL, err, sizeof err))
         if (!err[0] || l_card_run(a, &sorry) != L_CARD_YES)
             return 0;
     return 1;
+}
+
+/* Files are gone or damaged: the whole game again, or not now. */
+static void l_check_bad(L_App *a, const LC_Result *r)
+{
+    L_Card c;
+    char text[600];
+    memset(&c, 0, sizeof c);
+    snprintf(text, sizeof text, "%d of the %d files of this game %s missing or damaged. The first is\n%.120s",
+             r->bad, r->files, r->bad == 1 ? "is" : "are", r->name);
+    c.head = "THE GAME IS NOT COMPLETE";
+    c.text = text;
+    c.note = "Repair downloads the game again, about 2 GB. Your saves and settings stay.";
+    c.yes = "Repair";
+    c.no = "Not now";
+    if (l_card_run(a, &c) == L_CARD_YES) {
+        a->repair = 1 + (a->mod_sel == 1);
+        snprintf(a->mstatus, sizeof a->mstatus, "Looking up the download...");
+        l_catalog_start(a);
+    }
+}
+
+/* The button on the settings screen: every file read and compared. */
+static void l_check_files(L_App *a)
+{
+    L_Card get, end;
+    LC_Result r;
+    char err[512], text[200];
+    int ok;
+    memset(&get, 0, sizeof get);
+    memset(&end, 0, sizeof end);
+    get.head = "CHECKING THE GAME FILES";
+    get.note = "Every file is compared with the list the game came with. Nothing is changed.";
+    get.no = "Cancel";
+    ok = l_fetch(a, &get, NULL, NULL, &r, err, sizeof err);
+    a->mstatus[0] = '\0';
+    if (ok && r.bad)
+        l_check_bad(a, &r);
+    else if (ok || err[0]) {
+        snprintf(text, sizeof text, "All %d files are as they should be.", r.files);
+        end.head = ok ? "THE GAME IS COMPLETE" : "THE FILES WERE NOT CHECKED";
+        end.text = ok ? text : err;
+        end.no = "Continue";
+        l_card_run(a, &end);
+    }
+    a->hot = L_BTN_PLAY;
+    l_set_view(a, a->repair ? L_VIEW_MODULES : L_VIEW_SETTINGS);
+}
+
+/* At the start: a file that is gone is said before the game trips over it. */
+static void l_check_start(L_App *a)
+{
+    LC_Result r;
+    char err[200];
+    if (a->private_source || a->mod_sel > 1 || !a->mod[a->mod_sel].installed || a->view != L_VIEW_MODULES ||
+        !lc_check(a->dir, a->mod_sel == 1, 1, NULL, NULL, &r, err, sizeof err) || !r.bad)
+        return;
+    l_check_bad(a, &r);
+    a->hot = L_BTN_PLAY;
+    l_set_view(a, L_VIEW_MODULES);
+}
+
+/* A repair that was asked for starts when it is known what to download. */
+static void l_check_tick(L_App *a)
+{
+    const int target = a->repair - 1;
+    if (!a->repair || l_m_busy(a))
+        return;
+    if (l_module_available(a, target)) {
+        a->repair = 0;
+        a->mstatus[0] = '\0';
+        l_module_start(a, target);
+    } else if (SDL_AtomicGet(&a->catalog_phase) == -1 || SDL_AtomicGet(&a->catalog_phase) == 2) {
+        a->repair = 0;
+        snprintf(a->mstatus, sizeof a->mstatus, "%.200s",
+                 a->catalog_error[0] ? a->catalog_error : "There is no download of this game now. Try again later.");
+    }
 }
 
 /* The new version of the launcher and the game. */
@@ -4002,7 +4095,7 @@ static int l_self_fetch(L_App *a)
     sorry.text = err;
     sorry.note = "Nothing was changed. You can keep playing with the version you have.";
     sorry.yes = "Continue";
-    ok = l_fetch(a, &get, &l_self.place, &l_self.release, err, sizeof err);
+    ok = l_fetch(a, &get, &l_self.place, &l_self.release, NULL, err, sizeof err);
     if (!ok && err[0])
         l_card_run(a, &sorry);
     if (!ok)
@@ -4762,10 +4855,12 @@ int main(int argc, char **argv)
     l_self_start();
 
     signal_start = SDL_GetTicks();
+    l_check_start(&a);
     while (!a.quit) {
         SDL_Event e;
         Uint32 frame_start = SDL_GetTicks(), spent;
         l_module_tick(&a);
+        l_check_tick(&a);
         if(SDL_AtomicGet(&a.catalog_phase)==2&&!a.catalog_applied){l_module_versions(&a);a.catalog_applied=1;}
         if(a.view==L_VIEW_BROWSE && SDL_AtomicGet(&a.catalog_phase)==-1)
             snprintf(a.mstatus,sizeof a.mstatus,"%s",
