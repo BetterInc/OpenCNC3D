@@ -109,10 +109,12 @@ jobs:
               build/win/RedAlert.dll
           - name: macOS
             folder: mac
-            # Builds for Apple and Intel processors. Much faster at it than GitHub's Intel
-            # Macs; the play test below runs the result on one of those.
-            runner: macos-15
-            tools: cmake --version && { ninja --version || brew install ninja; }
+            # Builds for Apple and Intel processors. GitHub's Apple ones (macos-15) are faster,
+            # but there are too few: on 1 January 2027 a build got none and was cancelled.
+            runner: macos-15-intel
+            # Both are on the runner. Homebrew has no ready-made ones for Intel any more, and
+            # would spend a long time compiling a newer CMake.
+            tools: cmake --version && ninja --version
             libraries: tools/mac/setup-sdl-mac.sh
             keep: ~/.opencnc3d-macsdk
             engine_script: tools/mac/build-brain-mac.sh tools/mac/deployment-target.sh
