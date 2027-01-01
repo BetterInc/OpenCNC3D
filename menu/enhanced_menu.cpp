@@ -867,7 +867,7 @@ void visuals(DOPT_State *st){
   setrange(st,DOPT_ES_SCROLLPUSH,"Right-button drag",56,y0+2*dy,424,false);
   setrange(st,DOPT_ES_SCROLLGRAB,"Middle-button drag",56,y0+3*dy,424,false);
   schemerow(st,536,v.compact?210:214);
-  for(int i=1;i<DOPT_G_TOGGLES;i++){Seat &q=add(EM_GAMEPLAY_SEAT-i,dopt_gp_label(i),536,v.compact?244+i*36:250+i*46,424,36,CHECK);q.action=GPCHECK;q.arg=i;q.value=st->gp.on[i];q.active=false;}
+  for(int i=1;i<DOPT_G_TOGGLES;i++){Seat &q=add(EM_GAMEPLAY_SEAT-i,dopt_gp_label(i),536,v.compact?242+i*32:242+i*40,424,v.compact?32:36,CHECK);q.action=GPCHECK;q.arg=i;q.value=st->gp.on[i];q.active=false;}
   langrow(536,v.compact?400:430);
  }else if(v.section==7&&keyhooks){
   keyspage();
