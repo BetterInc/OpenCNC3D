@@ -6,6 +6,10 @@
  * retains the menu's original two-times glyph scale independently. */
 enum { LS_TEXT=0, LS_MUTED=1, LS_ACCENT=2, LS_DISABLED=3 };
 int ls_load(const char *path);
+/* The same without a file: each picture, whose malloc'd pixels are then owned here, and then
+ * ls_finish, which is 1 when there is enough to draw with. See lkit.c. */
+int ls_add(const char *name,int w,int h,unsigned char *rgba);
+int ls_finish(void);
 int ls_enabled(void);
 void ls_free(void);
 void ls_begin(void);

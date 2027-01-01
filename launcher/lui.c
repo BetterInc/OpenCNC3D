@@ -46,7 +46,7 @@ void lui_print(DB_Surface *s, const DB_Font *f, const char *text, int x, int y,
                unsigned char colour)
 {
     unsigned char fp[16];
-    if (!f || !text || !*text)
+    if ((!f && !ls_enabled()) || !text || !*text)
         return;
     if (ls_enabled()) { ls_text(text, x, y, lui_role(colour), 0); return; }
     lui_pal(fp, colour);
@@ -56,7 +56,7 @@ void lui_print(DB_Surface *s, const DB_Font *f, const char *text, int x, int y,
 void lui_print_centered(DB_Surface *s, const DB_Font *f, const char *text, int cx, int y,
                         unsigned char colour)
 {
-    if (!f || !text || !*text)
+    if ((!f && !ls_enabled()) || !text || !*text)
         return;
     if (ls_enabled()) { ls_text(text, cx, y, lui_role(colour), 1); return; }
     /* dialog.cpp:562 TPF_CENTER: x -= String_Pixel_Width(text) >> 1. */
@@ -66,7 +66,7 @@ void lui_print_centered(DB_Surface *s, const DB_Font *f, const char *text, int c
 void lui_print_right(DB_Surface *s, const DB_Font *f, const char *text, int rx, int y,
                      unsigned char colour)
 {
-    if (!f || !text || !*text)
+    if ((!f && !ls_enabled()) || !text || !*text)
         return;
     if (ls_enabled()) { ls_text(text, rx, y, lui_role(colour), 2); return; }
     /* dialog.cpp:565 TPF_RIGHT: x is the right edge. */
@@ -78,7 +78,7 @@ void lui_print_shadowed(DB_Surface *s, const DB_Font *f, const char *text, int x
 {
     unsigned char fp[16];
     int i;
-    if (!f || !text || !*text)
+    if ((!f && !ls_enabled()) || !text || !*text)
         return;
     if (ls_enabled()) { ls_text(text, x, y, lui_role(colour), 0); return; }
     /* menus.cpp:814 TPF_FULLSHADOW, dialog.cpp:536-539: classes 2 and 3 become
@@ -108,7 +108,7 @@ int lui_print_wrapped(DB_Surface *s, const DB_Font *f, const char *text, int x, 
     char row[256];
     int start = 0, n, rows = 0, measurew;
 
-    if (!f || !text)
+    if ((!f && !ls_enabled()) || !text)
         return 0;
     n = (int)strlen(text);
     if (w < 8)
@@ -175,7 +175,7 @@ void lui_print_fit(DB_Surface *s, const DB_Font *f, const char *text, int x, int
     char cut[256];
     int n, dots;
 
-    if (!f || !text || !*text)
+    if ((!f && !ls_enabled()) || !text || !*text)
         return;
     if (ls_enabled()) maxw = maxw * 3 - 4;
     if (lui_string_width(f, text) <= maxw) {

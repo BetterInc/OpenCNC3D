@@ -74,6 +74,7 @@
 #include "lpath.h"
 #include "lui.h"
 #include "lskin.h"
+#include "lkit.h"
 #include "lsignal.h"
 #include "launcher_logos.h"
 #include "llogo.h"
@@ -1191,11 +1192,6 @@ static SDL_HitTestResult SDLCALL l_window_hit(SDL_Window *window,const SDL_Point
     if(point->y>=h-6){if(point->x<8)return SDL_HITTEST_RESIZE_BOTTOMLEFT;if(point->x>=w-8)return SDL_HITTEST_RESIZE_BOTTOMRIGHT;return SDL_HITTEST_RESIZE_BOTTOM;}
     if(point->x<6)return SDL_HITTEST_RESIZE_LEFT;
     if(point->x>=w-6)return SDL_HITTEST_RESIZE_RIGHT;
-    if(!a->pack){
-        mx=point->x*DM_SCREEN_W/w;my=point->y*DM_SCREEN_H/h;
-        if(mx>=279&&mx<291&&my>=9&&my<18)return SDL_HITTEST_NORMAL;
-        return my<24?SDL_HITTEST_DRAGGABLE:SDL_HITTEST_NORMAL;
-    }
     l_to_menu(a,point->x,point->y,&mx,&my);
     if(lui_button_hit(&a->btn[L_BTN_WINDOW_CLOSE],mx,my))return SDL_HITTEST_NORMAL;
     if(mx>=10&&mx<310&&my>=0&&my<(ls_enabled()?27:24))return SDL_HITTEST_DRAGGABLE;
@@ -2815,6 +2811,13 @@ static void l_draw_media_run(L_App *a)
                       L_MEDIA_TEXT_X, L_RUN_NOTE_Y, L_MEDIA_TEXT_W, DM_TEXT_MEDIUM, 1, 3);
 }
 
+/* Orange, as the game's own menus mark the button that counts. */
+static void l_button_orange(const LUI_Button *b, int down, int hover)
+{
+    ls_button(b->x, b->y, b->w, b->h, down, hover, 0, 1);
+    ls_text(b->label, b->x + b->w / 2, b->y + (b->h - 5) / 2 + down, LS_TEXT, 1);
+}
+
 static void l_draw(L_App *a)
 {
     char line[256];
@@ -3011,9 +3014,13 @@ static void l_draw(L_App *a)
 
     /* The highlight is in one row at a time, so a button is hot only while the
      * highlight is not sitting on a tile. */
-    for (i = 0; i < L_BTN_COUNT; i++)
-        lui_control_draw(&a->surf, a->grad, a->f6, &a->btn[i], a->pressed == i,
-                         !a->on_mods && a->hot == i);
+    for (i = 0; i < L_BTN_COUNT; i++) {
+        const LUI_Button *b = &a->btn[i];
+        if (i == L_BTN_PLAY && a->view == L_VIEW_SELF && ls_enabled())
+            l_button_orange(b, a->pressed == i, a->hover_btn == i);
+        else
+            lui_control_draw(&a->surf, a->grad, a->f6, b, a->pressed == i, !a->on_mods && a->hot == i);
+    }
 
     if (ls_enabled()) {
         unsigned char cursor[DM_SCREEN_W*DM_SCREEN_H]; DB_Surface cs;
@@ -3713,34 +3720,11 @@ static int l_open_window(L_App *a, int scale)
     return 1;
 }
 
-/* THE MENU ART, ASKED FOR IN A PLAIN SYSTEM DIALOG, because without it there is nothing
- * to draw the launcher's own screens with. Yes fetches it (lu_fetch_pack) and then the
- * launcher opens on INSTALL as it would have; No quits, having changed nothing. */
-static int l_ask_fetch_pack(const char *dir)
-{
-    const SDL_MessageBoxButtonData buttons[] = {
-        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Download"},
-        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Quit"},
-    };
-    SDL_MessageBoxData d;
-    char msg[1600];
-    int hit = 0;
-    snprintf(msg, sizeof msg,
-             "OpenCNC3D is not installed in this folder yet:\n%s\n\n"
-             "The launcher can install it from opencnc3d.com. To show its setup screen it "
-             "first downloads its menu art, a few MB; then it asks which of the movies and "
-             "music to download with the game.",
-             dir);
-    memset(&d, 0, sizeof d);
-    d.flags = SDL_MESSAGEBOX_INFORMATION;
-    d.title = "OpenCNC3D";
-    d.message = msg;
-    d.numbuttons = 2;
-    d.buttons = buttons;
-    if (SDL_ShowMessageBox(&d, &hit) != 0)
-        return 0;
-    return hit == 1;
-}
+/* ------------------------------------------------------------------------ *
+ * One screen at a time with a headline, a few words, a bar and two buttons: what a player
+ * sees before there is any game data, and while a new version comes in. It needs only the
+ * pictures the launcher carries itself (lkit.c), never the pack.
+ * ------------------------------------------------------------------------ */
 
 typedef struct
 {
@@ -3753,6 +3737,144 @@ typedef struct
     int ok, unreachable;
     char err[512];
 } L_PackJob;
+
+typedef struct
+{
+    const char *head, *text, *note;
+    const char *yes, *no; /* NULL: that button is not there */
+    L_PackJob *job;       /* with a job: its bar, until it is done */
+} L_Card;
+
+enum { L_CARD_NO = 0, L_CARD_YES = 1, L_CARD_DONE = 2 };
+
+#define L_CARD_X (L_PANEL_X + 74) /* right of the emblem */
+#define L_CARD_W (L_PANEL_W - 86)
+
+static void l_card_buttons(L_App *a, const L_Card *c)
+{
+    int i;
+    for (i = 0; i < L_BTN_COUNT; i++) {
+        a->btn[i].hidden = 1;
+        a->clicked[i] = 0;
+    }
+    a->btn[L_BTN_WINDOW_CLOSE].hidden = 0;
+    a->btn[L_BTN_WINDOW_CLOSE].disabled = 0;
+    a->btn[L_BTN_WINDOW_CLOSE].label = "X";
+    a->btn[L_BTN_WINDOW_CLOSE].x = 304;
+    a->btn[L_BTN_WINDOW_CLOSE].y = 4;
+    a->btn[L_BTN_WINDOW_CLOSE].w = 15;
+    a->btn[L_BTN_WINDOW_CLOSE].h = 11;
+    for (i = 0; i < 2; i++) {
+        LUI_Button *b = &a->btn[i ? L_BTN_QUIT : L_BTN_PLAY];
+        memset(b, 0, sizeof *b);
+        b->label = i ? c->no : c->yes;
+        b->hidden = !b->label;
+        b->w = 96;
+        b->h = L_BTN_H;
+        b->x = !c->yes || !c->no ? (DM_SCREEN_W - b->w) / 2 : i ? 164 : 60;
+        b->y = 160;
+    }
+    a->hot = c->yes ? L_BTN_PLAY : L_BTN_QUIT;
+    a->pressed = -1;
+}
+
+static void l_card_draw(L_App *a, const L_Card *c)
+{
+    const int mid = L_CARD_X + L_CARD_W / 2;
+    int i, y = L_PANEL_Y + 34;
+
+    a->frame++;
+    a->signal_ms = SDL_GetTicks();
+    ls_begin();
+    ls_rgba_image(launcher_wordmark_rgba, L_WORDMARK_W, L_WORDMARK_H,
+                  (ls_width() - L_WORDMARK_W) / 2, 12);
+    ls_well(L_PANEL_X, L_PANEL_Y, L_PANEL_W, L_PANEL_H);
+    ls_rgba_image(launcher_module_rgba, L_MODULE_LOGO_W, L_MODULE_LOGO_H, l_native_x(L_PANEL_X + 11),
+                  l_native_y(L_PANEL_Y) + (L_PANEL_H * 3 - L_MODULE_LOGO_H) / 2);
+    lui_print_centered(NULL, NULL, c->head, mid, L_PANEL_Y + 16, DM_TEXT_BRIGHT);
+    ls_pixel_rect(l_native_x(L_CARD_X), l_native_y(L_PANEL_Y + 25), L_CARD_W * 3, 1, 0x4a4b42);
+    if (c->job) {
+        char line[128], d[32], t[32];
+        long long got, total;
+        SDL_LockMutex(c->job->mx);
+        got = c->job->got;
+        total = c->job->total;
+        SDL_UnlockMutex(c->job->mx);
+        if (total > 0 && got > total)
+            got = total;
+        ls_gauge(L_CARD_X, y + 6, L_CARD_W, 12, total > 0 ? (int)(got * 1000 / total) : -1, a->frame);
+        if (total > 0) {
+            lm_format_size(got, d, sizeof d);
+            lm_format_size(total, t, sizeof t);
+            snprintf(line, sizeof line, "%s OF %s  %d%%", d, t, (int)(got * 100 / total));
+        } else
+            snprintf(line, sizeof line, "CONNECTING...");
+        lui_print_centered(NULL, NULL, c->job->cancel ? "STOPPING..." : line, mid, y + 25, DB_WHITE);
+        y += 42;
+    } else {
+        y += 9 + 7 * lui_print_wrapped(a->win ? &a->surf : NULL, NULL, c->text, L_CARD_X, y, L_CARD_W,
+                                       DB_WHITE, 1, 5);
+    }
+    if (c->note)
+        lui_print_wrapped(&a->surf, NULL, c->note, L_CARD_X, y, L_CARD_W, DM_TEXT_MEDIUM, 1, 4);
+
+    for (i = 0; i < L_BTN_COUNT; i++) {
+        const LUI_Button *b = &a->btn[i];
+        const int down = a->pressed == i && a->hover_btn == i;
+        if (b->hidden)
+            continue;
+        if (i == L_BTN_PLAY)
+            l_button_orange(b, down, a->hover_btn == i);
+        else
+            lui_control_draw(&a->surf, NULL, NULL, b, down, a->hover_btn == i || a->hot == i);
+    }
+    if (!a->no_motion)
+        ls_signal_apply(ls_pixels(), ls_width(), ls_height(), a->signal_ms);
+}
+
+/* Until a button is pressed, or the job is done. Closing the window is a No. */
+static int l_card_run(L_App *a, const L_Card *c)
+{
+    int answer = -1;
+    l_card_buttons(a, c);
+    l_layout(a);
+    while (answer < 0) {
+        SDL_Event e;
+        while (answer < 0 && SDL_PollEvent(&e)) {
+            if (e.type == SDL_QUIT || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE))
+                answer = L_CARD_NO;
+            else if (e.type == SDL_KEYDOWN) {
+                const SDL_Keycode k = e.key.keysym.sym;
+                if (k == SDLK_ESCAPE)
+                    answer = L_CARD_NO;
+                else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) && !e.key.repeat)
+                    answer = a->hot == L_BTN_PLAY ? L_CARD_YES : L_CARD_NO;
+                else if ((k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_TAB) && c->yes && c->no)
+                    a->hot = a->hot == L_BTN_PLAY ? L_BTN_QUIT : L_BTN_PLAY;
+            } else if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
+                       && e.button.button == SDL_BUTTON_LEFT) {
+                l_pointer_window(a, e.button.x, e.button.y);
+                if (e.type == SDL_MOUSEBUTTONDOWN)
+                    a->pressed = a->hover_btn;
+                else {
+                    if (a->pressed >= 0 && a->pressed == a->hover_btn)
+                        answer = a->pressed == L_BTN_PLAY ? L_CARD_YES : L_CARD_NO;
+                    a->pressed = -1;
+                }
+            } else if (e.type == SDL_MOUSEMOTION)
+                l_pointer_window(a, e.motion.x, e.motion.y);
+        }
+        if (c->job) {
+            if (answer >= 0)
+                c->job->cancel = 1;
+            answer = c->job->done ? L_CARD_DONE : -1;
+        }
+        l_card_draw(a, c);
+        l_present(a);
+        SDL_Delay(16);
+    }
+    return answer;
+}
 
 static int l_pack_cb(void *user, long long done, long long total)
 {
@@ -3775,94 +3897,91 @@ static int l_pack_thread(void *user)
     return 0;
 }
 
-/* The fetch, with the window up and a plain bar in it, there being no 1995 art to draw
- * a better one with yet: the frame and fill in the dialog's own two greens, and
- * nothing else. Closing the window stops it. Returns 1 with the pack in the folder;
- * 0 having said why, or quietly when the player closed the window. */
-static int l_fetch_window(L_App *a, const LSELF_Place *place, const LSELF_Release *release)
+/* One download with its screen. 1 when it is in place; 0 with the reason in `err`, which is
+ * empty when the player stopped it. */
+static int l_fetch(L_App *a, L_Card *c, const LSELF_Place *place, const LSELF_Release *release,
+                   char *err, size_t errlen)
 {
     L_PackJob j;
     SDL_Thread *t;
-    int close_pressed=0;
     memset(&j, 0, sizeof j);
     j.dir = a->dir;
     j.place = place;
     j.release = release;
     j.mx = SDL_CreateMutex();
-    t = SDL_CreateThread(l_pack_thread, "opencnc3d-menu-art", &j);
-    if (!t) {
-        SDL_DestroyMutex(j.mx);
-        return 0;
-    }
-    while (!j.done) {
-        SDL_Event e;
-        long long got, total;
-        float f = 0.0f;
-        int w = 0, h = 0;
-        while (SDL_PollEvent(&e)){
-            if (e.type == SDL_QUIT||(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_CLOSE)||
-                (e.type==SDL_KEYDOWN&&e.key.keysym.sym==SDLK_ESCAPE))
-                j.cancel = 1;
-            if((e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP)&&e.button.button==SDL_BUTTON_LEFT){
-                int ww,hh,x,y,inside;SDL_GetWindowSize(a->win,&ww,&hh);
-                x=e.button.x*DM_SCREEN_W/(ww>0?ww:1);y=e.button.y*DM_SCREEN_H/(hh>0?hh:1);
-                inside=x>=279&&x<291&&y>=9&&y<18;
-                if(e.type==SDL_MOUSEBUTTONDOWN)close_pressed=inside;
-                else {if(close_pressed&&inside)j.cancel=1;close_pressed=0;}
-            }
-        }
-        SDL_LockMutex(j.mx);
-        got = j.got;
-        total = j.total;
-        SDL_UnlockMutex(j.mx);
-        if (total > 0)
-            f = (float)((double)got / (double)total);
-        if (f > 1.0f)
-            f = 1.0f;
-        SDL_GL_GetDrawableSize(a->win, &w, &h);
-        glViewport(0, 0, w, h);
-        glDisable(GL_TEXTURE_2D);
-        glClearColor(0, 0, 0, 1);
-        glClear(GL_COLOR_BUFFER_BIT);
-        glMatrixMode(GL_PROJECTION);
-        glLoadIdentity();
-        glOrtho(0, DM_SCREEN_W, DM_SCREEN_H, 0, -1, 1);
-        glMatrixMode(GL_MODELVIEW);
-        glLoadIdentity();
-        glColor3ub(48, 84, 44);
-        glRectf(58.0f, 96.0f, 262.0f, 106.0f);
-        glColor3ub(0, 0, 0);
-        glRectf(59.0f, 97.0f, 261.0f, 105.0f);
-        glColor3ub(104, 172, 96);
-        glRectf(60.0f, 98.0f, 60.0f + 200.0f * f, 104.0f);
-        /* The initial art bootstrap has no font/chrome yet, but a borderless
-         * first-install window still needs its own working close control. */
-        glColor3ub(48,84,44);glRectf(279,9,291,18);glColor3ub(210,230,204);
-        glBegin(GL_LINES);glVertex2i(282,11);glVertex2i(288,16);glVertex2i(288,11);glVertex2i(282,16);glEnd();
-        SDL_GL_SwapWindow(a->win);
-        SDL_Delay(16);
-    }
-    SDL_WaitThread(t, NULL);
+    c->job = &j;
+    t = SDL_CreateThread(l_pack_thread, "opencnc3d-fetch", &j);
+    if (t) {
+        l_card_run(a, c);
+        SDL_WaitThread(t, NULL);
+    } else
+        snprintf(j.err, sizeof j.err, "%s", SDL_GetError());
+    c->job = NULL;
     SDL_DestroyMutex(j.mx);
-    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
-    if (!j.ok && !j.cancel) {
-        char msg[1200];
-        if (release)
-            snprintf(msg, sizeof msg, "The new version was not installed.\n\n%s\n\n"
-                     "You can keep playing with the version you have.", j.err);
-        else
-            snprintf(msg, sizeof msg,
-                 "The menu art could not be downloaded: %s.\n\n"
-                 "Run OpenCNC3D Setup again, or download the game from opencnc3d.com.",
-                 j.err);
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenCNC3D", msg, a->win);
-    }
+    snprintf(err, errlen, "%s", j.ok || j.cancel ? "" : j.err[0] ? j.err : "Unknown error");
     return j.ok;
 }
 
-static int l_fetch_pack_window(L_App *a)
+/* A FOLDER WITH THE LAUNCHER AND NO GAME. The launcher's other screens need the menu art
+ * out of the game data, so that comes first. 1 with the art in place. */
+static int l_first_run(L_App *a)
 {
-    return l_fetch_window(a, NULL, NULL);
+    L_Card ask, get, sorry;
+    const char *home = getenv("HOME"), *dir = a->dir;
+    char err[512], folder[1400];
+    const size_t n = home ? strlen(home) : 0;
+
+    memset(&ask, 0, sizeof ask);
+    memset(&get, 0, sizeof get);
+    memset(&sorry, 0, sizeof sorry);
+    if (n > 1 && !strncmp(dir, home, n) && dir[n] == '/')
+        dir += n; /* ~ for the player's own folder, or a long path is all there is to read */
+    snprintf(folder, sizeof folder, "It comes from opencnc3d.com and goes in\n%s%s", dir == a->dir ? "" : "~", dir);
+    ask.head = "WELCOME, COMMANDER";
+    ask.text = "The game is not on this computer yet. First the launcher gets its menu, a few MB. "
+               "Then you choose the games, movies and music you want.";
+    ask.note = folder;
+    ask.yes = "Download";
+    ask.no = "Quit";
+    get.head = "DOWNLOADING THE MENU";
+    get.note = "After this you choose what to install.";
+    get.no = "Cancel";
+    sorry.head = "THE DOWNLOAD DID NOT WORK";
+    sorry.text = err;
+    sorry.note = "Nothing was installed. Retry tries again.";
+    sorry.yes = "Retry";
+    sorry.no = "Quit";
+    if (l_card_run(a, &ask) != L_CARD_YES)
+        return 0;
+    while (!l_fetch(a, &get, NULL, NULL, err, sizeof err))
+        if (!err[0] || l_card_run(a, &sorry) != L_CARD_YES)
+            return 0;
+    return 1;
+}
+
+/* The new version of the launcher and the game. */
+static int l_self_fetch(L_App *a)
+{
+    L_Card get, sorry;
+    char err[512], head[96];
+    int ok;
+
+    memset(&get, 0, sizeof get);
+    memset(&sorry, 0, sizeof sorry);
+    snprintf(head, sizeof head, "DOWNLOADING VERSION %.60s", l_self.release.version);
+    get.head = head;
+    get.note = "The launcher starts again by itself. Your saves and settings stay.";
+    get.no = "Cancel";
+    sorry.head = "THE UPDATE DID NOT WORK";
+    sorry.text = err;
+    sorry.note = "Nothing was changed. You can keep playing with the version you have.";
+    sorry.yes = "Continue";
+    ok = l_fetch(a, &get, &l_self.place, &l_self.release, err, sizeof err);
+    if (!ok && err[0])
+        l_card_run(a, &sorry);
+    if (!ok)
+        l_set_buttons(a);
+    return ok;
 }
 
 /* Called every frame. 1 when the launcher has to close and start as the new version. The
@@ -3879,7 +3998,7 @@ static int l_self_tick(L_App *a)
     if (phase != 3)
         return 0;
     SDL_AtomicSet(&l_self.phase, 2);
-    return l_fetch_window(a, &l_self.place, &l_self.release);
+    return l_self_fetch(a);
 }
 
 #ifdef __APPLE__
@@ -4315,17 +4434,18 @@ int main(int argc, char **argv)
     }
 
     snprintf(path,sizeof path,"%s/enhanced-menu.pack",a.dir);
-    ls_load(path);
+    /* Without game data, or with data from before there was Enhanced art: our own copy. */
+    if (!ls_load(path)) lk_load();
     if(ls_enabled())l_cursor_load(a.dir);
     if (ls_enabled()) scale = scale >= 3 ? scale / 3 : 1;
 
     a.install_offer = l_install_offer(&a);
     snprintf(path, sizeof path, "%s/dosmenu.pack", a.dir);
     a.pack = db_pack_load(path, err, sizeof err);
-    if (!a.pack && a.install_offer && !shot[0] && !headless && l_ask_fetch_pack(a.dir)) {
-        /* A folder holding only the launcher, and the player said yes: the art first,
-         * with the window up, and then the launcher carries on to INSTALL. */
-        if (l_open_window(&a, scale) && l_fetch_pack_window(&a))
+    if (!a.pack && a.install_offer && !shot[0] && !headless && ls_enabled()) {
+        /* A folder holding only the launcher: ask, get the art, and then the launcher
+         * carries on to INSTALL in the same window. */
+        if (l_open_window(&a, scale) && l_first_run(&a))
             a.pack = db_pack_load(path, err, sizeof err);
         if (!a.pack) {
             lu_destroy(a.up);

@@ -31,6 +31,15 @@ static unsigned ls_colour(int role){return ls_roles[role>=0&&role<4?role:0];}
 static LS_Art *ls_find(const char *name){int i;for(i=0;i<ls_count;i++)if(!strcmp(ls_art[i].name,name))return &ls_art[i];return NULL;}
 static int ls_u32(FILE *f,unsigned *v){unsigned char b[4];if(fread(b,1,4,f)!=4)return 0;*v=(unsigned)b[0]|(unsigned)b[1]<<8|(unsigned)b[2]<<16|(unsigned)b[3]<<24;return 1;}
 void ls_free(void){int i;for(i=0;i<ls_count;i++){free(ls_art[i].rgba);memset(&ls_art[i],0,sizeof(ls_art[i]));}ls_count=ls_ready=0;}
+int ls_add(const char *name,int w,int h,unsigned char *rgba){LS_Art *a;if(ls_count>=LS_MAX_ART||strlen(name)>63||ls_find(name))return 0;a=&ls_art[ls_count++];strcpy(a->name,name);a->w=w;a->h=h;a->rgba=rgba;return 1;}
+int ls_finish(void){
+ LS_Art *a;
+ if(ls_find("visuals-frame")&&ls_find("font_menu")&&ls_find("button-500-40-normal")){
+  a=ls_find("visuals-frame");
+  if(a->w==LS_W&&a->h==LS_H){a=ls_find("font_menu");if(a->w==1808&&a->h==8){ls_ready=1;return 1;}}
+ }
+ ls_free();return 0;
+}
 int ls_load(const char *path){
  FILE *f;char magic[8];unsigned count,i,w,h,bytes,total=0;LS_Art *a;
  ls_free();if(!path||!*path)return 0;f=fopen(path,"rb");if(!f)return 0;
@@ -43,10 +52,7 @@ int ls_load(const char *path){
   a->w=(int)w;a->h=(int)h;a->rgba=(unsigned char *)malloc(bytes);if(!a->rgba)goto bad;
   ls_count++;total+=bytes;if(fread(a->rgba,1,bytes,f)!=bytes)goto bad;
  }
- if(!ls_find("visuals-frame")||!ls_find("font_menu")||!ls_find("button-500-40-normal"))goto bad;
- a=ls_find("visuals-frame");if(a->w!=LS_W||a->h!=LS_H)goto bad;
- a=ls_find("font_menu");if(a->w!=1808||a->h!=8)goto bad;
- fclose(f);ls_ready=1;return 1;
+ fclose(f);return ls_finish();
 bad: fclose(f);ls_free();return 0;
 }
 void ls_pixel_rgba(int x,int y,unsigned r,unsigned g,unsigned b,unsigned alpha){
@@ -121,7 +127,7 @@ static void ls_native_well(int x,int y,int w,int h){
 }
 void ls_well(int x,int y,int w,int h){if(ls_ready)ls_native_well(ls_native_x(x),ls_native_y(y),w*3,h*3);}
 void ls_outline(int x,int y,int w,int h,int role){int nx=ls_native_x(x),ny=ls_native_y(y),nw=w*3,nh=h*3;unsigned col=ls_colour(role);if(!ls_ready||nw<5||nh<5)return;ls_pixel_rect(nx+4,ny,nw-8,2,col);ls_pixel_rect(nx+4,ny+nh-2,nw-8,2,col);ls_pixel_rect(nx,ny+4,2,nh-8,col);ls_pixel_rect(nx+nw-2,ny+4,2,nh-8,col);}
-void ls_gauge(int x,int y,int w,int h,int frac,int phase){int nx,ny,nw,nh,fill,xx;if(!ls_ready||w<4||h<3)return;nx=ls_native_x(x);ny=ls_native_y(y);nw=w*3;nh=h*3;ls_pixel_rect(nx+2,ny+2,nw-4,nh-4,0x1b2618);ls_native_well(nx,ny,nw,nh);if(frac<0){for(xx=0;xx<nw-6;xx++)if((xx+phase*3)%24<12)ls_pixel_rect(nx+3+xx,ny+3,1,nh-6,0x527d35);}else{if(frac>1000)frac=1000;fill=(nw-6)*frac/1000;ls_pixel_rect(nx+3,ny+3,fill,nh-6,0x527d35);ls_pixel_rect(nx+3,ny+3,fill,1,0xa5c777);}}
+void ls_gauge(int x,int y,int w,int h,int frac,int phase){int nx,ny,nw,nh,fill,xx;if(!ls_ready||w<4||h<3)return;nx=ls_native_x(x);ny=ls_native_y(y);nw=w*3;nh=h*3;ls_pixel_rect(nx+2,ny+2,nw-4,nh-4,0x1b2618);ls_native_well(nx,ny,nw,nh);if(frac<0){for(xx=0;xx<nw-6;xx++)if((xx+phase*3)%24<12)ls_pixel_rect(nx+3+xx,ny+3,1,nh-6,0x527d35);}else{if(frac>1000)frac=1000;fill=(nw-6)*frac/1000;for(xx=0;xx<fill;xx+=12){int bw=fill-xx<10?fill-xx:10;ls_pixel_rect(nx+3+xx,ny+3,bw,nh-6,0x4f9a33);ls_pixel_rect(nx+3+xx,ny+3,bw,2,0xa5e07a);ls_pixel_rect(nx+3+xx,ny+nh-5,bw,2,0x2c5a1c);}}}
 void ls_plus(int cx,int cy,int arm,int thick,int role){int x=ls_native_x(cx),y=ls_native_y(cy),a=arm*3,t=thick*3;unsigned col=ls_colour(role);if(!ls_ready||a<1||t<1)return;ls_pixel_rect(x-a,y-t/2,a*2+1,t,col);ls_pixel_rect(x-t/2,y-a,t,a*2+1,col);}
 void ls_check(int x,int y,int size,int checked,int hot,int disabled){
  int nx=ls_native_x(x),ny=ls_native_y(y),n=size*3,i,xx,yy;unsigned col=disabled?0x797f73:0x72df4c;static const int pts[7][2]={{5,10},{7,12},{9,14},{11,12},{13,10},{15,8},{17,6}};
