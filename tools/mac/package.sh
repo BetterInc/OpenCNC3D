@@ -30,7 +30,7 @@ done
 # lnet and ljson: compiled as a library, the renderer downloads languages by itself.
 # shellcheck disable=SC2046
 EYES_OBJ=$(part_objects app $(part_sources . game/eyes_sources.txt))
-for o in dosbar hud640 dosopt dossave dosmenu dosops doslobby dosmp enhanced_menu \
+for o in pad_input dosbar hud640 dosopt dossave dosmenu dosops doslobby dosmp enhanced_menu \
          pngwrite logo3d lockstep net_udp netmatch netbeacon roomcode sosadpcm wsadpcm wsaud \
          mixfile sndbank mixer sfxtable sfxname cncaudio wavio audiotap audioboot audio_sdl lnet ljson; do
     EYES_OBJ="$EYES_OBJ app/$o.o"
