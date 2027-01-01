@@ -1,3 +1,5 @@
+![OpenCNC3D: Mammoth Tanks and Orcas roll out of a burning desert battlefield](docs/images/banner.jpg)
+
 # OpenCNC3D
 
 **Command & Conquer from 1995, in 3D, on your own computer.**
@@ -53,7 +55,22 @@ Keep about 5 GB of disk space free for each game.
 Download the `steamdeck-bazzite.tar.gz` from the
 [latest release](https://github.com/BetterInc/OpenCNC3D/releases/latest), unpack it in Desktop
 Mode and double-click **Install OpenCNC3D**. It needs no password.
-[The guide](platforms/steamdeck/README.md) has the steps and the buttons. This part was made by
+[The guide](platforms/steamdeck/README.md) has the steps and the buttons.
+
+With a controller, a **selection frame** takes the place of the mouse arrow. This works on every
+system, not only on the Steam Deck.
+
+| Point | Hold A to grow | Attack |
+|---|---|---|
+| ![A small green frame closed round a tank](docs/images/frame-small.jpg) | ![A large frame with five units lit up inside](docs/images/frame-large.jpg) | ![A red frame closed round an enemy tank](docs/images/frame-attack.jpg) |
+| The frame snaps round the unit you mean. | Everyone A would select lights up before you let go. | Green selects, white moves, red attacks. |
+
+| Health at a glance | Orders: hold L2 | Building: hold R1 |
+|---|---|---|
+| ![A construction yard in the frame, its health bar in blocks beside it](docs/images/health.jpg) | ![The order wheel, with attack here chosen](docs/images/wheel-orders.jpg) | ![The build wheel, with the Tiberium Refinery chosen](docs/images/wheel-build.jpg) |
+| Point at a building or unit to see its health. | Attack, guard, scatter, deploy, sell, repair, or back to the base. | The whole sidebar on a wheel. |
+
+The Steam Deck part, the controller support and the pictures on this page were made by
 [hendriknaether](https://github.com/hendriknaether/OpenCNC3D-steam-deck).
 
 ## Windows and macOS
