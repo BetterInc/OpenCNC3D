@@ -3944,8 +3944,12 @@ int main(int argc, char **argv)
      * --check and --update are entirely made of. Attaching to the console of
      * whatever started us gives both: silence from Explorer, and real output when
      * run from a cmd prompt. It fails harmlessly when there is no parent console,
-     * which is the double-clicked case. */
-    if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+     * which is the double-clicked case. Output that already goes to a file or to
+     * another program (OpenCNC3D.exe --check > report.txt) stays as it is. */
+    const DWORD out_type = GetFileType(GetStdHandle(STD_OUTPUT_HANDLE));
+    if (out_type == FILE_TYPE_DISK || out_type == FILE_TYPE_PIPE) {
+        setvbuf(stdout, NULL, _IONBF, 0);
+    } else if (AttachConsole(ATTACH_PARENT_PROCESS)) {
         freopen("CONOUT$", "w", stdout);
         freopen("CONOUT$", "w", stderr);
     } else {
