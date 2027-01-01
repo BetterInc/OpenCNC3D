@@ -125,6 +125,7 @@ typedef struct MP_Row
        `why == MP_WHY_OK`; `why` says which of the reasons it was. */
     int joinable;
     int why;        /* MP_WHY_* */
+    char build[32]; /* the version the host runs, or empty when nothing says */
     /* 1 for a row heard on this network. Its PING cell is empty, it has no round trip to
        sort by, and its status line gives the address it answered from. */
     int lan;

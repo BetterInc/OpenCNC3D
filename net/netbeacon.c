@@ -28,6 +28,8 @@
    then the two strings. Fixed offsets, little endian, exactly as netmatch packs. */
 #define NB_HDR   32
 #define NB_BYTES (NB_HDR + NB_NAME_MAX + NB_SCEN_MAX + NB_MAPNAME_MAX)
+/* What a host sends: the build after everything an older browser reads. */
+#define NB_SENT  (NB_BYTES + NB_BUILD_MAX)
 
 static void put_u32(unsigned char* p, unsigned v)
 {
@@ -95,9 +97,9 @@ int nb_announce_open(void)
 void nb_announce(const char* name, const char* scenario, const char* mapname,
                  unsigned short match_port,
                  int players_now, int players_max, int has_password,
-                 unsigned abi, unsigned scen_hash)
+                 unsigned abi, unsigned scen_hash, const char* build)
 {
-    unsigned char pkt[NB_BYTES];
+    unsigned char pkt[NB_SENT];
     unsigned now = nb_now_ms();
     if (!s_ann) return;
     if (s_last_ann != 0 && now - s_last_ann < NB_PERIOD_MS) return;
@@ -115,6 +117,7 @@ void nb_announce(const char* name, const char* scenario, const char* mapname,
     put_str(pkt + NB_HDR, name, NB_NAME_MAX);
     put_str(pkt + NB_HDR + NB_NAME_MAX, scenario, NB_SCEN_MAX);
     put_str(pkt + NB_HDR + NB_NAME_MAX + NB_SCEN_MAX, mapname, NB_MAPNAME_MAX);
+    put_str(pkt + NB_BYTES, build, NB_BUILD_MAX);
 
     /* One datagram per broadcast-capable interface. A machine on two networks announces
        on both, which is what somebody with wifi and ethernet expects. */
@@ -249,6 +252,8 @@ int nb_browse_poll(void)
         get_str(s_games[idx].scenario, in + NB_HDR + NB_NAME_MAX, NB_SCEN_MAX);
         get_str(s_games[idx].mapname, in + NB_HDR + NB_NAME_MAX + NB_SCEN_MAX,
                 NB_MAPNAME_MAX);
+        if (n >= (int)NB_SENT) get_str(s_games[idx].build, in + NB_BYTES, NB_BUILD_MAX);
+        else s_games[idx].build[0] = '\0';
         s_games[idx].last_heard_ms = now;
     }
 

@@ -1438,8 +1438,8 @@ extern "C" void em_browser(const MP_State *st){memo([&]{
  }else{
   mp(st,MP_I_NET_LAN,"LAN",514,86,140).active=st->net==MP_NET_LAN;mp(st,MP_I_NET_NET,"Internet",662,86,140).active=st->net==MP_NET_INTERNET;
   well("AVAILABLE GAMES",38,150,600,368);well("JOIN DETAILS",658,150,320,368);
-  text("Game",56,200,MUTED);text("Map",302,200,MUTED);text("Players",534,200,MUTED);
-  for(int i=0;i<3&&v.opstop+i<st->rowcount;i++){int ix=v.opstop+i;const MP_Row &r=st->rows[ix];Seat &q=add(1000+ix,fitted(r.name,220),56,240+i*48,564,44,ROW,MAPROW,ix);q.active=st->rowsel==ix;}
+  text("Game",56,200,MUTED);text("Map",212,200,MUTED);text("Version",330,200,MUTED);text("Players",534,200,MUTED);
+  for(int i=0;i<3&&v.opstop+i<st->rowcount;i++){int ix=v.opstop+i;const MP_Row &r=st->rows[ix];Seat &q=add(1000+ix,fitted(r.name,132),56,240+i*48,564,44,ROW,MAPROW,ix);q.active=st->rowsel==ix;q.muted=!r.joinable;}
   if(!st->rowcount)text("No games found",68,254,MUTED);
   Seat &a=mp(st,MP_I_HIDE_LOCKED,"Hide Locked",56,408,424,36,CHECK);a.value=st->hide_locked;a.active=false;Seat &b=mp(st,MP_I_HIDE_GREY,"Hide Greyed",56,454,424,36,CHECK);b.value=st->hide_grey;b.active=false;
   text("Player name",676,214);Seat &handle=add(MP_I_HANDLE,st->handle,676,238,284,40,FIELD,MPHANDLE);handle.active=st->focus==MP_I_HANDLE;
@@ -1447,8 +1447,9 @@ extern "C" void em_browser(const MP_State *st){memo([&]{
   text("Join passcode",676,410);Seat &pass=mp(st,MP_I_PASS,std::string(strlen(st->pass),'*'),676,434,284,40,FIELD);pass.active=st->focus==MP_I_PASS;
   mp(st,MP_I_REFRESH,"Refresh",38,550,192);mp(st,MP_I_CANCEL,"Back",550,550,192);mp(st,MP_I_JOIN,"Join",758,550,220);
  }
- if(st->status[0])note(st->status,242,528,496,1,ACCENT);paint();
- if(!host)for(int i=0;i<3&&v.opstop+i<st->rowcount;i++){const MP_Row &r=st->rows[v.opstop+i];text(fitted(r.map,208),302,254+i*48,MUTED);text(std::to_string(r.players_now)+" / "+std::to_string(r.players_max),534,254+i*48,MUTED);}
+ /* What the screen has to say, or else what the selected game is, as the classic screen does. */
+ {char line[160]="";if(st->status[0])snprintf(line,sizeof line,"%s",st->status);else mp_status_line(st,line,(int)sizeof line);if(line[0])note(line,242,528,496,1,ACCENT);}paint();
+ if(!host)for(int i=0;i<3&&v.opstop+i<st->rowcount;i++){const MP_Row &r=st->rows[v.opstop+i];text(fitted(r.map,112),212,254+i*48,MUTED);text(fitted(r.build[0]?r.build+(r.build[0]=='v'):r.why==MP_WHY_BUILD?"Another":"-",198),330,254+i*48,r.why==MP_WHY_BUILD?ACCENT:MUTED);text(std::to_string(r.players_now)+" / "+std::to_string(r.players_max),534,254+i*48,MUTED);}
 });}
 extern "C" int em_mp_press(MP_State *st,int x,int y){
  int n=virtualseat(x);if(n<0)return mp_press(st,x,y);v.held=n;const Seat &q=v.seats[n];

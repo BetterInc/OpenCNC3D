@@ -2031,7 +2031,7 @@ int main(int argc, char** argv)
                                 nb_announce(nm_lobby_name(), nm_lobby_setup()->scenario, NULL,
                                             NM_PORT_DEFAULT,
                                             nm_lobby_filled(), nm_lobby_wanted(),
-                                            nm_lobby_locked(), nm_abi(), nm_scen());
+                                            nm_lobby_locked(), nm_abi(), nm_scen(), nm_build());
                             /* AND ONTO THE PUBLIC LIST, for a relayed room. The screen
                                does this from its own lobby; this path has no screen, so
                                it says the same thing here. It is what lets a whole

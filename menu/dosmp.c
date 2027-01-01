@@ -59,6 +59,9 @@
 #define MP_HIDDEN_L2 "UNTICK HIDE TO SEE THEM."
 /* The fixed sentences mp_status_line can say about a selected row. */
 #define MP_SAY_BUILD  "ANOTHER BUILD HOSTS THIS GAME."
+/* The same, when the host said which version it runs, and what of its name fits. */
+#define MP_SAY_BUILD_NAMED "IT RUNS %s, NOT YOUR VERSION."
+#define MP_SAY_BUILD_MAX 20
 #define MP_SAY_LOCKED "LOCKED: TYPE THE HOST'S 4 DIGIT PASSCODE."
 /* THE LONGEST ADDRESS THE STATUS LINE PRINTS WHOLE, in characters. No glyph in the menu
    font is wider than six pixels, so twenty-eight of them and the rest of
@@ -612,7 +615,12 @@ void mp_status_line(const MP_State *st, char *buf, int len)
         } else {
             memcpy(where, src, (size_t)n + 1);
         }
-        if (r->why == MP_WHY_BUILD)
+        if (r->why == MP_WHY_BUILD && r->build[0]) {
+            char ver[MP_SAY_BUILD_MAX + 3];
+            snprintf(ver, sizeof ver, "%.*s%s", MP_SAY_BUILD_MAX, r->build,
+                     strlen(r->build) > MP_SAY_BUILD_MAX ? ".." : "");
+            snprintf(buf, (size_t)len, MP_SAY_BUILD_NAMED, ver);
+        } else if (r->why == MP_WHY_BUILD)
             snprintf(buf, (size_t)len, "%s", MP_SAY_BUILD);
         else if (r->why == MP_WHY_FULL)
             snprintf(buf, (size_t)len, "FULL: %d OF %d PLAYERS.", r->players_now, r->players_max);
@@ -1687,8 +1695,9 @@ int mp_check_layout(const DB_Pack *p, const MP_State *st)
         t.rows[0].port = 65535;
         snprintf(t.rows[0].addr, sizeof t.rows[0].addr, "%s", W31);   /* cut to fit */
         snprintf(t.rows[0].room, sizeof t.rows[0].room, "%s", "#WWW-WWW");
-        for (i = 0; i < 7; i++) {
+        for (i = 0; i < 8; i++) {
             t.rows[0].why = MP_WHY_OK;
+            t.rows[0].build[0] = '\0';
             t.rows[0].locked = t.rows[0].relay = t.rows[0].lan = 0;
             t.focus = -1;
             t.rowsel = 0;
@@ -1700,6 +1709,10 @@ int mp_check_layout(const DB_Pack *p, const MP_State *st)
             case 3: t.rows[0].relay = 1; break;
             case 4: break;                                        /* direct */
             case 5: t.rows[0].lan = 1; break;
+            case 6:
+                t.rows[0].why = MP_WHY_BUILD;
+                snprintf(t.rows[0].build, sizeof t.rows[0].build, "%s", "v10.10.10+betterinc.10+abcdef0");
+                break;
             default: t.rowsel = -1; t.rowhidden = MP_MAX_ROWS; break;
             }
             mp_status_line(&t, say, (int)sizeof say);

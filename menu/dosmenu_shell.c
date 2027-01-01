@@ -2380,7 +2380,7 @@ int dms_lobby_net(DMS *s, const struct SK_Map *maps, int count, const struct SK_
                                                    : lob.gun_game ? DMS_MODE_GUN_GAME : DMS_MODE_FFA),
                                     NM_PORT_DEFAULT,
                                     filled, nm_lobby_wanted(), nm_lobby_locked(),
-                                    nm_abi(), nm_scen());
+                                    nm_abi(), nm_scen(), nm_build());
                     /* AND THE SAME COUNTS TO THE WORLD, for a relayed room. Both take
                        their numbers from the same call, so a browser on either side of a
                        router sees one game rather than two descriptions of it. */
@@ -2579,6 +2579,17 @@ int dms_parse_hostport(const char *text, char *host, size_t hostcap,
     return 1;
 }
 
+/* WHICH VERSION A LISTED GAME RUNS. The host's own word on a LAN. The internet list
+   carries no name for it, but the order wire's number is made from the build too
+   (nm_abi_with_build), so a game with this copy's number runs this copy's version. Any
+   other one is left without a name. */
+static void dms_row_build(MP_Row *r, const char *said, unsigned theirs, unsigned ours)
+{
+    if (said && said[0]) snprintf(r->build, sizeof r->build, "%s", said);
+    else if (ours != 0 && theirs == ours) snprintf(r->build, sizeof r->build, "%s", nm_build());
+    else r->build[0] = '\0';
+}
+
 static void dms_mp_refill(MP_State *st, unsigned abi)
 {
     int i, n;
@@ -2614,6 +2625,7 @@ static void dms_mp_refill(MP_State *st, unsigned abi)
         if (r->players_now >= r->players_max) r->why = MP_WHY_FULL;
         if (abi != 0 && g->abi != 0 && g->abi != abi) r->why = MP_WHY_BUILD;
         r->joinable = (r->why == MP_WHY_OK);
+        dms_row_build(r, g->build, g->abi, abi);
         /* A LAN ROW IS KEYED BY WHERE IT ANSWERS, because two games on one network may
            well share a name. */
         mp_row_key(r, NULL);
@@ -2942,6 +2954,7 @@ static void dms_mp_refill_net(MP_State *st, unsigned abi)
         if (r->players_now >= r->players_max) r->why = MP_WHY_FULL;
         if (abi != 0 && g->abi != 0 && g->abi != abi) r->why = MP_WHY_BUILD;
         r->joinable = (r->why == MP_WHY_OK);
+        dms_row_build(r, NULL, g->abi, abi);
         /* KEYED BY THE LIST'S OWN ID, which the host drew for this game: two direct hosts
            behind one router share an address and a port, and a room code is only what a
            row without an id falls back to. */
@@ -3489,7 +3502,7 @@ int dms_multiplayer(DMS *s, struct MP_State *stv, const struct NmSetup *setup,
                                                    : (setup && setup->gun_game) ? DMS_MODE_GUN_GAME
                                                    : DMS_MODE_FFA),
                                     NM_PORT_DEFAULT, filled, nm_lobby_wanted(),
-                                    st->private_game && st->pass[0], abi, scen);
+                                    st->private_game && st->pass[0], abi, scen, nm_build());
                     }
                 }
                 if (ls == NM_LOBBY_STARTED) {

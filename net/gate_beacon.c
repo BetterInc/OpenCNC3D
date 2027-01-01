@@ -74,7 +74,7 @@ int main(void)
     }
 
     /* ---- leg 1: a game announces and is listed, with every field intact ---- */
-    nb_announce("HOSTS GAME", "SCM01EA", "GREEN ACRES", 17421, 3, 8, 1, 0xC6D08568u, 0xE4DC23ADu);
+    nb_announce("HOSTS GAME", "SCM01EA", "GREEN ACRES", 17421, 3, 8, 1, 0xC6D08568u, 0xE4DC23ADu, "v0.9.12+name.1");
     n = settle(1, 2000);
     check(n == 1, "one announcement produces exactly one row");
     g = nb_browse_get(0);
@@ -92,6 +92,7 @@ int main(void)
     check(g->has_password == 1, "the padlock survives");
     check(g->abi == 0xC6D08568u, "the order-wire hash survives");
     check(g->scen_hash == 0xE4DC23ADu, "the scenario hash survives");
+    check(strcmp(g->build, "v0.9.12+name.1") == 0, "the host's build survives the wire");
     /* THE ADDRESS IS THE ONE TO JOIN. It comes from the datagram rather than from inside
        it, so a host cannot send joiners somewhere else, and it must not be loopback on a
        machine that has a real address or the row is useless to another machine. */
@@ -102,15 +103,16 @@ int main(void)
 
     /* ---- leg 2: the same game re-announcing does not become a second row ---- */
     gb_nap(NB_PERIOD_MS + 100);
-    nb_announce("HOSTS GAME", "SCM01EA", "GREEN ACRES", 17421, 4, 8, 1, 0xC6D08568u, 0xE4DC23ADu);
+    nb_announce("HOSTS GAME", "SCM01EA", "GREEN ACRES", 17421, 4, 8, 1, 0xC6D08568u, 0xE4DC23ADu, NULL);
     settle(2, 1200);   /* asks for 2 so it waits the full time rather than stopping at 1 */
     check(nb_browse_count() == 1, "a host re-announcing stays ONE row");
     g = nb_browse_get(0);
     check(g && g->players_now == 4, "and the row is UPDATED, not merely kept");
+    check(g && g->build[0] == '\0', "a host that names no build is listed without one");
 
     /* ---- leg 3: a second game on another port is a second row ---- */
     gb_nap(NB_PERIOD_MS + 100);
-    nb_announce("OTHER GAME", "SCM02EA", "SAND TRAP", 17431, 1, 2, 0, 0xC6D08568u, 0x12345678u);
+    nb_announce("OTHER GAME", "SCM02EA", "SAND TRAP", 17431, 1, 2, 0, 0xC6D08568u, 0x12345678u, NULL);
     n = settle(2, 2000);
     check(n == 2, "a game on a different port is a different row");
 
@@ -130,7 +132,7 @@ int main(void)
 
     /* ---- leg 5: REFRESH empties the list at once ---- */
     gb_nap(NB_PERIOD_MS + 100);
-    nb_announce("HOSTS GAME", "SCM01EA", "GREEN ACRES", 17421, 3, 8, 1, 0xC6D08568u, 0xE4DC23ADu);
+    nb_announce("HOSTS GAME", "SCM01EA", "GREEN ACRES", 17421, 3, 8, 1, 0xC6D08568u, 0xE4DC23ADu, NULL);
     settle(1, 2000);
     check(nb_browse_count() >= 1, "a game announcing again comes back");
     nb_browse_clear();

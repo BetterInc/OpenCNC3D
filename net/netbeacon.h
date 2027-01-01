@@ -43,6 +43,10 @@ extern "C" {
    Green Acres, and a joiner who does not HAVE the host's map cannot be told its name by
    anyone but the host. */
 #define NB_VERSION 2
+/* THE HOST'S BUILD follows the fields above, at the end. The version stays 2: a browser
+   takes a datagram that is longer than it knows, so an older one still lists the game,
+   and a host that does not send the field is listed with an empty build. */
+#define NB_BUILD_MAX 32   /* v0.9.12+name.1 */
 
 #define NB_NAME_MAX  32   /* the game's name, as typed by the host   */
 #define NB_SCEN_MAX  16   /* the scenario CODE: SCM01EA, USER07      */
@@ -69,6 +73,7 @@ typedef struct NbGame
     int players_now;
     int players_max;
     int has_password;         /* draw the padlock, and prompt before joining  */
+    char build[NB_BUILD_MAX]; /* the host's build; empty when it sent none    */
     unsigned abi;             /* the brain's order-wire layout hash           */
     unsigned scen_hash;       /* the scenario's own bytes                     */
     unsigned last_heard_ms;   /* for the staleness sweep                      */
@@ -83,7 +88,7 @@ int  nb_announce_open(void);
 void nb_announce(const char* name, const char* scenario, const char* mapname,
                  unsigned short match_port,
                  int players_now, int players_max, int has_password,
-                 unsigned abi, unsigned scen_hash);
+                 unsigned abi, unsigned scen_hash, const char* build);
 void nb_announce_close(void);
 
 /* ---- the browser side ---- */
