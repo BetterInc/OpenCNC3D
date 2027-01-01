@@ -962,7 +962,10 @@ static int l_launch(const char *dir, const char *exe, const char *module, const 
     si.cb = sizeof si;
     memset(&pi, 0, sizeof pi);
     fprintf(stderr, "LAUNCHER|launch|%s|in %s\n", exe, dir);
-    if (!CreateProcessA(path, cmd, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi)) {
+    /* The game and the editor are console programs, so that the tests can read them
+     * (tools/win/build-win.sh), and Windows would open a black terminal beside them. What
+     * they say is in their log. */
+    if (!CreateProcessA(path, cmd, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, dir, &si, &pi)) {
         const DWORD e = GetLastError();
         if (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND)
             snprintf(err, (size_t)errlen, "could not start %.400s: the file is missing (error %lu)."
