@@ -48,7 +48,7 @@ The launcher downloads the game for you and asks what you want:
 | Movies (optional) | about 660 MB |
 | Music (optional) | about 80 MB |
 
-**Have the original discs?** Choose **Use own ISO or ZIP** on the launcher's first screen, or drag
+**Have the original discs?** Choose **Use ISO or ZIP** on the launcher's first screen, or drag
 the files onto it. It takes the movies and music from your ISO, BIN, ZIP or MIX files, and
 downloads only what is not on them. The game itself is still downloaded.
 

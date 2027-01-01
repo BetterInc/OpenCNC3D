@@ -51,7 +51,6 @@ int lown_add(const char *path)
     return 1;
 }
 
-void lown_clear(void) { lo_n = 0; }
 int lown_count(void) { return lo_n; }
 const char *lown_path(int i) { return lo_path[i]; }
 

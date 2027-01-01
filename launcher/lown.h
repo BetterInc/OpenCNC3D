@@ -20,7 +20,6 @@ FILE *lown_open(const char *path);
 /* The files the player chose, for every job of this run. Main thread only, and not while a
  * job runs. lown_add answers 0 for one that cannot be read, or when there are too many. */
 int lown_add(const char *path);
-void lown_clear(void);
 int lown_count(void);
 const char *lown_path(int i);
 /* "GDI95.ISO, NOD95.ISO" */

@@ -1546,17 +1546,22 @@ static void l_own_say(L_App *a)
 /* Files dropped on the window, or chosen. Only on the screens that offer it. */
 static int l_own_here(const L_App *a)
 {
-    return !a->m_confirm && (a->view == L_VIEW_INSTALL || a->view == L_VIEW_SETUP || a->view == L_VIEW_SETTINGS);
+    return !a->m_confirm && (a->view == L_VIEW_INSTALL || a->view == L_VIEW_SETUP ||
+                             a->view == L_VIEW_SETTINGS || a->view == L_VIEW_MODULE_OPTIONS);
 }
 
 static void l_own_drop(L_App *a, const char *path)
 {
-    if (!l_own_here(a))
-        return;
     if (lown_add(path))
         l_own_say(a);
     else
         snprintf(a->mstatus, sizeof a->mstatus, "That could not be read. Use an ISO, BIN, ZIP or MIX file.");
+}
+
+static void l_own_ask(L_App *a)
+{
+    a->own_asking = lown_ask();
+    snprintf(a->mstatus, sizeof a->mstatus, "Choose your ISO, BIN, ZIP or MIX files.");
 }
 
 static void l_own_tick(L_App *a)
@@ -1565,7 +1570,8 @@ static void l_own_tick(L_App *a)
     if (!a->own_asking || (got = lown_answer()) == LOWN_ASKING)
         return;
     a->own_asking = 0;
-    if (got == LOWN_CHOSEN)
+    a->mstatus[0] = '\0';
+    if (got == LOWN_CHOSEN || (got == LOWN_NONE && lown_count()))
         l_own_say(a);
     else if (got == LOWN_NOWINDOW)
         snprintf(a->mstatus, sizeof a->mstatus, "Drag your ISO or ZIP files onto this window.");
@@ -1797,7 +1803,7 @@ static void l_set_buttons(L_App *a)
                 a->btn[L_BTN_NOTES].disabled = l_m_busy(a);
             }
         }
-        if (!a->m_confirm && a->view != L_VIEW_MODULE_OPTIONS) {
+        if (!a->m_confirm) {
             LUI_Button *own = &a->btn[L_BTN_OWN];
             const int one = a->view == L_VIEW_SETTINGS; /* Check files has the other slot */
             own->x = L_BTN_X0 + (one ? 2 : 1) * L_BTN_STEP;
@@ -2197,7 +2203,6 @@ static void l_i_done(L_App *a)
     l_i_stop(a, LM_DONE, "");
     a->i_job = 0;
     l_m_result(a, media, sizeof media);
-    lown_clear();
     snprintf(a->mstatus, sizeof a->mstatus, "Dawn3D v%s is installed. %s", a->version, media);
     a->hot = L_BTN_PLAY;
     l_set_view(a, L_VIEW_MODULES);
@@ -2341,7 +2346,6 @@ static void l_m_tick(L_App *a)
         a->m_running = 0;
         l_m_refresh(a);
         l_m_result(a, a->mstatus, sizeof a->mstatus);
-        lown_clear();
         a->hot = L_BTN_PLAY; /* done: the next thing is to play */
         l_set_view(a, L_VIEW_MODULES);
     } else if (ph == LM_CANCELLED || (ph == LM_FAILED && a->m_cancelling)) {
@@ -2618,9 +2622,10 @@ static void l_draw_media_form(L_App *a)
     if(module){
         snprintf(line,sizeof line,"%s %s",a->mod[a->module_target].installed?"UPDATE":"INSTALL",a->mod[a->module_target].name);
         lui_print(&a->surf,a->f6,line,L_PANEL_X+8,L_HEAD_Y,DM_TEXT_MEDIUM);
-        lui_print_wrapped(&a->surf,a->f6,"Install this game, then download the movies and music selected below. Change these choices later in Settings.",
+        lui_print_wrapped(&a->surf,a->f6,lown_count()?"Downloads this game, then takes the movies and music from your own discs. What is not on them is downloaded.":
+                          "Downloads this game and the movies and music ticked below. Have the discs? Use your own ISO or ZIP.",
                           L_MEDIA_TEXT_X,L_MEDIA_TEXT_Y,L_MEDIA_TEXT_W,DM_TEXT_MEDIUM,0,3);
-        lm_format_size(n,need,sizeof need);snprintf(line,sizeof line,"DOWNLOAD %s",need);
+        lm_format_size(n,need,sizeof need);snprintf(line,sizeof line,lown_count()?"SPACE NEEDED %s":"DOWNLOAD %s",need);
         lui_print(&a->surf,a->f6,line,L_CHK_X,L_SPACE_Y,DM_TEXT_MEDIUM);return;
     }
     if (a->view == L_VIEW_SETTINGS) {
@@ -3114,6 +3119,7 @@ static void l_activate(L_App *a, int item)
         return;
     }
 
+    if(a->view==L_VIEW_MODULE_OPTIONS&&item==L_BTN_OWN){l_own_ask(a);return;}
     if(a->view==L_VIEW_MODULE_OPTIONS){
         if(item==L_BTN_PLAY){
             l_module_start(a,a->module_target);
@@ -3129,8 +3135,7 @@ static void l_activate(L_App *a, int item)
     /* The movies and music screens give the four slots their own jobs. */
     if (a->view == L_VIEW_SETUP || a->view == L_VIEW_SETTINGS || a->view == L_VIEW_INSTALL) {
         if (item == L_BTN_OWN) {
-            a->own_asking = lown_ask();
-            snprintf(a->mstatus, sizeof a->mstatus, "Choose your ISO, BIN, ZIP or MIX files.");
+            l_own_ask(a);
         } else if (item == L_BTN_PLAY) {
             if (a->m_confirm)
                 l_m_start(a);
@@ -3375,7 +3380,8 @@ static void l_event(L_App *a, const SDL_Event *e)
         a->mod_pressed = -1;
         break;
     case SDL_DROPFILE:
-        l_own_drop(a, e->drop.file);
+        if (l_own_here(a))
+            l_own_drop(a, e->drop.file);
         SDL_free(e->drop.file);
         break;
     case SDL_MOUSEWHEEL:
@@ -3715,6 +3721,7 @@ typedef struct
 {
     const char *head, *text, *note;
     const char *yes, *no; /* NULL: that button is not there */
+    int own;              /* between them, the player's own discs (lown.h) */
     L_PackJob *job;       /* with a job: its bar, until it is done */
 } L_Card;
 
@@ -3747,8 +3754,41 @@ static void l_card_buttons(L_App *a, const L_Card *c)
         b->x = !c->yes || !c->no ? (DM_SCREEN_W - b->w) / 2 : i ? 164 : 60;
         b->y = 160;
     }
+    if (c->own) {
+        LUI_Button *const row[3] = {&a->btn[L_BTN_PLAY], &a->btn[L_BTN_OWN], &a->btn[L_BTN_QUIT]};
+        *row[1] = *row[0];
+        for (i = 0; i < 3; i++) {
+            row[i]->w = 86;
+            row[i]->x = 23 + i * 94;
+        }
+    }
     a->hot = c->yes ? L_BTN_PLAY : L_BTN_QUIT;
     a->pressed = -1;
+}
+
+/* What the discs change on the card, as they are chosen. */
+static void l_card_own(L_App *a)
+{
+    const int any = lown_count() > 0;
+    l_own_tick(a);
+    a->btn[L_BTN_PLAY].label = any ? "Continue" : "Download";
+    a->btn[L_BTN_OWN].label = any ? "Add another" : "Use ISO or ZIP";
+    a->btn[L_BTN_OWN].disabled = a->own_asking;
+}
+
+/* The next button to the left or right that is there. */
+static int l_card_next(const L_App *a, int step)
+{
+    static const int row[3] = {L_BTN_PLAY, L_BTN_OWN, L_BTN_QUIT};
+    int i = 0, k;
+    while (i < 2 && row[i] != a->hot)
+        i++;
+    for (k = 0; k < 3; k++) {
+        i = (i + step + 3) % 3;
+        if (!a->btn[row[i]].hidden && !a->btn[row[i]].disabled)
+            break;
+    }
+    return row[i];
 }
 
 static void l_card_draw(L_App *a, const L_Card *c)
@@ -3789,7 +3829,7 @@ static void l_card_draw(L_App *a, const L_Card *c)
                                        DB_WHITE, 1, 5);
     }
     if (c->note)
-        lui_print_wrapped(&a->surf, NULL, c->note, L_CARD_X, y, L_CARD_W, DM_TEXT_MEDIUM, 1, 4);
+        lui_print_wrapped(&a->surf, NULL, c->own && a->mstatus[0] ? a->mstatus : c->note, L_CARD_X, y, L_CARD_W, DM_TEXT_MEDIUM, 1, 4);
 
     for (i = 0; i < L_BTN_COUNT; i++) {
         const LUI_Button *b = &a->btn[i];
@@ -3808,11 +3848,14 @@ static void l_card_draw(L_App *a, const L_Card *c)
 /* Until a button is pressed, or the job is done. Closing the window is a No. */
 static int l_card_run(L_App *a, const L_Card *c)
 {
-    int answer = -1;
+    int answer = -1, press;
     l_card_buttons(a, c);
     l_layout(a);
     while (answer < 0) {
         SDL_Event e;
+        press = -1;
+        if (c->own)
+            l_card_own(a);
         while (answer < 0 && SDL_PollEvent(&e)) {
             if (e.type == SDL_QUIT || (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_CLOSE))
                 answer = L_CARD_NO;
@@ -3821,9 +3864,13 @@ static int l_card_run(L_App *a, const L_Card *c)
                 if (k == SDLK_ESCAPE)
                     answer = L_CARD_NO;
                 else if ((k == SDLK_RETURN || k == SDLK_KP_ENTER || k == SDLK_SPACE) && !e.key.repeat)
-                    answer = a->hot == L_BTN_PLAY ? L_CARD_YES : L_CARD_NO;
-                else if ((k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_TAB) && c->yes && c->no)
-                    a->hot = a->hot == L_BTN_PLAY ? L_BTN_QUIT : L_BTN_PLAY;
+                    press = a->hot;
+                else if (k == SDLK_LEFT || k == SDLK_RIGHT || k == SDLK_TAB)
+                    a->hot = l_card_next(a, k == SDLK_LEFT ? -1 : 1);
+            } else if (e.type == SDL_DROPFILE) {
+                if (c->own)
+                    l_own_drop(a, e.drop.file);
+                SDL_free(e.drop.file);
             } else if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
                        && e.button.button == SDL_BUTTON_LEFT) {
                 l_pointer_window(a, e.button.x, e.button.y);
@@ -3831,11 +3878,16 @@ static int l_card_run(L_App *a, const L_Card *c)
                     a->pressed = a->hover_btn;
                 else {
                     if (a->pressed >= 0 && a->pressed == a->hover_btn)
-                        answer = a->pressed == L_BTN_PLAY ? L_CARD_YES : L_CARD_NO;
+                        press = a->pressed;
                     a->pressed = -1;
                 }
             } else if (e.type == SDL_MOUSEMOTION)
                 l_pointer_window(a, e.motion.x, e.motion.y);
+            if (press == L_BTN_OWN)
+                l_own_ask(a);
+            else if (press >= 0)
+                answer = press == L_BTN_PLAY ? L_CARD_YES : L_CARD_NO;
+            press = -1;
         }
         if (c->job) {
             if (answer >= 0)
@@ -3915,10 +3967,11 @@ static int l_first_run(L_App *a)
         dir += n; /* ~ for the player's own folder, or a long path is all there is to read */
     snprintf(folder, sizeof folder, "It comes from opencnc3d.com and goes in\n%s%s", dir == a->dir ? "" : "~", dir);
     ask.head = "WELCOME, COMMANDER";
-    ask.text = "The game is not on this computer yet. First the launcher gets its menu, a few MB. "
-               "Then you choose the games, movies and music you want.";
+    ask.text = "The game is not on this computer yet. Download it, or use your own ISO or ZIP for the "
+               "movies and music. The game itself is always downloaded.";
     ask.note = folder;
     ask.yes = "Download";
+    ask.own = 1;
     ask.no = "Quit";
     get.head = "DOWNLOADING THE MENU";
     get.note = "After this you choose what to install.";
