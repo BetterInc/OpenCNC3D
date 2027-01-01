@@ -69,6 +69,19 @@ extern const char LMEDIA_MANIFEST[];
 #define LM_MAX_HEAD 2048 /* bytes; localized Red Alert SOUNDS.MIX needs 1422 */
 #define LM_ATTEMPTS 3
 
+/* FILES ARRIVING AT ONCE. One connection to archive.org can run at 0.2 MB/s while four
+ * to the same item run at 10: each is sent to a server of its own. Four is also what a
+ * browser would do, and no more than that is asked of a free service. */
+#define LM_WORKERS 4
+
+/* A COPY THAT CRAWLS IS LEFT. Every LM_SLOW_MS a download is measured; one under
+ * LM_SLOW_RATE, while another in this job has done four times better, asks another copy
+ * for the rest. The comparison is what keeps a player whose own line is slow from being
+ * sent round the mirrors for nothing, and LM_SWITCHES bounds it for a file. */
+#define LM_SLOW_MS 8000
+#define LM_SLOW_RATE (512L * 1024)
+#define LM_SWITCHES 3
+
 /* Where a file with a head keeps its range while it arrives. It ends in LZ_PART, so
  * everything that refuses a part file in a package refuses this one too. */
 #define LM_RANGE_PART ".range" LZ_PART
@@ -140,7 +153,8 @@ struct LM_State
     char item[200];
     char status[512];
     int offline;
-    volatile int cancel;
+    volatile int cancel; /* the player stopped the job                        */
+    volatile int stop;   /* cancel, or one download failed: the others end too */
 };
 
 /* ------------------------------------------------------------------------ *
@@ -826,7 +840,7 @@ void lm_game_sizes(LM_State *m,long long *movies,long long *music)
 void lm_cancel(LM_State *m)
 {
     if (m)
-        m->cancel = 1;
+        m->cancel = m->stop = 1;
 }
 
 LM_Phase lm_phase(LM_State *m)
@@ -1041,12 +1055,6 @@ static int lm_write_record(LM_State *m, const char *state[LM_NCOMP])
  * The worker.
  * ------------------------------------------------------------------------ */
 
-typedef struct
-{
-    LM_State *m;
-    long long before; /* the job's bytes from the files finished before this one */
-} LM_Tick;
-
 /* The bytes so far, under mx. The bar shows the most they have ever been in this job,
  * so a file fetched a second time is counted again without the bar stepping back. */
 static void lm_set_done_locked(LM_State *m, long long done)
@@ -1056,26 +1064,16 @@ static void lm_set_done_locked(LM_State *m, long long done)
         m->shown = done;
 }
 
-static int lm_tick(void *user, long long have, long long total)
-{
-    LM_Tick *t = (LM_Tick *)user;
-    (void)total;
-    lm_lock(t->m);
-    lm_set_done_locked(t->m, t->before + have);
-    lm_unlock(t->m);
-    return !t->m->cancel;
-}
-
 /* A wait that a Cancel cuts short. Returns 0 when cancelled. */
 static int lm_wait(LM_State *m, int seconds)
 {
     int i;
     for (i = 0; i < seconds * 10; i++) {
-        if (m->cancel)
+        if (m->stop)
             return 0;
         SDL_Delay(100);
     }
-    return !m->cancel;
+    return !m->stop;
 }
 
 /* The order files are fetched in: movies before music, and the small ones first in
@@ -1090,18 +1088,94 @@ static int lm_by_size(const void *a, const void *b)
     return fa < fb ? -1 : (fa > fb ? 1 : 0);
 }
 
-/* The job's shared bookkeeping, owned by the worker alone. */
+/* The downloads' shared bookkeeping. Everything here changes only under m->mx. */
 typedef struct
 {
-    int dead[LM_MAX_MIRRORS];  /* never reached this job: not asked again           */
-    int tried[LM_MAX_MIRRORS]; /* asked at least once                             */
-    int reached;               /* some host answered something, at least once       */
-    char why[512];             /* the last reason a file could not be had            */
+    LM_State *m;
+    int dead[LM_MAX_MIRRORS];   /* never reached this job: not asked again          */
+    int active[LM_MAX_MIRRORS]; /* downloads running from it now                    */
+    int slow[LM_MAX_MIRRORS];   /* times it was left for crawling: asked last       */
+    int reached;                /* some host answered something, at least once      */
+    double best;                /* the fastest any one download has been, bytes/ms  */
+
+    const LM_File **fetch;
+    const long long *parts;     /* what each file's part held when the job began    */
+    int nfetch, next;
+    long long finished, rest;   /* files done; part files nobody has started on yet */
+    long long slot[LM_WORKERS]; /* the file each download is at                     */
+
+    int failed, offline, fail_comp;
+    char why[512];              /* the first failure: the one worth reading         */
 } LM_Job;
 
-/* One file: every mirror of its disc in order, each up to LM_ATTEMPTS times. Returns
- * 1 with the file on its name, 0 when no mirror gave it (why says the last reason),
- * -1 cancelled, -2 a failure no other host can help with (the disk). */
+typedef struct
+{
+    LM_Job *job;
+    int slot;
+    int may_switch, slow;
+    Uint32 since;
+    long long from;
+} LM_Tick;
+
+/* The bar: the files finished, the ones arriving, and what earlier attempts left in the
+ * part files still to come, so it never steps back when the next file starts. */
+static void lm_progress_locked(LM_Job *job)
+{
+    long long done = job->finished + job->rest;
+    int i;
+    for (i = 0; i < LM_WORKERS; i++)
+        done += job->slot[i];
+    lm_set_done_locked(job->m, done);
+}
+
+static int lm_tick(void *user, long long have, long long total)
+{
+    LM_Tick *t = (LM_Tick *)user;
+    LM_Job *job = t->job;
+    const Uint32 now = SDL_GetTicks(), ms = now - t->since;
+    (void)total;
+    lm_lock(job->m);
+    job->slot[t->slot] = have;
+    lm_progress_locked(job);
+    if (t->from < 0) {
+        t->from = have;
+        t->since = now;
+    } else if (ms >= LM_SLOW_MS) {
+        const double rate = (double)(have - t->from) / ms;
+        if (rate > job->best)
+            job->best = rate;
+        if (t->may_switch && rate * 1000 < LM_SLOW_RATE && rate * 4 < job->best)
+            t->slow = 1;
+        t->from = have;
+        t->since = now;
+    }
+    lm_unlock(job->m);
+    return !job->m->stop && !t->slow;
+}
+
+/* The copy to ask for a file: of those not asked yet, the one that crawled least, then
+ * the one with the fewest downloads running, and the manifest's order between equals. `avoid` was too slow a moment ago
+ * and is used only when there is no other. -1 when none is left. */
+static int lm_pick(LM_Job *job, const LM_File *f, const int *asked, int avoid)
+{
+    LM_State *m = job->m;
+    int i, best = -1;
+    lm_lock(m);
+    for (i = 0; i < m->nmir; i++) {
+        if (m->mir[i].disc != f->disc || job->dead[i] || asked[i] || i == avoid)
+            continue;
+        if (best < 0 || job->slow[i] < job->slow[best] ||
+            (job->slow[i] == job->slow[best] && job->active[i] < job->active[best]))
+            best = i;
+    }
+    if (best < 0 && avoid >= 0 && !job->dead[avoid] && !asked[avoid])
+        best = avoid;
+    if (best >= 0)
+        job->active[best]++;
+    lm_unlock(m);
+    return best;
+}
+
 /* A file with a head, written whole: the head, then the range that has arrived in
  * `rpart`, into `part`. 1 when it is all there. */
 static int lm_join(const LM_File *f, const char *rpart, const char *part)
@@ -1134,114 +1208,148 @@ static int lm_join(const LM_File *f, const char *rpart, const char *part)
     return ok;
 }
 
-static int lm_fetch_one(LM_State *m, LM_Job *job, const LM_File *f, const char *path,
-                        long long before)
+/* What one mirror gave. LM_SLOWER keeps the part file for the next one to carry on. */
+enum { LM_GOT = 1, LM_NEXT = 0, LM_STOPPED = -1, LM_DISK = -2, LM_SLOWER = -3 };
+
+/* One file from one mirror, up to LM_ATTEMPTS times. */
+static int lm_fetch_from(LM_Job *job, int i, const LM_File *f, const char *path, LM_Tick *tick,
+                         char *why, int whylen)
 {
+    LM_State *m = job->m;
+    const LM_Mirror *mr = &m->mir[i];
     char part[1640], rpart[1660], err[400];
     const char *into;
-    int i;
-    LM_Tick tick;
+    int attempt;
 
     snprintf(part, sizeof part, "%s%s", path, LZ_PART);
     snprintf(rpart, sizeof rpart, "%s%s", path, LM_RANGE_PART);
     /* A file with a head fetches its range into a part file of its own, so the part a
      * resume reads is only ever the disc's bytes. */
     into = f->nhead ? rpart : part;
-    tick.m = m;
-    tick.before = before;
 
-    for (i = 0; i < m->nmir; i++) {
-        const LM_Mirror *mr = &m->mir[i];
-        int attempt;
-        if (mr->disc != f->disc || job->dead[i])
-            continue;
-        for (attempt = 1; attempt <= LM_ATTEMPTS; attempt++) {
-            long status = 0;
-            int rc;
+    for (attempt = 1; attempt <= LM_ATTEMPTS; attempt++) {
+        long status = 0;
+        int rc;
 
-            if (m->cancel)
-                return -1;
-            job->tried[i] = 1;
-            lm_set_phase(m, LM_FETCHING);
-            err[0] = '\0';
-            rc = ln_get_range(mr->url, NULL, into, mr->base + f->offset, f->size - f->nhead,
-                              m->stall, &m->cancel, lm_tick, &tick, &status, err, sizeof err);
-            if (rc != LN_RANGE_NOCONNECT)
-                job->reached = 1;
+        if (m->stop)
+            return LM_STOPPED;
+        tick->from = -1;
+        tick->slow = 0;
+        err[0] = '\0';
+        rc = ln_get_range(mr->url, NULL, into, mr->base + f->offset, f->size - f->nhead,
+                          m->stall, &m->stop, lm_tick, tick, &status, err, sizeof err);
+        lm_lock(m);
+        /* A small file is in before it is ever measured, and its speed counts too. */
+        if (rc == LN_RANGE_OK && tick->from >= 0 && SDL_GetTicks() - tick->since >= 200) {
+            const double rate = (double)(f->size - f->nhead - tick->from) / (SDL_GetTicks() - tick->since);
+            if (rate > job->best)
+                job->best = rate;
+        }
+        if (rc != LN_RANGE_NOCONNECT)
+            job->reached = 1;
+        if (rc == LN_RANGE_NOCONNECT || rc == LN_RANGE_NORANGE)
+            /* Not reached at all, or answering Range with something else: it will do
+             * the same for every other file, so it is not asked again in this job. */
+            job->dead[i] = 1;
+        lm_unlock(m);
 
-            if (rc == LN_RANGE_OK) {
-                char hex[80], herr[256];
-                lm_set_phase(m, LM_CHECKING);
-                if (f->nhead && !lm_join(f, rpart, part)) {
-                    snprintf(job->why, sizeof job->why,
-                             "the disk would not take %.200s. Make some room, then try again",
-                             lm_base(f->rel));
-                    return -2;
-                }
-                if (!lz_sha256_file(part, hex, herr, sizeof herr)) {
-                    snprintf(job->why, sizeof job->why, "%.200s could not be read back to check it",
-                             lm_base(f->rel));
-                    return -2;
-                }
-                if (strcmp(hex, f->sha) != 0) {
-                    /* The host answered with the right number of bytes and the wrong
-                     * ones: a page instead of a file, a different edition of the disc.
-                     * Asking it again gets the same bytes, so the next host is asked. */
-                    char host[256];
-                    const char *u = strstr(mr->url, "://");
-                    size_t k;
-                    u = u ? u + 3 : mr->url;
-                    k = strcspn(u, "/?#");
-                    if (k >= sizeof host)
-                        k = sizeof host - 1;
-                    memcpy(host, u, k);
-                    host[k] = '\0';
-                    remove(part);
-                    remove(rpart);
-                    snprintf(job->why, sizeof job->why,
-                             "%.200s did not match its checksum when it came from %.200s", lm_base(f->rel),
-                             host);
-                    lm_lock(m);
-                    lm_set_done_locked(m, before); /* the bar stays where it got to */
-                    lm_unlock(m);
-                    break;
-                }
-                if (!lm_replace(part, path)) {
-                    snprintf(job->why, sizeof job->why,
-                             "%.200s arrived but could not be put in place. Close the game, then try "
-                             "again",
-                             lm_base(f->rel));
-                    return -2;
-                }
-                if (f->nhead)
-                    remove(rpart);
-                return 1;
-            }
-            if (rc == LN_RANGE_CANCEL)
-                return -1;
-            snprintf(job->why, sizeof job->why, "%s", err);
-            if (rc == LN_RANGE_DISK) {
-                snprintf(job->why, sizeof job->why,
+        if (rc == LN_RANGE_OK) {
+            char hex[80], herr[256];
+            if (f->nhead && !lm_join(f, rpart, part)) {
+                snprintf(why, (size_t)whylen,
                          "the disk would not take %.200s. Make some room, then try again",
                          lm_base(f->rel));
-                return -2;
+                return LM_DISK;
             }
-            if (rc == LN_RANGE_NOCONNECT || rc == LN_RANGE_NORANGE) {
-                /* Not reached at all, or answering Range with something else: it will
-                 * do the same for every other file, so it is not asked again in this
-                 * job. */
-                job->dead[i] = 1;
-                break;
+            if (!lz_sha256_file(part, hex, herr, sizeof herr)) {
+                snprintf(why, (size_t)whylen, "%.200s could not be read back to check it",
+                         lm_base(f->rel));
+                return LM_DISK;
             }
-            if (rc == LN_RANGE_HTTP && !(status >= 500 || status == 408 || status == 429))
-                break; /* 404, 403, 410: this host does not have it, and will not */
-            /* BROKEN, or a server error: the host may answer next time, from where
-             * the part file stops. */
-            if (attempt < LM_ATTEMPTS && !lm_wait(m, attempt == 1 ? 2 : 8))
-                return -1;
+            if (strcmp(hex, f->sha) != 0) {
+                /* The host answered with the right number of bytes and the wrong
+                 * ones: a page instead of a file, a different edition of the disc.
+                 * Asking it again gets the same bytes, so the next host is asked. */
+                char host[256];
+                const char *u = strstr(mr->url, "://");
+                size_t k;
+                u = u ? u + 3 : mr->url;
+                k = strcspn(u, "/?#");
+                if (k >= sizeof host)
+                    k = sizeof host - 1;
+                memcpy(host, u, k);
+                host[k] = '\0';
+                remove(part);
+                remove(rpart);
+                snprintf(why, (size_t)whylen,
+                         "%.200s did not match its checksum when it came from %.200s", lm_base(f->rel),
+                         host);
+                lm_lock(m);
+                job->slot[tick->slot] = 0; /* lm_bytes keeps the bar where it got to */
+                lm_unlock(m);
+                return LM_NEXT;
+            }
+            if (!lm_replace(part, path)) {
+                snprintf(why, (size_t)whylen,
+                         "%.200s arrived but could not be put in place. Close the game, then try "
+                         "again",
+                         lm_base(f->rel));
+                return LM_DISK;
+            }
+            if (f->nhead)
+                remove(rpart);
+            return LM_GOT;
+        }
+        if (rc == LN_RANGE_CANCEL)
+            return tick->slow && !m->stop ? LM_SLOWER : LM_STOPPED;
+        snprintf(why, (size_t)whylen, "%s", err);
+        if (rc == LN_RANGE_DISK) {
+            snprintf(why, (size_t)whylen,
+                     "the disk would not take %.200s. Make some room, then try again",
+                     lm_base(f->rel));
+            return LM_DISK;
+        }
+        if (rc == LN_RANGE_NOCONNECT || rc == LN_RANGE_NORANGE)
+            return LM_NEXT;
+        if (rc == LN_RANGE_HTTP && !(status >= 500 || status == 408 || status == 429))
+            return LM_NEXT; /* 404, 403, 410: this host does not have it, and will not */
+        /* BROKEN, or a server error: the host may answer next time, from where
+         * the part file stops. */
+        if (attempt < LM_ATTEMPTS && !lm_wait(m, attempt == 1 ? 2 : 8))
+            return LM_STOPPED;
+    }
+    return LM_NEXT;
+}
+
+/* One file, from the mirrors of its disc. LM_GOT with the file on its name, LM_NEXT when
+ * no mirror gave it (why says the last reason), LM_STOPPED, or LM_DISK for a failure no
+ * other host can help with. */
+static int lm_fetch_one(LM_Job *job, int slot, const LM_File *f, const char *path, char *why,
+                        int whylen)
+{
+    int asked[LM_MAX_MIRRORS], i, rc, avoid = -1, switches = 0;
+    LM_Tick tick;
+    memset(asked, 0, sizeof asked);
+    memset(&tick, 0, sizeof tick);
+    tick.job = job;
+    tick.slot = slot;
+    while ((i = lm_pick(job, f, asked, avoid)) >= 0) {
+        tick.may_switch = switches < LM_SWITCHES;
+        rc = lm_fetch_from(job, i, f, path, &tick, why, whylen);
+        lm_lock(job->m);
+        job->active[i]--;
+        job->slow[i] += rc == LM_SLOWER;
+        lm_unlock(job->m);
+        if (rc == LM_SLOWER) {
+            avoid = i;
+            switches++;
+        } else if (rc == LM_NEXT) {
+            asked[i] = 1;
+        } else {
+            return rc;
         }
     }
-    return 0;
+    return LM_NEXT;
 }
 
 /* The parent folder of a file inside the install, made if it is missing. The path
@@ -1264,6 +1372,92 @@ static void lm_make_parent(const char *path)
     }
 }
 
+typedef struct
+{
+    LM_Job *job;
+    int slot;
+} LM_Worker;
+
+/* Takes the next file until there are none, or one of the downloads fails. */
+static int lm_worker(void *user)
+{
+    LM_Job *job = ((LM_Worker *)user)->job;
+    const int slot = ((LM_Worker *)user)->slot;
+    LM_State *m = job->m;
+
+    while (!m->stop) {
+        const LM_File *f;
+        char path[1600], why[512];
+        int got, n = 0, count = 0, i, j;
+        lm_lock(m);
+        if (job->next >= job->nfetch) {
+            lm_unlock(m);
+            break;
+        }
+        i = job->next++;
+        f = job->fetch[i];
+        job->rest -= job->parts[i];
+        job->slot[slot] = job->parts[i];
+        lm_unlock(m);
+        for (j = 0; j < job->nfetch; j++) {
+            if (job->fetch[j]->comp != f->comp)
+                continue;
+            count++;
+            n += j <= i;
+        }
+        lm_set_item(m, f->comp, "", lm_base(f->rel), n, count);
+        why[0] = '\0';
+        if (lm_path(m, f->rel, path, sizeof path, why, sizeof why)) {
+            lm_make_parent(path);
+            got = lm_fetch_one(job, slot, f, path, why, sizeof why);
+        } else {
+            got = LM_DISK;
+        }
+        if (got == LM_STOPPED)
+            break;
+        lm_lock(m);
+        job->slot[slot] = 0;
+        if (got == LM_GOT) {
+            job->finished += f->size;
+            lm_progress_locked(job);
+        } else if (!job->failed) {
+            /* No host gave this file. The rest would fare no better from the same hosts,
+             * so the job stops here, and the next one resumes from here. */
+            job->failed = 1;
+            job->fail_comp = f->comp;
+            job->offline = got == LM_NEXT && !job->reached;
+            if (got == LM_NEXT && job->reached)
+                snprintf(job->why, sizeof job->why, "%.150s could not be downloaded: %.300s",
+                         lm_base(f->rel), why);
+            else
+                snprintf(job->why, sizeof job->why, "%s", why);
+            m->stop = 1;
+        }
+        lm_unlock(m);
+    }
+    return 0;
+}
+
+/* Every file of the job, LM_WORKERS at a time. This thread is one of them, so a system
+ * that gives it no others still downloads everything. */
+static void lm_fetch_all(LM_Job *job)
+{
+    LM_Worker w[LM_WORKERS];
+    SDL_Thread *t[LM_WORKERS];
+    int i;
+    ln_parallel(LM_WORKERS);
+    lm_set_phase(job->m, LM_FETCHING);
+    for (i = 0; i < LM_WORKERS; i++) {
+        w[i].job = job;
+        w[i].slot = i;
+        t[i] = i && i < job->nfetch ? SDL_CreateThread(lm_worker, "opencnc3d-media", &w[i]) : NULL;
+    }
+    lm_worker(&w[0]);
+    for (i = 1; i < LM_WORKERS; i++)
+        if (t[i])
+            SDL_WaitThread(t[i], NULL);
+}
+
 static int lm_thread(void *user)
 {
     LM_State *m = (LM_State *)user;
@@ -1276,7 +1470,7 @@ static int lm_thread(void *user)
     const char *state[LM_NCOMP];
     char why[512];
     LM_Job job;
-    long long need = 0, have_parts = 0, total = 0, finished = 0, rest;
+    long long need = 0, have_parts = 0, total = 0;
 
     memset(&job, 0, sizeof job);
     why[0] = '\0';
@@ -1475,63 +1669,27 @@ static int lm_thread(void *user)
     lm_set_done_locked(m, have_parts);
     lm_unlock(m);
 
-    /* 4. THE DOWNLOADS, in fetching order (movies, then music, smallest first). The bar
-     *    is the files already finished, plus the one arriving, plus what earlier
-     *    attempts left in the part files still to come, so it never steps back when
-     *    the next file starts. */
-    rest = have_parts;
-    for (i = 0; i < nfetch; i++) {
-        const LM_File *f = fetch[i];
-        char path[1600], pwhy[400];
-        int got, n = 0, count = 0, j;
-        for (j = 0; j < nfetch; j++) {
-            if (fetch[j]->comp != f->comp)
-                continue;
-            count++;
-            if (j <= i)
-                n++;
-        }
-        if (m->cancel) {
-            cancelled = 1;
-            goto finish;
-        }
-        rest -= parts[i];
-        lm_set_item(m, f->comp, "", lm_base(f->rel), n, count);
-        if (!lm_path(m, f->rel, path, sizeof path, pwhy, sizeof pwhy)) {
-            comp_ok[f->comp] = 0;
-            failed = 1;
-            snprintf(why, sizeof why, "%s", pwhy);
-            goto finish;
-        }
-        lm_make_parent(path);
-        got = lm_fetch_one(m, &job, f, path, finished + rest);
-        if (got == -1) {
-            cancelled = 1;
-            goto finish;
-        }
-        if (got != 1) {
-            /* No host gave this file. The rest would fare no better from the same
-             * hosts, so the job stops here, and the next one resumes from here. */
-            comp_ok[f->comp] = 0;
-            failed = 1;
-            if (got == 0 && !job.reached) {
-                offline = 1;
-                snprintf(why, sizeof why,
-                         "could not reach the download servers, so the movies and music were not "
-                         "downloaded. The game plays without them, and the launcher's settings "
-                         "can add them later");
-            } else if (got == 0) {
-                snprintf(why, sizeof why, "%.150s could not be downloaded: %.300s", lm_base(f->rel),
-                         job.why);
-            } else {
-                snprintf(why, sizeof why, "%s", job.why);
-            }
-            goto finish;
-        }
-        finished += f->size;
-        lm_lock(m);
-        lm_set_done_locked(m, finished + rest);
-        lm_unlock(m);
+    /* 4. THE DOWNLOADS, in fetching order (movies, then music, smallest first). */
+    job.m = m;
+    job.fetch = fetch;
+    job.parts = parts;
+    job.nfetch = nfetch;
+    job.rest = have_parts;
+    if (nfetch)
+        lm_fetch_all(&job);
+    if (job.failed) {
+        comp_ok[job.fail_comp] = 0;
+        failed = 1;
+        offline = job.offline;
+        if (offline)
+            snprintf(why, sizeof why,
+                     "could not reach the download servers, so the movies and music were not "
+                     "downloaded. The game plays without them, and the launcher's settings "
+                     "can add them later");
+        else
+            snprintf(why, sizeof why, "%s", job.why);
+    } else if (m->cancel) {
+        cancelled = 1;
     }
 
 finish:
@@ -1601,7 +1759,7 @@ static int lm_apply_mode(LM_State *m, int want_movies, int want_music, int add_o
     m->item[0] = '\0';
     m->status[0] = '\0';
     m->offline = 0;
-    m->cancel = 0;
+    m->cancel = m->stop = 0;
     /* The worker's first report, set before it exists, so a caller that asks at once
      * sees a job rather than the idle state it came from. */
     m->phase = (want_movies || want_music || add_only) ? LM_CHECKING : LM_REMOVING;

@@ -515,6 +515,16 @@ int ln_get_file(const char *url, const char *key, const char *path, LN_Progress 
     return 1;
 }
 
+/* WinINet holds a third request to one server back until one of the first two ends. */
+#ifndef INTERNET_OPTION_MAX_CONNS_PER_SERVER
+#define INTERNET_OPTION_MAX_CONNS_PER_SERVER 73
+#endif
+void ln_parallel(int n)
+{
+    DWORD most = (DWORD)n;
+    InternetSetOptionA(NULL, INTERNET_OPTION_MAX_CONNS_PER_SERVER, &most, sizeof most);
+}
+
 /* A RANGED DOWNLOAD, WITH ITS REDIRECTS FOLLOWED BY HAND. Whether WinINet sends a
  * header the caller added again after following a redirect by itself is not
  * documented, and a hop that dropped "Range" would come back as the whole disc image.
@@ -1149,6 +1159,14 @@ int ln_get_file(const char *url, const char *key, const char *path, LN_Progress 
         return 0;
     }
     return 1;
+}
+
+/* curl sets itself up in its first handle, which an older one may not do on two threads
+ * at once. */
+void ln_parallel(int n)
+{
+    (void)n;
+    curl_global_init(CURL_GLOBAL_DEFAULT);
 }
 
 /* The ranged download's state while curl runs. Every response in a redirect chain

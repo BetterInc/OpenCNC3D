@@ -78,6 +78,9 @@ typedef enum
     LN_RANGE_CANCEL     /* *cancel was set, or `cb` returned 0                        */
 } LN_RangeResult;
 
+/* Called once, before `n` downloads run at the same time on threads of their own. */
+void ln_parallel(int n);
+
 /* A PIECE OF A FILE, by HTTP Range, appended to `part`, resuming. Bytes
  * [offset, offset + length) of whatever `url` names end up in `part`: the part file's
  * own length says how many are there already, and only the rest is asked for, as
