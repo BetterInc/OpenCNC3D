@@ -92,6 +92,7 @@ extern const char* FX_GLSL_GLINT;
    which is unchanged, and need nothing. */
 #define GLINT_LIN_GAIN 1.3f
 
+extern float g_glintPos[FX_MAX_LIGHTS * 4];   /* as last sent, for light_tiles.h */
 void glint_light_uniforms(GLuint prog, int nl, int linLive);
 
 #endif

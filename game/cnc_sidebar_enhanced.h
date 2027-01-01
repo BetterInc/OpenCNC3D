@@ -126,5 +126,6 @@ void ehq_compose(int h);
 void ehq_draw(float barX,float barY,float sc,int fbh);
 
 void eh_bar_compose(EH_State& state);
+void eh_bar_covers(int fbw,int fbh);
 
 void eh_draw_panel(const H6_State& original,int fbw,int fbh);

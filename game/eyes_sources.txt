@@ -52,6 +52,7 @@ game/eyes_infdeath.cpp
 game/eyes_input.cpp
 game/eyes_lang.cpp
 game/eyes_ledger.cpp
+game/eyes_light_mask.cpp
 game/eyes_livery.cpp
 game/eyes_loop.cpp
 game/eyes_match.cpp
@@ -62,6 +63,7 @@ game/eyes_model3d.cpp
 game/eyes_motion.cpp
 game/eyes_objects.cpp
 game/eyes_orders.cpp
+game/eyes_pad.cpp
 game/eyes_pick.cpp
 game/eyes_post.cpp
 game/eyes_post_shaders.cpp

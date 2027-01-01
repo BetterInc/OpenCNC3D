@@ -786,18 +786,29 @@ const char* FX_FS_LIGHT_BODY =
     "            vec3 planeN = dot(geometricN,n)>0.5 ? geometricN : n;\n"
     "            vec3 sp = P + planeN * uCtBias;\n"
     "            float occ = 0.0;\n"
-    "            for (int i = 0; i < 16; i++) {\n"
-    "                if (i >= uCtSteps) break;\n"
-    "                float t = (float(i) + j) / float(uCtSteps);\n"
+    /* FOUR STEPS ARE READ TOGETHER, then judged in order: read inside the tests that
+       follow, each step waited for the last one's two reads before asking for its own. */
+    "            for (int b = 0; b < 4; b++) {\n"
+    "            if (b * 4 >= uCtSteps) break;\n"
+    "            vec4 ctP[4]; vec2 ctS[4]; float ctD[4]; vec4 ctG[4];\n"
+    "            for (int k = 0; k < 4; k++) {\n"
+    "                float t = (float(b * 4 + k) + j) / float(uCtSteps);\n"
     "                vec3  wp = sp - uSunDir * (t * uCtLen);\n"
     "                vec4  cp = uVP * vec4(wp, 1.0);\n"
-    "                if (cp.w <= 0.0) continue;\n"
-    "                vec2  suv = (cp.xy / cp.w) * 0.5 + 0.5;\n"
+    "                ctP[k] = vec4(wp, cp.w); ctS[k] = (cp.xy / cp.w) * 0.5 + 0.5;\n"
+    "                ctD[k] = texture2D(uDepth, (floor(ctS[k]*uDepthSize)+0.5)/uDepthSize).r;\n"
+    "                ctG[k] = texture2D(uGNorm, (floor((floor(ctS[k]*uDepthSize)+0.5)/uDepthSize * uGNormSize) + 0.5) / uGNormSize);\n"
+    "            }\n"
+    "            for (int k = 0; k < 4; k++) {\n"
+    "                if (b * 4 + k >= uCtSteps) break;\n"
+    "                vec3  wp = ctP[k].xyz;\n"
+    "                if (ctP[k].w <= 0.0) continue;\n"
+    "                vec2  suv = ctS[k];\n"
     "                if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;\n"
     /* The nearest depth belongs to its texel centre, not the continuous ray UV.
        Reconstructing it at a different UV displaced flat panels off their plane. */
     "                suv = (floor(suv*uDepthSize)+0.5)/uDepthSize;\n"
-    "                vec3 scene = fx_world(suv, min(texture2D(uDepth, suv).r, 0.999989));\n"
+    "                vec3 scene = fx_world(suv, min(ctD[k], 0.999989));\n"
     "                if (dot(scene-P,planeN) <= max(0.0005,pixelReach*0.25)) continue;\n"
     /* A 3D SOLDIER IS NOT A BLOCKER HERE. The thickness below is a hull's; a man is a
        seventh of a cell deep, and taking his silhouette as a 0.6 cell solid drew a
@@ -809,11 +820,10 @@ const char* FX_FS_LIGHT_BODY =
        its seats and rails on its panels. Keep vehicle contact on ground and contact
        from other surface classes; reject only vehicle-to-vehicle screen-depth hits. */
     "                if (uGNormOn == 1) {\n"
-    "                    vec2 tc = (floor(suv * uGNormSize) + 0.5) / uGNormSize;\n"
-    "                    float gc = texture2D(uGNorm, tc).a;\n"
+    "                    float gc = ctG[k].a;\n"
     /* NOR A HEALTH BAR, A PIP ROW OR A WRENCH (fx_overlay_stamp): they stand in the
        world to be hidden by what is in front of them, not to shadow the ground. */
-    "                    if (fx_overlay_at(uGNorm, tc)) continue;\n"
+    "                    if (fx_overlay_is(ctG[k])) continue;\n"
     "                    if (uCtSkipInf == 1 && gc > 0.27 && gc < 0.33) continue;\n"
     "                    if (authoredVehicle > 0.5 && gc > 0.335 && gc < 0.355) continue;\n"
     /* NOR IS A CLOAKING VEHICLE: drawn as a screen door on its share of the pixels, any
@@ -830,7 +840,7 @@ const char* FX_FS_LIGHT_BODY =
     "                float hit = smoothstep(0.0005, edge+0.0005, -dz)\n"
     "                          * (1.0-smoothstep(max(0.0,uCtThick-edge),uCtThick,-dz));\n"
     "                occ = max(occ, hit);\n"
-    "            }\n"
+    "            } }\n"
     "            sh = max(sh, occ * uCtStrength);\n"
     "        }\n"
     "    }\n"
@@ -2060,6 +2070,8 @@ const char* FX_FS_RESOLVE =
     "uniform float uExposure, uContrast, uSaturation, uTemperature, uTint, uLift, uGain;\n"
     "uniform int   uGammaOn;\n"
     "uniform float uGamma;\n"
+    "uniform int   uDither;\n"
+    "uniform float uHdrPeak;\n"
     "uniform int   uToneOn;\n"
     "uniform float uToneKnee;\n"
     /* ---- LINEAR LIGHT: THE FILM CURVE --------------------------------------------------
@@ -2225,6 +2237,16 @@ const char* FX_FS_RESOLVE =
        Its job is to be the last thing between the pipeline and a display that stops at
        white. So it goes where the clamp is, and the clamp becomes the thing that only
        catches what is still out of range afterwards. */
+    /* HDR SCREEN (hdr_present.h): a second run of this pass writes the GAIN, how far the
+       brightest channel rises above what the shoulder below leaves of it. The same shoulder
+       with its ceiling at uHdrPeak whites, so it is 1 up to tone_start and grows from there. */
+    "    if (uHdrPeak > 1.0) {\n"
+    "        float hp = pow(max(max(c.r, max(c.g, c.b)), 0.0), 2.2), hd = uHdrPeak - uToneStart;\n"
+    "        float hg = hp < uToneStart ? 1.0 : (uHdrPeak - hd * hd / (hp + hd - uToneStart)) / fx_shoulder(hp);\n"
+    "        if (uGammaOn == 1) hg = pow(hg, uGamma);\n"
+    "        gl_FragColor = vec4(vec3(hg), 1.0);\n"
+    "        return;\n"
+    "    }\n"
     "    if (uLinOn == 1 && uToneCurve == 1)\n"
     "        c = pow(max(fx_neutral(pow(max(c, vec3(0.0)), vec3(2.2)), uNeutralToe, uToneHue), vec3(0.0)), vec3(1.0 / 2.2));\n"
     "    else if (uLinOn == 1 && uToneCurve == 2)\n"
@@ -2240,6 +2262,14 @@ const char* FX_FS_RESOLVE =
     "        float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-0.5;\n"
     "        c += grain*(uFogNoise/255.0)*4.0*fog*(1.0-fog);\n"
     "        c = max(c,vec3(0.0));\n"
+    "    }\n"
+    /* Triangular noise two steps wide, the least that hides every step, from two draws of
+       interleaved gradient noise. Fixed to the pixel, so a still picture stays still.
+       Black stays black: an OLED pixel that is off should stay off. */
+    "    if (uDither == 1) {\n"
+    "        float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));\n"
+    "        float b = fract(52.9829189 * fract(dot(gl_FragCoord.yx + 31.7, vec2(0.06711056, 0.00583715))));\n"
+    "        c += (a - b) / 255.0 * step(vec3(1.0 / 255.0), c);\n"
     "    }\n"
     "    gl_FragColor = vec4(c, 1.0);\n"
     "}\n";
@@ -2276,7 +2306,7 @@ const char* FX_FS_CRT =
     "    float sl = abs(sin(t.y * uSize.y * 3.14159265));\n"
     "    c *= mix(1.0, sl, uScan * 0.85);\n"
     /* The aperture grille: three-phosphor triads across the screen. */
-    "    float ph = mod(floor(gl_FragCoord.x), 3.0);\n"
+    "    float ph = floor(mod(floor(gl_FragCoord.x) + 0.5, 3.0));\n"
     "    vec3 mask = vec3(ph == 0.0 ? 1.0 : 0.72,\n"
     "                     ph == 1.0 ? 1.0 : 0.72,\n"
     "                     ph == 2.0 ? 1.0 : 0.72);\n"

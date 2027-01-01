@@ -1631,6 +1631,7 @@ SCRIPT_VERB_NOINLINE bool script_verbs_15_spydump(SCRIPT_VERB_PARAMS)
     } else if (!strcmp(cmd, "hbdump")) {
         /* Every bar the NEXT frame will draw, with the engine arithmetic shown. The
            same collector feeds the draw pass, so this cannot claim an undrawn bar. */
+        hb_hover_find(fbw, fbh);
         const std::vector<HBar> bars = collect_health_bars(fbw, fbh);
         printf("HBDUMP-BEGIN count=%zu\n", bars.size());
         for (size_t i = 0; i < bars.size(); i++) {

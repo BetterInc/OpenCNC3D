@@ -131,6 +131,7 @@ extern GLuint g_tmTex;
 extern GLuint g_tmTexA;
 extern int    g_tmRedSegs, g_tmBloodHits;
 bool infdeath_blood_at(float x, float z, float rad);   /* infdeath_mod.h */
+static bool shover_unseen(const SimObject& o);                 /* foliage3d_mod.h */
 extern int    g_tmDrawnSegs;    /* last drawn frame, for the dump line */
 
 /* ---- the tier switch, asked once so both halves agree -------------------------- */

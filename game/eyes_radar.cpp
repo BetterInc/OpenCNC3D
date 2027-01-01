@@ -18,6 +18,7 @@ void draw_cursor_top(int fbw, int fbh, bool dialogOpen,
     if (!g_cursorOn || g_mouseScrC < 0.0f) return;
     /* RALLY: while racing the pointer is the crosshair (rally_mod.h) */
     if (rly_draw_pointer(fbw, fbh, dialogOpen)) return;
+    if (!dialogOpen && pad_frame_on()) return;
     /* N64 and Enhanced draw the CONSOLE cursor in the world (c3d_draw). DOS
        Classic always draws the original MOUSE.SHP over its 2D map. If the pack
        carries no cursor models at all,
@@ -320,7 +321,13 @@ void update_cursor(int fbw, int fbh)
     if (g_selCount == 0 && (g_sbRepairOn || g_sbSellOn || g_sbPowerOn)) {
         const SimObject* po = (picked >= 0) ? &g_objects[picked] : NULL;
         const bool ownB = po && !hostile && po->kind == K_BUILDING;
-        if(g_sbPowerOn){cur_set(ownB?MOUSE_REPAIR:MOUSE_NO_REPAIR);}
+        if(g_sbPowerOn){
+            /* a power plant is not switched off (BuildingClass::Toggle_Power), so the
+               pointer says no over one; one a saved game holds off can be switched on */
+            const bool plant = ownB && !g_raModule && po->poweroff == 0
+                               && (!strcmp(po->type,"NUKE")||!strcmp(po->type,"NUK2"));
+            cur_set(ownB&&!plant?MOUSE_REPAIR:MOUSE_NO_REPAIR);
+        }
         else if (g_sbRepairOn) {
             cur_set((ownB && po->str < po->maxstr) ? MOUSE_REPAIR : MOUSE_NO_REPAIR);
         } else {
@@ -428,7 +435,7 @@ void update_cursor(int fbw, int fbh)
        long, and a hash collision can only cost what the old key cost always. */
     int selSig = g_selCount;
     for (size_t si = 0; si < g_selected.size(); si++)
-        selSig = selSig * 131 + g_selected[si];
+        selSig = (int)((unsigned)selSig * 131u + (unsigned)g_selected[si]);
 
     static int  lastTx = -9999, lastTy = -9999, lastSel = -1, lastPicked = -2;
     static int  lastFrame = -1000000, lastProbe = -1;

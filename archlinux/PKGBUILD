@@ -17,7 +17,7 @@ arch=('x86_64')
 url='https://github.com/jagiella/OpenCNC3D'
 license=('GPL-3.0-or-later')
 depends=('sdl2-compat' 'libglvnd' 'zlib' 'curl')
-makedepends=('cmake' 'git' 'sdl2-compat' 'mesa' 'zlib' 'curl')
+makedepends=('cmake' 'git' 'sdl2-compat' 'mesa' 'zlib' 'curl' 'vulkan-headers' 'libx11')
 options=('!buildflags' '!lto' '!debug')
 
 _repo_root() {

@@ -55,14 +55,20 @@ contained() {
 # appimage <log>: build it on Debian 12, then try it on systems that have no package here.
 appimage() {
     log=$1
-    rm -f dist/linux/*.AppImage
+    rm -f dist/linux/*.AppImage dist/linux/*-steamdeck-bazzite.tar.gz
     contained "$log" -v "$PWD/dist/linux:/out" -e DIST_DIR=/out -e OWNER="$(id -u):$(id -g)" \
         debian:12 sh -c '/src/tools/linux/appimage.sh /out/*~debian12_*.deb \
-            && chown "$OWNER" /out/*.AppImage' || return 1
+            && chown "$OWNER" /out/*.AppImage /out/*-steamdeck-bazzite.tar.gz' || return 1
     for system in ubuntu:22.04 fedora:latest opensuse/tumbleweed; do
         contained "$log" "$system" \
             sh -c '/src/tools/linux/check-appimage.sh /src/dist/linux/*.AppImage' || return 1
         echo "PASSED: the AppImage on $system"
+    done
+    # SteamOS is made from Arch, Bazzite from Fedora.
+    for system in archlinux:latest fedora:latest; do
+        contained "$log" "$system" \
+            sh -c '/src/tools/linux/check-steamdeck.sh /src/dist/linux/*-steamdeck-bazzite.tar.gz' || return 1
+        echo "PASSED: the Steam Deck and Bazzite installer on $system"
     done
 }
 

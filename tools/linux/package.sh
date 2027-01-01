@@ -39,7 +39,8 @@ if [ $DEPS -eq 1 ]; then
         apt-get -qq install -y --no-install-recommends build-essential dpkg-dev >/dev/null
         apt-get -qq build-dep -y --no-install-recommends "$ROOT" >/dev/null
     else
-        pacman -Syu --noconfirm --needed base-devel cmake git sdl2-compat mesa zlib curl >/dev/null
+        pacman -Syu --noconfirm --needed base-devel cmake git sdl2-compat mesa zlib curl \
+            vulkan-headers libx11 >/dev/null
     fi
 fi
 

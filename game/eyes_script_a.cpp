@@ -2313,6 +2313,10 @@ SCRIPT_VERB_NOINLINE bool script_verbs_08_orderqdump(SCRIPT_VERB_PARAMS)
         ui_guard();
     } else if (!strcmp(cmd, "scatter")) {
         ui_scatter();
+    } else if (!strcmp(cmd, "padframe")) {
+        pad_frame_script(arg, fbw, fbh);
+    } else if (!strcmp(cmd, "padwheel")) {
+        pad_script(arg, fbw, fbh);
     } else if (!strcmp(cmd, "base")) {
         ui_base_jump(fbw, fbh);
     } else if (!strcmp(cmd, "rebuild")) {

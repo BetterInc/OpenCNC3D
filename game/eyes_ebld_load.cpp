@@ -2386,6 +2386,6 @@ int SDLCALL ebld_async_run(void* data)
         for (int c = 0; c < LIVERY_COUNT; c++) std::vector<unsigned char>().swap(J.livery[c]);
     }
     J.ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000.0 / (double)SDL_GetPerformanceFrequency();
-    SDL_AtomicSet(&g_ebldAsyncDone, 1);
+    if (!J.ahead) SDL_AtomicSet(&g_ebldAsyncDone, 1);
     return 0;
 }

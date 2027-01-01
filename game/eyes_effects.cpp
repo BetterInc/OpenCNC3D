@@ -1698,6 +1698,7 @@ const char* SMOKE_LIT_FS =
     "uniform float uRef;\n"            /* the mean shading of a typical puff */
     "uniform float uStrength;\n"
     "uniform float uSoft;\n"           /* the ball's half depth, puff radii, 0 = none */
+    "uniform float uFoot;\n"           /* a flame's card: its foot rounded off, 0 = none */
     "varying vec4  vCol;\n"
     "varying vec3  vW;\n"
     "varying vec2  vCorner;\n"
@@ -1728,6 +1729,7 @@ const char* SMOKE_LIT_FS =
     "    vec3 alb = objectDecode(c.rgb);\n"
     "    vec3 lit = alb * max(m, 0.0);\n"
     "    float a = c.a;\n"
+    "    if (uFoot > 0.0) a *= smoothstep(0.0, uFoot, vCorner.y + 1.0 - uFoot * vCorner.x * vCorner.x);\n"
     "    if (uSoft > 0.0) {\n"
     "        vec2 uv = (gl_FragCoord.xy - uVP.xy) / uVP.zw;\n"
     "        float d = texture2D(uDepth, uv).r;\n"
@@ -1771,7 +1773,7 @@ bool smoke_lit_program(void)
 bool smoke_lit_particle(const EfxPart& p, int mode)
 {
     if (!mode || p.flat) return false;
-    if (mode == 1) return true;
+    if (mode == 1 || mode == SMOKE_LIT_FLAME) return true;
     if (p.muzzleFlash || p.explosionBloom) return false;
     const int hi = p.r > p.g ? (p.r > p.b ? p.r : p.b) : (p.g > p.b ? p.g : p.b);
     const int lo = p.r < p.g ? (p.r < p.b ? p.r : p.b) : (p.g < p.b ? p.g : p.b);
@@ -1892,12 +1894,14 @@ void smoke_lit_frame(const float* R, const float* U)
 }
 
 /* Switch to the lit program for one slot's cards. */
-void smoke_lit_use(const float* R, const float* U, float u1, float v1)
+void smoke_lit_use(const float* R, const float* U, float u1, float v1, bool flame)
 {
     smoke_lit_frame(R, U);
     const GLuint p = g_smokeLitProg;
     fx_glUseProgram(p);
     fx_set2f(p, "uUVMax", u1, v1);
+    fx_set1f(p, "uStrength", flame ? 0.0f : g_fx.smoke_light_strength);
+    fx_set1f(p, "uFoot", flame ? 0.5f : 0.0f);
     /* the march toward the sun in this slot's texcoords: across the card is u, and up
        the card is toward v = 0 */
     const float sl = sqrtf(g_smokeLitSun[0] * g_smokeLitSun[0] + g_smokeLitSun[1] * g_smokeLitSun[1]);
@@ -2021,7 +2025,7 @@ void efx_draw_particles(const float* R, const float* U, bool explosionOnly)
         for (int litPass = 0; litPass < 2; litPass++) {
         const bool lit = litPass == 1;
         if (lit ? nLit == 0 : litMode && nUnlit == 0) continue;
-        if (lit) smoke_lit_use(R, U, u1, v1);
+        if (lit) smoke_lit_use(R, U, u1, v1, litMode == SMOKE_LIT_FLAME);
         for (int fr = 0; fr < s->frames && fr < 16; fr++) {
             const int k = slot * 16 + fr;
             const int lo = bucket[k], hi = bucket[k + 1 > EFX_NBUCKET ? EFX_NBUCKET : k + 1];
@@ -2061,7 +2065,7 @@ void efx_draw_particles(const float* R, const float* U, bool explosionOnly)
                 /* Overlapping Enhanced smoke/landing flares were reading as solid
                    cards. Keep their source fade curve and reduce optical density;
                    flames, sparks, ground marks and original modes are unchanged. */
-                if (g_fx.enabled && smoke_lit_particle(p,smokeMode)) ai=(ai*65+50)/100;
+                if (g_fx.enabled && smokeMode != SMOKE_LIT_FLAME && smoke_lit_particle(p,smokeMode)) ai=(ai*65+50)/100;
                 /* A flat particle lies on the ground: world east and world north as its
                    axes, which winds it the way a camera-facing one is wound as seen from
                    above. */

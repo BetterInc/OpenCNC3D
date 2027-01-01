@@ -738,6 +738,23 @@ void eh_bar_compose(EH_State& state)
     hud_enhanced_bar(g_ehBar,g_h6Pack,&state);
 }
 
+/* Where the bar will stand in the frame now being made, told to seen_mask.h so that nothing
+   is lit under it. Its texture is last frame's; the shape of it changes with the rows alone,
+   and a drawer that slides, or one the database page has sent away, is not counted. */
+static int g_ehBarDrawnH=0;
+void eh_bar_covers(int fbw,int fbh)
+{
+    if(!sb_enabled()||!eh_enabled()||rah_enabled()||g_h6SlideX||g_h6SlideTarget||!g_h6TexBar||fbw<1||fbh<1)return;
+    sb_layout(fbw,fbh);
+    const int h=hud_enhanced_height(g_h6Rows);
+    if(h!=g_ehBarDrawnH)return;
+    const float x=g_dbX0-73*g_h6Scale,y=g_dbY0;
+    SeenBar& b=g_seenBar;
+    b.x0=x/fbw;b.x1=(x+EH_WIDTH*g_h6Scale)/fbw;
+    b.y1=1-y/fbh;b.y0=1-(y+h*g_h6Scale)/fbh;
+    b.u=(float)EH_WIDTH/H6_POT_W;b.v=(float)h/H6_POT_H;b.tex=g_h6TexBar;
+}
+
 void eh_draw_panel(const H6_State& original,int fbw,int fbh)
 {
     EH_State state;memset(&state,0,sizeof state);state.base=original;state.rows=g_h6Rows;
@@ -797,6 +814,7 @@ void eh_draw_panel(const H6_State& original,int fbw,int fbh)
     ehq_clock_step();
     ehq_draw(x,y,sc,fbh);
     h6_tex_quad(g_h6TexBar,EH_WIDTH,h,x,y,x+EH_WIDTH*sc,y+h*sc);
+    g_ehBarDrawnH=h;
     struct Header {const char *label;int value,frame,width;float x;GLuint *texture;};
     const int leftWidth=fbw<664*sc?148:160;
     Header tabs[]={
@@ -1978,6 +1996,8 @@ void sb_toggle_sell(void)
     printf("SIDEBAR-INPUT|sell|%s\n", g_sbSellOn ? "on" : "off");
 }
 
+bool sb_item_press(int idx, bool right);   /* the last arm of sb_click */
+
 /* returns true when the click was consumed by the panel */
 bool sb_click(float col, float row, int fbw, int fbh, bool right)
 {
@@ -2100,7 +2120,13 @@ bool sb_click(float col, float row, int fbw, int fbh, bool right)
     const int idx = sb_display_index(c,slot);
     if (idx < 0 || idx >= (int)g_sbState.entry.size()) return true;
     if (!eh_enabled() && g_sbState.entry[idx].column != c) return true;   /* past the end of this column */
+    return sb_item_press(idx, right);
+}
 
+/* A press on one buildable, wherever its picture was: here or on the controller's build
+   wheel (pad_wheel.h), which draws the same list its own way. */
+bool sb_item_press(int idx, bool right)
+{
     {
         const size_t i = (size_t)idx;
         const SbEntry& e = g_sbState.entry[i];

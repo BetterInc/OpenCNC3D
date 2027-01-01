@@ -1584,6 +1584,7 @@ void draw_frame(int fbw, int fbh)
     /* TAA: the overlays from here to the seam are drawn without the jitter and take the
        current frame where they stand (fx_post.h, fx_taa_overlays_begin). */
     fx_taa_overlays_begin();
+    fx_overlay_colour_keep();   /* and what the shimmer of a cloaked vehicle leaves alone */
 
     /* 7: the placement overlay, last so nothing hides it */
     if (g_diamonds)
@@ -1618,7 +1619,8 @@ void draw_frame(int fbw, int fbh)
        Last of the world passes, so it reads over the selection brackets -- but still
        inside the 3D pass, so terrain in front of the picked point occludes it, which is
        what a node in the scene graph does. */
-    if (g_cursorOn && g_cursorOnMap && !eh_power_glyph_is_pointer() && g_mouseScrC >= 0.0f && !g_optOpen) {
+    if (g_cursorOn && g_cursorOnMap && !eh_power_glyph_is_pointer() && g_mouseScrC >= 0.0f && !g_optOpen
+        && !pad_frame_on()) {
         /* Bracketed here rather than inside cursor3d_mod.h so ONE statement covers every
            piece of cursor geometry that module draws -- the body, its flattened shadow,
            the no-entry ring and the screen-edge scroll arrow -- and so the exemption
@@ -1702,6 +1704,7 @@ void draw_frame(int fbw, int fbh)
        registered in known-gap notes. */
     fx_taa_overlays_end();
     effects_lab_draw(fbw,fbh,0);
+    eh_bar_covers(fbw, fbh);
     fx_world_end();
     fprof_mark("post chain");
 
@@ -1728,6 +1731,7 @@ void draw_frame(int fbw, int fbh)
     /* THE RUBBER BAND, on the same terms: it stands on the map, so the sidebar, the top
        tabs and the unit card paint over its walls rather than the walls over them. */
     draw_band(fbw, fbh);
+    pad_draw_frame(fbw, fbh);
 
     /* 8b: the sidebar, plus the engine's placement verdict painted on the ground. The
        radar is no longer a separate pass: it is plotted into the sidebar's own 8-bit
@@ -1770,6 +1774,7 @@ void draw_frame(int fbw, int fbh)
         && !ga_draw_panel(fbw, fbh) && !gun_game_hud(fbw, fbh))
         gun_game_draw_hover(fbw, fbh);
     rly_draw_hud(fbw, fbh);   /* a Rally's chooser, race HUD and results (rally_mod.h) */
+    if (!g_cxOpen && !g_optOpen && !g_chatEntry && !g_gameOver.valid) pad_draw_wheel(fbw, fbh);
     draw_chat_feed(fbw, fbh);
 
     /* Do_Win / Do_Lose, the announcement half. THE CONSOLE DOES NOT PRINT TEXT: it

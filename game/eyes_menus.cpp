@@ -203,6 +203,12 @@ extern "C" int game_enhanced_menu_enabled(void)
    refresh), and after one it kept whatever that mission had last set. The menu calls this
    once per pass; it asks the driver only when the wanted interval changes, so a change on
    the Settings screen takes effect on the next swap here too. */
+static void hdr_dials(HDR_Dials* d)
+{
+    d->look = (int)(g_fx.hdr_look + 0.5f); d->white = g_fx.hdr_white; d->peak = g_fx.hdr_peak;
+}
+extern "C" void game_hdr_setup(int allowed) { (void)hdr_dials; hdr_setup(allowed, hdr_dials); }
+
 extern "C" void game_menu_vsync(void)
 {
     const int want = g_vsyncCLI ? g_vsyncMode : vsync_from_row();
@@ -227,8 +233,16 @@ void game_use_red_alert_dials(void)
     fx_red_alert_dials(1);
 }
 
+static void deck_first_run(FxState* s)
+{
+    if (!deck_running()) return;
+    s->vsync = 1.0f;
+    fprintf(stderr, "DECK|first run settings\n");
+}
+
 void game_visuals_default_enhanced(const char* preset)
 {
+    g_fxDither = deck_running();
     /* A PRESET NAMED ON THE COMMAND LINE WINS. --gfx FILE is an explicit instruction and
        the working folder's opencnc3d-fx.cfg is a remembered convenience; the explicit one
        must not be overwritten by the remembered one. Only the chain's master switch is
@@ -257,6 +271,7 @@ void game_visuals_default_enhanced(const char* preset)
     } else {
         fprintf(stderr, "FX|no preset at %s; enhanced with the shipped defaults\n",
                 preset ? preset : "(none)");
+        deck_first_run(&g_fx);
     }
     fprintf(stderr, "FX|graphics mode|%s\n", FX_MODE_NAME[fx_mode_of(&g_fx)]);
     /* THE MODE THE PLAYER LAST CHOSE, PUT ON SCREEN: the art, the sidebar and its scale,
@@ -387,6 +402,7 @@ void vis_shared_hidpi_follow(const FxState* s, const char* path)
    file the next start reads. */
 void game_visuals_default_ra(const char* preset, const char* tdPreset, int classicOnly)
 {
+    g_fxDither = deck_running();
     if (g_fxPresetNamed) {
         if (fx_mode_of(&g_fx) == FX_MODE_N64) { g_fx.dos_classic = 1; g_fx.enabled = 0; }
         vis_push_mode();
@@ -441,6 +457,7 @@ void game_visuals_default_ra(const char* preset, const char* tdPreset, int class
         fprintf(stderr, "RA3D|visuals|%d of %s's values moved off C&C's defaults carried\n",
                 carried, tdPreset);
     }
+    if (!haveRa && !t) deck_first_run(&g_fx);
     if (haveRa) {
         const FxState window = g_fx;
         fx_load(&g_fx, preset);
@@ -450,6 +467,9 @@ void game_visuals_default_ra(const char* preset, const char* tdPreset, int class
             g_fx.res_w = window.res_w;
             g_fx.res_h = window.res_h;
             g_fx.vsync = window.vsync;
+            g_fx.hdr_look = window.hdr_look;
+            g_fx.hdr_white = window.hdr_white;
+            g_fx.hdr_peak = window.hdr_peak;
         }
     }
     if (t) {

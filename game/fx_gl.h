@@ -411,6 +411,9 @@ static inline void fx_rt_bind(const FxRT* rt)
     glViewport(0, 0, rt->w, rt->h);
 }
 
+/* Set by seen_mask.h round a pass: the quad is drawn only where the target's borrowed depth
+   buffer lies behind it. */
+extern int g_fxQuadDepthTest;
 void fx_fullscreen_quad(void);
 
 /* ---- 4x4 matrix helpers ----------------------------------------------------------

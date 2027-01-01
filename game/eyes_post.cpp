@@ -774,6 +774,8 @@ void fx_shutdown(void)
     fx_ssr_shutdown();
     fx_rt_free(&g_fxScene);   fx_rt_free(&g_fxLit);
     fx_rt_free(&g_fxFogMask); g_fxFogReady=0;
+    seen_shutdown();
+    gtao_fast_shutdown();
     if(g_fxFogGrid)glDeleteTextures(1,&g_fxFogGrid);
     g_fxFogGrid=0;g_fxFogGridW=g_fxFogGridH=0;g_fxFogGridGen=0;
     fx_rt_free(&g_fxBake);
@@ -1565,6 +1567,14 @@ const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
             "uniform sampler2D uSceneDepth;\n"
             "uniform sampler2D uOvDepth;\n"
             "uniform int uOvOn;\n"
+            "uniform sampler2D uScene;\n"
+            "uniform sampler2D uOvColour;\n"
+            "uniform int uOvColOn;\n"
+            "bool overlay(vec2 t){\n"
+            "    if(uOvColOn==0)return false;\n"
+            "    vec3 d=abs(texture2D(uScene,t).rgb-texture2D(uOvColour,t).rgb);\n"
+            "    return max(d.r,max(d.g,d.b))>0.004;\n"
+            "}\n"
             "uniform float uTime;\n"
             "float cloakShade(float b){return uLin>0.5?pow(b,2.2):b;}\n"
             "vec4 cloakMask(vec2 t){\n"
@@ -1576,7 +1586,7 @@ const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
             "    vec4 m=cloakMask(uv);\n"
             "    vec4 c=texture2D(uTex,uv);\n"
             "    float w=1.0-m.r;\n"
-            "    if(w<=0.002&&m.b>=0.998){gl_FragColor=c;return;}\n"
+            "    if((w<=0.002&&m.b>=0.998)||overlay(uv)){gl_FragColor=c;return;}\n"
             "    bool left=m.g<0.5;\n"
             "    vec2 p=floor(gl_FragCoord.xy/uPix);\n"
             "    float i=mod(p.x+3.0*p.y+(left?-uStep:uStep),8.0);\n"
@@ -1588,6 +1598,7 @@ const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
                them drew (its depth is nearer than the world's), the pixel keeps its own */
             "    if(uOvOn==1&&texture2D(uSceneDepth,q/uSize).r<texture2D(uOvDepth,q/uSize).r)\n"
             "        q=gl_FragCoord.xy;\n"
+            "    if(overlay(q/uSize))q=gl_FragCoord.xy;\n"
             "    vec4 d=texture2D(uTex,q/uSize);\n"
             "    float dq=cloakMask(q/uSize).b;\n"
             "    vec3 here=c.rgb*cloakShade(m.b),there=d.rgb*cloakShade(dq);\n"
@@ -1679,6 +1690,13 @@ const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
     fx_set1i(g_fxPCloakShimmer, "uOvDepth", 4);
     fx_set1i(g_fxPCloakShimmer, "uOvOn", g_fxOvDepthOk ? 1 : 0);
     fx_set1f(g_fxPCloakShimmer, "uTime", (float)step);
+    fx_set1i(g_fxPCloakShimmer, "uScene", 5);
+    fx_set1i(g_fxPCloakShimmer, "uOvColour", 6);
+    fx_set1i(g_fxPCloakShimmer, "uOvColOn", g_fxOvColourOk ? 1 : 0);
+    glActiveTexture(GL_TEXTURE6);
+    glBindTexture(GL_TEXTURE_2D, g_fxOvColourOk ? g_fxOvColour : 0);
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, g_fxOvColourOk ? g_fxScene.tex : 0);
     glActiveTexture(GL_TEXTURE4);
     glBindTexture(GL_TEXTURE_2D, g_fxOvDepthOk ? g_fxOvDepth : 0);
     glActiveTexture(GL_TEXTURE3);
@@ -1691,16 +1709,10 @@ const FxRT* fx_cloak_shimmer_apply(const FxRT* src, int rw, int rh)
     glBindTexture(GL_TEXTURE_2D, src->tex);
     fx_rt_bind(&g_fxCloakOut);
     fx_fullscreen_quad();
-    glActiveTexture(GL_TEXTURE4);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, 0);
+    for (int u = 6; u >= 0; u--) {
+        glActiveTexture(GL_TEXTURE0 + u);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
     fx_glUseProgram(0);
     g_fxCloakShimmered = drawn;
     return &g_fxCloakOut;
@@ -1855,6 +1867,8 @@ void fx_world_end(void)
     }
     fprof_mark("post: specular");
 
+    seen_build(rw, rh, g_fxFogReady && g_fx.fow_final >= 1.0f && g_fxFogMask.w == rw && g_fxFogMask.h == rh, g_fxFogMask.tex);
+
     /* ---- GTAO: the occlusion pass and its blur (FX_FS_GTAO_BODY) -------------------
        Only with occlusion on, ao_mode 1 and both programs built; otherwise gtaoOn stays
        0 and the light pass runs its own hemisphere occlusion exactly as before. Reads the
@@ -1865,24 +1879,26 @@ void fx_world_end(void)
         && g_fxScene.depth
         && fx_rt_init(&g_fxGtaoA, rw, rh, FX_RT_COLOUR, GL_NEAREST)
         && fx_rt_init(&g_fxGtaoB, rw, rh, FX_RT_COLOUR, GL_NEAREST)) {
-        fx_glUseProgram(g_fxPGtao);
-        fx_set1i(g_fxPGtao, "uDepth", 0);
-        fx_set1i(g_fxPGtao, "uGNorm", 1);
-        fx_set1i(g_fxPGtao, "uGNormOn", gnOn ? 1 : 0);
-        fx_setmat(g_fxPGtao, "uVP", g_fxVP);
-        fx_setmat(g_fxPGtao, "uInvVP", g_fxInvVP);
-        fx_set3f(g_fxPGtao, "uCamPos", g_fxCamPos[0], g_fxCamPos[1], g_fxCamPos[2]);
-        fx_set2f(g_fxPGtao, "uSize", (float)rw, (float)rh);
-        fx_set1f(g_fxPGtao, "uRadius", g_fx.gtao_radius);
-        fx_set1f(g_fxPGtao, "uFalloff", g_fx.gtao_falloff);
-        fx_set1f(g_fxPGtao, "uSkyOnly", g_fx.gtao_sky);
+        /* (gtao_fast.h: the same search in fewer steps, where the camera allows it) */
+        const GLuint pGtao = gtao_fast_program(g_fxPGtao, rw, rh, g_fxInvVP, g_fxCamPos);
+        fx_glUseProgram(pGtao);
+        fx_set1i(pGtao, "uDepth", 0);
+        fx_set1i(pGtao, "uGNorm", 1);
+        fx_set1i(pGtao, "uGNormOn", gnOn ? 1 : 0);
+        fx_setmat(pGtao, "uVP", g_fxVP);
+        fx_setmat(pGtao, "uInvVP", g_fxInvVP);
+        fx_set3f(pGtao, "uCamPos", g_fxCamPos[0], g_fxCamPos[1], g_fxCamPos[2]);
+        fx_set2f(pGtao, "uSize", (float)rw, (float)rh);
+        fx_set1f(pGtao, "uRadius", g_fx.gtao_radius);
+        fx_set1f(pGtao, "uFalloff", g_fx.gtao_falloff);
+        fx_set1f(pGtao, "uSkyOnly", g_fx.gtao_sky);
         /* Under temporal anti-aliasing the noise pattern turns with the blend's own frame
            count, so the history averages it out; a frame count, not a clock, so two runs
            of one script are still one picture. Without the blend it stands still. */
-        fx_set1f(g_fxPGtao, "uFrame", (float)((fx_taa_live() ? (int)(g_fxTaaFrame % 64u) : g_fxGtaoFrame) % 64));
-        fx_set1f(g_fxPGtao, "uRange", FX_GTAO_RANGE);
-        fx_set1i(g_fxPGtao, "uSlices", (int)(g_fx.gtao_slices + 0.5f));
-        fx_set1i(g_fxPGtao, "uSteps", (int)(g_fx.gtao_steps + 0.5f));
+        fx_set1f(pGtao, "uFrame", (float)((fx_taa_live() ? (int)(g_fxTaaFrame % 64u) : g_fxGtaoFrame) % 64));
+        fx_set1f(pGtao, "uRange", FX_GTAO_RANGE);
+        fx_set1i(pGtao, "uSlices", (int)(g_fx.gtao_slices + 0.5f));
+        fx_set1i(pGtao, "uSteps", (int)(g_fx.gtao_steps + 0.5f));
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, gnOn ? g_fxGNorm.tex : 0);
         glActiveTexture(GL_TEXTURE0);
@@ -1890,7 +1906,9 @@ void fx_world_end(void)
            (fx_overlay_depth_keep), so none of them darkens the ground round it */
         glBindTexture(GL_TEXTURE_2D, g_fxOvDepthOk ? g_fxOvDepth : g_fxScene.depth);
         fx_rt_bind(&g_fxGtaoA);
+        seen_begin(&g_fxGtaoA, 1.0f);
         fx_fullscreen_quad();
+        seen_end();
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE0);
@@ -1905,7 +1923,9 @@ void fx_world_end(void)
         glBindTexture(GL_TEXTURE_2D, g_fxGtaoA.tex);
         fx_set2f(g_fxPGtaoBlur, "uDir", 1.0f, 0.0f);
         fx_rt_bind(&g_fxGtaoB);
+        seen_begin(&g_fxGtaoB, 1.0f);
         fx_fullscreen_quad();
+        seen_end();
         /* The second axis also copies the vehicle cards' mask into the result's alpha. */
         fx_set1i(g_fxPGtaoBlur, "uVhPack", vhCardsOn ? 1 : 0);
         glActiveTexture(GL_TEXTURE1);
@@ -1914,7 +1934,9 @@ void fx_world_end(void)
         glBindTexture(GL_TEXTURE_2D, g_fxGtaoB.tex);
         fx_set2f(g_fxPGtaoBlur, "uDir", 0.0f, 1.0f);
         fx_rt_bind(&g_fxGtaoA);
+        seen_begin(&g_fxGtaoA, 1.0f);
         fx_fullscreen_quad();
+        seen_end();
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, 0);
         glActiveTexture(GL_TEXTURE0);
@@ -2169,6 +2191,7 @@ void fx_world_end(void)
             lc[i*4+2] = g_fxLight[i].b;  lc[i*4+3] = g_fxLight[i].power;
         }
         fx_set1i(g_fxPLight, "uNLights", nl);
+        LtLists reach = { nl, lp, lc, g_glintPos, 0, 0, 0, 0, 0.0f, 0.0f };   /* light_tiles.h */
         if (nl > 0) {
             fx_set4fv(g_fxPLight, "uLightPos", nl, lp);
             fx_set4fv(g_fxPLight, "uLightCol", nl, lc);
@@ -2178,7 +2201,8 @@ void fx_world_end(void)
         {
             /* the vehicles' lamps (FxSpot); their own slots */
             const int ns = g_fxNSpot > FX_MAX_SPOTS ? FX_MAX_SPOTS : g_fxNSpot;
-            float sa[FX_MAX_SPOTS * 4], sb[FX_MAX_SPOTS * 4], sc[FX_MAX_SPOTS * 4];
+            static float sa[FX_MAX_SPOTS * 4], sb[FX_MAX_SPOTS * 4], sc[FX_MAX_SPOTS * 4];
+            reach.ns = ns; reach.sa = sa; reach.sb = sb; reach.sc = sc;
             for (int i = 0; i < ns; i++) {
                 const FxSpot& S = g_fxSpot[i];
                 sa[i*4+0] = S.x; sa[i*4+1] = S.y; sa[i*4+2] = S.z;
@@ -2248,7 +2272,10 @@ void fx_world_end(void)
         glActiveTexture(GL_TEXTURE0);glBindTexture(GL_TEXTURE_2D,g_fxScene.tex);
         fx_rt_bind(&g_fxLit);
         fx_light_units_audit_draw(g_fxPLight);
-        fx_fullscreen_quad();
+        tibglow_reach(&reach.tibLight, &reach.tibFog);
+        seen_begin(&g_fxLit, 0.0f);
+        light_tiles_draw(g_fxPLight, rw, rh, g_fxVP, g_fxInvVP, g_fxCamPos, reach);
+        seen_end();
         fx_ssr_detach();
         fx_glUseProgram(0);
 
@@ -2429,6 +2456,7 @@ void fx_world_end(void)
     fx_set1f(g_fxPResolve, "uGain", g_fx.gain);
     fx_set1i(g_fxPResolve, "uGammaOn", g_fx.gamma_on ? 1 : 0);
     fx_set1f(g_fxPResolve, "uGamma", g_fx.gamma);
+    fx_set1i(g_fxPResolve, "uDither", g_fxDither);
     fx_set1i(g_fxPResolve,"uFogMask",2);
     fx_set1f(g_fxPResolve,"uFogFinal",g_fxFogReady?g_fx.fow_final:0.0f);
     fx_set1f(g_fxPResolve,"uFogNoise",g_fxFogReady?g_fx.fow_noise:0.0f);
@@ -2444,8 +2472,17 @@ void fx_world_end(void)
         glActiveTexture(GL_TEXTURE0);
     }
     glBindTexture(GL_TEXTURE_2D, litSrc->tex);
+    fx_set1f(g_fxPResolve, "uHdrPeak", 0.0f);
     fx_rt_bind(&g_fxNativeA);
     fx_fullscreen_quad();
+    g_fxHdrReady = hdr_headroom() > 1.0f && g_fxLinLive && !g_fx.crt_on
+        && fx_rt_init(&g_fxHdrGain, g_fxW, g_fxH, FX_RT_COLOUR | FX_RT_FLOAT, GL_LINEAR);
+    if (g_fxHdrReady) {
+        glBindTexture(GL_TEXTURE_2D, litSrc->tex);
+        fx_set1f(g_fxPResolve, "uHdrPeak", hdr_headroom());
+        fx_rt_bind(&g_fxHdrGain);
+        fx_fullscreen_quad();
+    }
     fx_glUseProgram(0);
     if(g_fxFogReady) {
         glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,0);
@@ -2495,6 +2532,13 @@ void fx_world_end(void)
        target. Restoring the depth test and the viewport is not optional: the HUD is
        drawn by code that expects the state draw_frame left, not the state a
        fullscreen quad left. */
+    if (g_fxHdrReady && fx_rt_init(&g_fxHdrSnap, g_fxW, g_fxH, FX_RT_COLOUR, GL_NEAREST)) {
+        fx_rt_bind(&g_fxNativeA);
+        glBindTexture(GL_TEXTURE_2D, g_fxHdrSnap.tex);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, g_fxW, g_fxH);
+        glBindTexture(GL_TEXTURE_2D, 0);
+        hdr_battlefield(g_fxHdrSnap.tex, g_fxHdrGain.tex, g_fxW, g_fxH);
+    }
     fx_rt_bind(g_fxHudRT ? &g_fxNativeB : &g_fxNativeA);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);

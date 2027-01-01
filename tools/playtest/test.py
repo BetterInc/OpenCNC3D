@@ -72,6 +72,23 @@ def mission(scenario):
           '\n'.join('%s\n%s' % p for p in zip(*runs) if p[0] != p[1])[:3000])
 
 
+def controller():
+    """The controller's selection frame and wheels, which the script can show without one."""
+    mcp.start_mission('SCG01EA')
+    mcp.verbs('tick 300')        # the landing craft brings the soldiers
+    for name, line, answer in [
+            ('small frame', 'padframe at E1 0 0', r'PADFRAME\|.*\|on=1\|'),
+            ('large frame', 'padframe at E1 0 200', r'PADFRAME\|.*\|inside=[1-9]'),
+            ('frame selects', 'padframe take', r'PADFRAME\|took=[1-9]'),
+            ('order wheel', 'padwheel order 1', r'PADWHEEL\|show\|order\|on=[01]*1'),
+            ('build wheel', 'padwheel build 0 0', r'PADWHEEL\|page\||^\s*$|no output')]:
+        out = mcp.verbs(line)[0]
+        check('controller: ' + name, re.search(answer, out), out[-2000:])
+        if name in ('large frame', 'order wheel'):
+            save('pad-' + name.split()[0], mcp.look()[-1])
+    mcp.stop()
+
+
 def launcher():
     """A new player has the unpacked programs and an empty folder of their own."""
     programs, data = mcp.find_programs(), mcp.find_data('td')
@@ -122,7 +139,7 @@ def launcher():
 
 
 def main():
-    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA')]
+    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller]
     if os.environ.get('CI'):
         steps.append(launcher)
     for step in steps:

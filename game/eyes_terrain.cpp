@@ -1518,6 +1518,9 @@ void draw_clear_blend_td(bool tinted)
         c.height[2] = terrain_cell_corner_y(x,z,x + 1, z + 1);
         c.height[3] = terrain_cell_corner_y(x,z,x, z + 1);
         terrain_cell_light(source, tinted, c.light, c.tint);
+        /* under the whole shroud the light is nought, and the ground already drawn is black */
+        if (c.light[0] == 0.0f && c.light[1] == 0.0f && c.light[2] == 0.0f && c.light[3] == 0.0f
+            && clear_blend_skip_dark()) continue;
         visible.push_back(c);
     }
     clear_blend_draw(visible, tinted);
@@ -1882,7 +1885,7 @@ void draw_water_quads(float du, float dv, float phase, bool warp, float uvScale)
     glBegin(GL_TRIANGLES);
     for (size_t i = 0; i < cells.size(); i++) {
         const PackCell& c = cells[i];
-        if ((!water_cell_wet(c) && !water_plane_covers(c)) || !cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y)) continue;
+        if (!cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y) || (!water_plane_covers(c) && !water_cell_wet(c))) continue;
         water_cell_tris(c, du, dv, phase, warp, uvScale);
     }
     glEnd();

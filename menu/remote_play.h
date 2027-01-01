@@ -237,6 +237,12 @@ REMOTE_FN Uint32 remote_play_flags(SDL_Window *w)
     return remote_play_of(w) ? f | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_MOUSE_FOCUS : f;
 }
 
+/* The controller (game/pad_input.h) and the HDR screen (game/hdr_present.h) already stand in
+   front of two of these. The functions above were read with their names in force, so they
+   call them, and both keep working. */
+#undef SDL_GL_SwapWindow
+#undef SDL_GetMouseState
+#undef SDL_GetWindowFlags
 #define SDL_GL_SwapWindow  remote_play_swap
 #define SDL_GetMouseState  remote_play_mouse
 #define SDL_GetWindowFlags remote_play_flags

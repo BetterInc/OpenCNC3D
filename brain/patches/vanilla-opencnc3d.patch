@@ -13155,10 +13155,10 @@ index bdc34f3..3ec30c9 100644
                  cameo_ptr = MFCD::Retrieve(fullname);
                  if (cameo_ptr) {
 diff --git a/tiberiandawn/building.cpp b/tiberiandawn/building.cpp
-index 91f1bec..6de7dfb 100644
+index 91f1bec..706d79b 100644
 --- a/tiberiandawn/building.cpp
 +++ b/tiberiandawn/building.cpp
-@@ -12,6 +12,59 @@
+@@ -12,6 +12,62 @@
  // distributed with this program. You should have received a copy of the
  // GNU General Public License along with permitted additional restrictions
  // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
@@ -13194,6 +13194,9 @@ index 91f1bec..6de7dfb 100644
 +// The complete diff against upstream is brain/patches/vanilla-opencnc3d.patch,
 +// and NOTICE.md lists every modified file.
 +//
++//
++// MODIFIED again in December 2026 (this fork): a power plant cannot be switched off by its
++// owner, and a captured factory is no longer the primary one of its new owner.
 +
 +// MODIFIED for OpenCNC3D fair skirmish difficulty, 19 October 2026.
 +// Uses ordinary skirmish purchase/refund and prerequisite rules for computer structures; preserves campaign behavior.
@@ -13218,7 +13221,7 @@ index 91f1bec..6de7dfb 100644
  
  /* $Header:   F:\projects\c&c\vcs\code\building.cpv   2.13   02 Aug 1995 17:00:14   JOE_BOSTIC  $ */
  /***********************************************************************************************
-@@ -95,7 +148,9 @@
+@@ -95,7 +151,9 @@
   * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  
  #include "function.h"
@@ -13228,7 +13231,7 @@ index 91f1bec..6de7dfb 100644
  
  /*
  ** New sidebar for GlyphX multiplayer. ST - 3/26/2019 12:24PM
-@@ -190,6 +245,14 @@ int BuildingClass::Validate(void) const
+@@ -190,6 +248,14 @@ int BuildingClass::Validate(void) const
  RadioMessageType BuildingClass::Receive_Message(RadioClass* from, RadioMessageType message, int& param)
  {
      Validate();
@@ -13243,7 +13246,7 @@ index 91f1bec..6de7dfb 100644
      switch (message) {
  
      /*
-@@ -210,20 +273,20 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass* from, RadioMessageTy
+@@ -210,20 +276,20 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass* from, RadioMessageTy
          switch (Class->Type) {
          case STRUCT_AIRSTRIP:
              if (from->What_Am_I() == RTTI_AIRCRAFT && *((AircraftClass const*)from) == AIRCRAFT_CARGO) {
@@ -13267,7 +13270,7 @@ index 91f1bec..6de7dfb 100644
              }
              return (RADIO_NEGATIVE);
  
-@@ -231,7 +294,7 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass* from, RadioMessageTy
+@@ -231,7 +297,7 @@ RadioMessageType BuildingClass::Receive_Message(RadioClass* from, RadioMessageTy
              if (from->What_Am_I() == RTTI_UNIT && *((UnitClass*)from) == UNIT_HARVESTER
                  && (ScenarioInit || !Is_Something_Attached())) {
  
@@ -13276,7 +13279,7 @@ index 91f1bec..6de7dfb 100644
              }
              break;
  
-@@ -434,26 +497,26 @@ void BuildingClass::Debug_Dump(MonoClass* mono) const
+@@ -434,26 +500,26 @@ void BuildingClass::Debug_Dump(MonoClass* mono) const
  {
      Validate();
      mono->Set_Cursor(0, 0);
@@ -13323,7 +13326,7 @@ index 91f1bec..6de7dfb 100644
      mono->Set_Cursor(1, 1);
      mono->Printf("%s:%s", House->Class->IniName, Class->IniName);
      mono->Set_Cursor(35, 3);
-@@ -1064,7 +1127,12 @@ void BuildingClass::AI(void)
+@@ -1064,7 +1130,12 @@ void BuildingClass::AI(void)
      **	Obelisk charging logic.
      */
      if (*this == STRUCT_OBELISK && BState != BSTATE_CONSTRUCTION) {
@@ -13337,7 +13340,7 @@ index 91f1bec..6de7dfb 100644
              if (!IsCharged) {
                  if (IsCharging) {
                      if (stagechange) {
-@@ -1079,7 +1147,7 @@ void BuildingClass::AI(void)
+@@ -1079,7 +1150,7 @@ void BuildingClass::AI(void)
                      IsCharged = false;
                      IsCharging = true;
                      Set_Stage(0);
@@ -13346,7 +13349,7 @@ index 91f1bec..6de7dfb 100644
                      Sound_Effect(VOC_LASER_POWER, Coord);
                  }
              }
-@@ -1175,7 +1243,7 @@ void BuildingClass::AI(void)
+@@ -1175,7 +1246,7 @@ void BuildingClass::AI(void)
                  // GB 2022 improvement by TobiasKarnat, This on top would improve
                  // skirmish by randomizing building choice, prioritizing power and
                  // sell off later [TD].
@@ -13355,7 +13358,7 @@ index 91f1bec..6de7dfb 100644
                      && *this != STRUCT_CONST && Health_Ratio() < (unsigned)(0x0040)) {
                      if (GameToPlay != GAME_NORMAL || Scen.Scenario != 15 || PlayerPtr->ActLike != HOUSE_GOOD
                          || *this != STRUCT_TEMPLE) {
-@@ -1209,14 +1277,22 @@ void BuildingClass::AI(void)
+@@ -1209,14 +1280,22 @@ void BuildingClass::AI(void)
                  **	money available. In cases where there is no practical money left, then
                  **	production can never complete -- don't bother starting it.
                  */
@@ -13380,7 +13383,7 @@ index 91f1bec..6de7dfb 100644
                          Factory = new FactoryClass;
                          if (Factory) {
                              if (!Factory->Set(*techno, *House)) {
-@@ -1291,6 +1367,73 @@ void BuildingClass::AI(void)
+@@ -1291,6 +1370,73 @@ void BuildingClass::AI(void)
      }
  }
  
@@ -13454,7 +13457,7 @@ index 91f1bec..6de7dfb 100644
  /***********************************************************************************************
   * BuildingClass::Unlimbo -- Removes a building from limbo state.                              *
   *                                                                                             *
-@@ -1362,6 +1505,14 @@ bool BuildingClass::Unlimbo(COORDINATE coord, DirType dir)
+@@ -1362,6 +1508,14 @@ bool BuildingClass::Unlimbo(COORDINATE coord, DirType dir)
                  ObjectClass* o = OverlayTypeClass::As_Reference(otype).Create_One_Of(House);
                  if (o && o->Unlimbo(coord)) {
                      Map[Coord_Cell(coord)].Owner = House->Class->House;
@@ -13469,7 +13472,7 @@ index 91f1bec..6de7dfb 100644
                      Transmit_Message(RADIO_OVER_OUT);
                      Delete_This();
                      return (true);
-@@ -1857,6 +2008,7 @@ BuildingClass::BuildingClass(StructType type, HousesType house)
+@@ -1857,6 +2011,7 @@ BuildingClass::BuildingClass(StructType type, HousesType house)
  #endif
      WhomToRepay = TARGET_NONE;
      IsCaptured = false;
@@ -13477,7 +13480,7 @@ index 91f1bec..6de7dfb 100644
      IsCharged = false;
      IsCharging = false;
      IsSurvivorless = false;
-@@ -2097,6 +2249,30 @@ void BuildingClass::Active_Click_With(ActionType action, ObjectClass* object)
+@@ -2097,6 +2252,30 @@ void BuildingClass::Active_Click_With(ActionType action, ObjectClass* object)
   * HISTORY:                                                                                    *
   *   07/04/1995 JLB : Created.                                                                 *
   *=============================================================================================*/
@@ -13508,7 +13511,7 @@ index 91f1bec..6de7dfb 100644
  void BuildingClass::Active_Click_With(ActionType action, CELL cell)
  {
      Validate();
-@@ -2110,6 +2286,12 @@ void BuildingClass::Active_Click_With(ActionType action, CELL cell)
+@@ -2110,6 +2289,12 @@ void BuildingClass::Active_Click_With(ActionType action, CELL cell)
  
          COORDINATE coord = Map.Pixel_To_Coord(Get_Mouse_X(), Get_Mouse_Y());
          OutList.Add(EventClass(ANIM_MOVE_FLASH, PlayerPtr->Class->House, coord, 1 << PlayerPtr->Class->House));
@@ -13521,7 +13524,7 @@ index 91f1bec..6de7dfb 100644
      }
  }
  
-@@ -2183,8 +2365,15 @@ void BuildingClass::Init(void)
+@@ -2183,8 +2368,15 @@ void BuildingClass::Init(void)
   *   04/10/1995 JLB : Handles building production by computer.                                 *
   *   06/17/1995 JLB : Handles refinery exit.                                                   *
   *=============================================================================================*/
@@ -13537,7 +13540,7 @@ index 91f1bec..6de7dfb 100644
      Validate();
      if (!base)
          return (0);
-@@ -2270,7 +2459,7 @@ int BuildingClass::Exit_Object(TechnoClass* base)
+@@ -2270,7 +2462,7 @@ int BuildingClass::Exit_Object(TechnoClass* base)
  
          case STRUCT_WEAP:
              ScenarioInit++;
@@ -13546,7 +13549,7 @@ index 91f1bec..6de7dfb 100644
                  //						base->Assign_Mission(MISSION_MOVE);
                  //						base->Assign_Destination(::As_Target(As_Cell(Coord)+MAP_CELL_W*2));
                  base->Mark(MARK_UP);
-@@ -2317,6 +2506,19 @@ int BuildingClass::Exit_Object(TechnoClass* base)
+@@ -2317,6 +2509,19 @@ int BuildingClass::Exit_Object(TechnoClass* base)
  
                      base->Assign_Mission(MISSION_MOVE);
                      base->Assign_Destination(::As_Target(cell));
@@ -13566,7 +13569,7 @@ index 91f1bec..6de7dfb 100644
  
                      /*
                      **	Establish radio contact so unload coordination can occur. This
-@@ -2432,7 +2634,9 @@ void BuildingClass::Update_Buildables(void)
+@@ -2432,7 +2637,9 @@ void BuildingClass::Update_Buildables(void)
  
      bool buildable_via_capture = (IsCaptured && ActLike != House->ActLike) ? true : false;
  
@@ -13577,7 +13580,7 @@ index 91f1bec..6de7dfb 100644
          switch (Class->ToBuild) {
              StructType i;
              UnitType u;
-@@ -2667,7 +2871,7 @@ bool BuildingClass::Limbo(void)
+@@ -2667,7 +2874,7 @@ bool BuildingClass::Limbo(void)
          **	Update the power status of the owner's house.
          */
          House->Adjust_Power(-Power_Output());
@@ -13586,7 +13589,7 @@ index 91f1bec..6de7dfb 100644
          House->Adjust_Capacity(-(int)Class->Capacity, true);
          if (House == PlayerPtr) {
              Map.PowerClass::IsToRedraw = true;
-@@ -2896,7 +3100,7 @@ void BuildingClass::Grand_Opening(bool captured)
+@@ -2896,7 +3103,7 @@ void BuildingClass::Grand_Opening(bool captured)
      **	Adjust the owning house according to the power, drain, and Tiberium capacity that
      **	this building has.
      */
@@ -13595,7 +13598,7 @@ index 91f1bec..6de7dfb 100644
      House->Adjust_Capacity(Class->Capacity);
      House->IsRecalcNeeded = true;
  
-@@ -2904,8 +3108,8 @@ void BuildingClass::Grand_Opening(bool captured)
+@@ -2904,8 +3111,8 @@ void BuildingClass::Grand_Opening(bool captured)
      **	Refineries get a free harvester. Add a harvester to the reinforcement list
      **	at this time.
      */
@@ -13606,7 +13609,7 @@ index 91f1bec..6de7dfb 100644
          CELL cell = Coord_Cell(Adjacent_Cell(Center_Coord(), DIR_SW));
          //		if (!Map[cell].Cell_Unit()) {
          UnitClass* unit = new UnitClass(UNIT_HARVESTER, House->Class->House);
-@@ -2941,8 +3145,8 @@ void BuildingClass::Grand_Opening(bool captured)
+@@ -2941,8 +3148,8 @@ void BuildingClass::Grand_Opening(bool captured)
      /*
      **	Helicopter pads get a free attack helicopter.
      */
@@ -13617,7 +13620,7 @@ index 91f1bec..6de7dfb 100644
          ScenarioInit++;
          AircraftClass* air = 0;
          if (House->ActLike == HOUSE_GOOD) {
-@@ -3011,7 +3215,21 @@ void BuildingClass::Repair(int control)
+@@ -3011,7 +3218,21 @@ void BuildingClass::Repair(int control)
              sound = VOC_SCOLD;
          } else {
              sound = VOC_BUTTON;
@@ -13640,7 +13643,7 @@ index 91f1bec..6de7dfb 100644
              IsWrenchVisible = true;
          }
      } else {
-@@ -3071,8 +3289,23 @@ void BuildingClass::Sell_Back(int control)
+@@ -3071,8 +3292,23 @@ void BuildingClass::Sell_Back(int control)
              //			Transmit_Message(RADIO_RUN_AWAY);
              //			Transmit_Message(RADIO_OVER_OUT);
              Assign_Mission(MISSION_DECONSTRUCTION);
@@ -13666,7 +13669,7 @@ index 91f1bec..6de7dfb 100644
                  // if (IsOwnedByPlayer) {
                  Clicked_As_Target(
                      PlayerPtr->Class->House); // 2019/09/20 JAS - Added record of who clicked on the object
-@@ -3154,10 +3387,49 @@ ActionType BuildingClass::What_Action(ObjectClass* object) const
+@@ -3154,10 +3390,49 @@ ActionType BuildingClass::What_Action(ObjectClass* object) const
          action = ACTION_NONE;
      }
  
@@ -13716,7 +13719,7 @@ index 91f1bec..6de7dfb 100644
      return (action);
  }
  
-@@ -3182,9 +3454,21 @@ ActionType BuildingClass::What_Action(CELL cell) const
+@@ -3182,9 +3457,21 @@ ActionType BuildingClass::What_Action(CELL cell) const
      Validate();
      ActionType action = TechnoClass::What_Action(cell);
  
@@ -13738,7 +13741,7 @@ index 91f1bec..6de7dfb 100644
  
      /*
      **	Don't allow targeting of SAM sites, even if the CTRL key
-@@ -3371,8 +3655,8 @@ void BuildingClass::Write_INI(CCINIClass& ini)
+@@ -3371,8 +3658,8 @@ void BuildingClass::Write_INI(CCINIClass& ini)
              char uname[12];
              char buf[127];
  
@@ -13749,7 +13752,7 @@ index 91f1bec..6de7dfb 100644
                      "%s,%s,%d,%u,%d,%s",
                      building->House->Class->IniName,
                      building->Class->IniName,
-@@ -3493,6 +3777,7 @@ COORDINATE BuildingClass::Docking_Coord(void) const
+@@ -3493,6 +3780,7 @@ COORDINATE BuildingClass::Docking_Coord(void) const
  FireErrorType BuildingClass::Can_Fire(TARGET target, int which) const
  {
      Validate();
@@ -13757,7 +13760,7 @@ index 91f1bec..6de7dfb 100644
      FireErrorType canfire = TechnoClass::Can_Fire(target, which);
  
      if (canfire == FIRE_OK) {
-@@ -3601,6 +3886,12 @@ bool BuildingClass::Captured(HouseClass* newowner)
+@@ -3601,6 +3889,12 @@ bool BuildingClass::Captured(HouseClass* newowner)
  {
      Validate();
      if (Can_Capture() && newowner != House) {
@@ -13770,7 +13773,7 @@ index 91f1bec..6de7dfb 100644
          switch (Owner()) {
          case HOUSE_GOOD:
              Speak(VOX_GDI_CAPTURED);
-@@ -3639,7 +3930,7 @@ bool BuildingClass::Captured(HouseClass* newowner)
+@@ -3639,7 +3933,7 @@ bool BuildingClass::Captured(HouseClass* newowner)
  
          House->Adjust_Power(-Power_Output());
          LastStrength = 0;
@@ -13779,7 +13782,15 @@ index 91f1bec..6de7dfb 100644
          int booty = House->Adjust_Capacity(-(int)Class->Capacity, true);
  
          /*
-@@ -3914,6 +4205,10 @@ bool BuildingClass::Can_Capture(void) const
+@@ -3707,6 +4001,7 @@ bool BuildingClass::Captured(HouseClass* newowner)
+         HouseClass* oldowner = House; // Added for RA AI in TD. ST - 7/26/2019 9:25AM
+ 
+         IsCaptured = true;
++        IsLeader = false; // OpenCNC3D: the old owner's primary factory is not the new owner's choice
+         TechnoClass::Captured(newowner);
+ 
+ #ifdef USE_RA_AI
+@@ -3914,6 +4209,10 @@ bool BuildingClass::Can_Capture(void) const
  int BuildingClass::Mission_Guard(void)
  {
      Validate();
@@ -13790,7 +13801,7 @@ index 91f1bec..6de7dfb 100644
      /*
      **	If this building has a weapon, then search for a target to attack. When
      **	a target is found, switch into attack mode to deal with the threat.
-@@ -4280,6 +4575,7 @@ int BuildingClass::Mission_Deconstruction(void)
+@@ -4280,6 +4579,7 @@ int BuildingClass::Mission_Deconstruction(void)
   *=============================================================================================*/
  int BuildingClass::Mission_Attack(void)
  {
@@ -13798,7 +13809,7 @@ index 91f1bec..6de7dfb 100644
      Validate();
      if (*this == STRUCT_SAM) {
          switch (Status) {
-@@ -4487,6 +4783,11 @@ int BuildingClass::Mission_Attack(void)
+@@ -4487,6 +4787,11 @@ int BuildingClass::Mission_Attack(void)
   *=============================================================================================*/
  int BuildingClass::Mission_Harvest(void)
  {
@@ -13810,7 +13821,7 @@ index 91f1bec..6de7dfb 100644
      Validate();
      enum
      {
-@@ -4546,6 +4847,9 @@ int BuildingClass::Mission_Harvest(void)
+@@ -4546,6 +4851,9 @@ int BuildingClass::Mission_Harvest(void)
              */
              Exit_Object(Detach_Object());
              Assign_Mission(MISSION_GUARD);
@@ -13820,7 +13831,7 @@ index 91f1bec..6de7dfb 100644
          }
          break;
      }
-@@ -4572,6 +4876,7 @@ int BuildingClass::Mission_Harvest(void)
+@@ -4572,6 +4880,7 @@ int BuildingClass::Mission_Harvest(void)
   *=============================================================================================*/
  int BuildingClass::Mission_Repair(void)
  {
@@ -13828,7 +13839,7 @@ index 91f1bec..6de7dfb 100644
      Validate();
      if (*this == STRUCT_CONST) {
          enum
-@@ -5149,8 +5454,19 @@ int BuildingClass::Mission_Unload(void)
+@@ -5149,8 +5458,19 @@ int BuildingClass::Mission_Unload(void)
                  unit = (UnitClass*)Contact_With_Whom();
                  if (unit) {
                      unit->Assign_Mission(MISSION_MOVE);
@@ -13849,7 +13860,7 @@ index 91f1bec..6de7dfb 100644
                      Status = LEAVE;
                  } else {
                      Close_Door(2, 11);
-@@ -5196,7 +5512,7 @@ int BuildingClass::Mission_Unload(void)
+@@ -5196,7 +5516,7 @@ int BuildingClass::Mission_Unload(void)
  int BuildingClass::Power_Output(void) const
  {
      Validate();
@@ -13858,7 +13869,7 @@ index 91f1bec..6de7dfb 100644
          return (Fixed_To_Cardinal(Class->Power, Cardinal_To_Fixed(Class->MaxStrength, LastStrength)));
      }
      return (0);
-@@ -5426,7 +5742,7 @@ bool BuildingClass::Flush_For_Placement(TechnoClass* techno, CELL cell)
+@@ -5426,7 +5746,7 @@ bool BuildingClass::Flush_For_Placement(TechnoClass* techno, CELL cell)
  void BuildingClass::Hidden(void)
  {
      //	if (IsDiscoveredByPlayer && House->IsHuman) {
@@ -13867,7 +13878,7 @@ index 91f1bec..6de7dfb 100644
      //	}
      TechnoClass::Hidden();
  }
-@@ -5504,6 +5820,24 @@ bool BuildingClass::Passes_Proximity_Check(CELL homecell)
+@@ -5504,6 +5824,24 @@ bool BuildingClass::Passes_Proximity_Check(CELL homecell)
      **	cells to these are of friendly persuasion, then consider the proximity check to
      **	have been a success.
      */
@@ -13892,7 +13903,7 @@ index 91f1bec..6de7dfb 100644
      short const* ptr = Occupy_List(true);
      while (*ptr != REFRESH_EOL) {
          CELL cell = homecell + *ptr++;
-@@ -5511,6 +5845,9 @@ bool BuildingClass::Passes_Proximity_Check(CELL homecell)
+@@ -5511,6 +5849,9 @@ bool BuildingClass::Passes_Proximity_Check(CELL homecell)
          if (!Map.In_Radar(cell))
              return (false);
  
@@ -13902,7 +13913,7 @@ index 91f1bec..6de7dfb 100644
          for (FacingType facing = FACING_N; facing < FACING_COUNT; facing++) {
              CELL newcell = Adjacent_Cell(cell, facing);
  
-@@ -5530,5 +5867,21 @@ bool BuildingClass::Passes_Proximity_Check(CELL homecell)
+@@ -5530,5 +5871,23 @@ bool BuildingClass::Passes_Proximity_Check(CELL homecell)
              }
          }
      }
@@ -13915,6 +13926,8 @@ index 91f1bec..6de7dfb 100644
 +bool BuildingClass::Toggle_Power(void)
 +{
 +    if(!IsActive||IsInLimbo||Strength<=0||Mission==MISSION_CONSTRUCTION||Mission==MISSION_DECONSTRUCTION||Class->IsWall)return false;
++    /* A power plant is the supply, not a consumer: switched off it only cost its owner. */
++    if(!IsPowerOff&&(*this==STRUCT_POWER||*this==STRUCT_ADVANCED_POWER))return false;
 +    int oldpower=Power_Output(),olddrain=Power_Drain();
 +    IsPowerOff=!IsPowerOff;
 +    House->Adjust_Power(Power_Output()-oldpower);
@@ -14752,7 +14765,7 @@ index b20427a..486da09 100644
  
          Simple_Text_Print(buffer, x, y, fore, back, flag);
 diff --git a/tiberiandawn/display.cpp b/tiberiandawn/display.cpp
-index 20ff4f6..23f955c 100644
+index 20ff4f6..8b1e510 100644
 --- a/tiberiandawn/display.cpp
 +++ b/tiberiandawn/display.cpp
 @@ -1,3 +1,5 @@
@@ -14761,7 +14774,7 @@ index 20ff4f6..23f955c 100644
  //
  // Copyright 2020 Electronic Arts Inc.
  //
-@@ -12,6 +14,29 @@
+@@ -12,6 +14,32 @@
  // distributed with this program. You should have received a copy of the
  // GNU General Public License along with permitted additional restrictions
  // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
@@ -14784,6 +14797,9 @@ index 20ff4f6..23f955c 100644
 +// The complete diff against upstream is brain/patches/vanilla-opencnc3d.patch,
 +// and NOTICE.md lists every modified file.
 +//
++//
++// MODIFIED again in December 2026 (this fork): Follow_Tactical, the view's part of Draw_It
++// without its painting.
 +
 +// MODIFIED for OpenCNC3D fair skirmish difficulty, 19 October 2026.
 +// Maintains per-house exploration for skirmish computers through the normal reveal path.
@@ -14791,7 +14807,7 @@ index 20ff4f6..23f955c 100644
  
  /* $Header:   F:\projects\c&c\vcs\code\display.cpv   2.16   16 Oct 1995 16:48:24   JOE_BOSTIC  $ */
  /***********************************************************************************************
-@@ -76,6 +101,7 @@
+@@ -76,6 +104,7 @@
   *   DisplayClass::Prev_Object -- Searches for the previous object on the map.                 *
   * - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - */
  #include "function.h"
@@ -14799,7 +14815,7 @@ index 20ff4f6..23f955c 100644
  #include "common/fading.h"
  #include "ccini.h"
  
-@@ -243,8 +269,11 @@ void DisplayClass::One_Time(void)
+@@ -243,8 +272,11 @@ void DisplayClass::One_Time(void)
                  Mem_Copy(FadingShade, RemapTables[hindex][fade], 256);
                  break;
              }
@@ -14813,7 +14829,7 @@ index 20ff4f6..23f955c 100644
          }
      }
  }
-@@ -268,6 +297,14 @@ void DisplayClass::Init_Clear(void)
+@@ -268,6 +300,14 @@ void DisplayClass::Init_Clear(void)
  {
      MapClass::Init_Clear();
  
@@ -14828,7 +14844,7 @@ index 20ff4f6..23f955c 100644
      /*
      ** Clear any object being placed
      */
-@@ -317,6 +354,29 @@ void DisplayClass::Init_IO(void)
+@@ -317,6 +357,29 @@ void DisplayClass::Init_IO(void)
      }
  }
  
@@ -14858,7 +14874,7 @@ index 20ff4f6..23f955c 100644
  /***********************************************************************************************
   * DisplayClass::Init_Theater -- Performs theater-specific initialization (mixfiles, etc)      *
   *                                                                                             *
-@@ -371,7 +431,7 @@ void DisplayClass::Init_Theater(TheaterType theater)
+@@ -371,7 +434,7 @@ void DisplayClass::Init_Theater(TheaterType theater)
      /*
      ** Unload old mixfiles, and cache the new ones
      */
@@ -14867,7 +14883,7 @@ index 20ff4f6..23f955c 100644
      if (Theater != LastTheater) {
          if (TheaterData) {
              delete TheaterData;
-@@ -384,7 +444,7 @@ void DisplayClass::Init_Theater(TheaterType theater)
+@@ -384,7 +447,7 @@ void DisplayClass::Init_Theater(TheaterType theater)
      /*
      ** Register the hi-res icons mix file now since it is theater specific
      */
@@ -14876,7 +14892,7 @@ index 20ff4f6..23f955c 100644
      strcpy(iconname, fullname);
      strcpy(&iconname[4], "ICNH.MIX");
      if (Theater != LastTheater) {
-@@ -399,9 +459,22 @@ void DisplayClass::Init_Theater(TheaterType theater)
+@@ -399,9 +462,22 @@ void DisplayClass::Init_Theater(TheaterType theater)
      **	Load the custom palette associated with this theater.
      **	The fading palettes will have to be generated as well.
      */
@@ -14901,7 +14917,7 @@ index 20ff4f6..23f955c 100644
  
      Mem_Copy(GamePalette, OriginalPalette, 768);
  
-@@ -504,9 +577,14 @@ void DisplayClass::Init_Theater(TheaterType theater)
+@@ -504,9 +580,14 @@ void DisplayClass::Init_Theater(TheaterType theater)
      /*
      **	Restore the palette since it was mangled while building the fading tables.
      */
@@ -14918,7 +14934,7 @@ index 20ff4f6..23f955c 100644
      Mem_Copy(GamePalette, OriginalPalette, 768);
  #endif
  
-@@ -862,6 +940,40 @@ bool DisplayClass::Passes_Proximity_Check(ObjectTypeClass const* object)
+@@ -862,6 +943,40 @@ bool DisplayClass::Passes_Proximity_Check(ObjectTypeClass const* object)
   *   06/07/1994 JLB : Handles concrete check.                                                  *
   *   10/11/1994 BWG : Added IsProximate check for ore refineries                               *
   *=============================================================================================*/
@@ -14959,7 +14975,7 @@ index 20ff4f6..23f955c 100644
  bool DisplayClass::Passes_Proximity_Check(ObjectTypeClass const* object,
                                            HousesType house,
                                            short const* list,
-@@ -876,6 +988,27 @@ bool DisplayClass::Passes_Proximity_Check(ObjectTypeClass const* object,
+@@ -876,6 +991,27 @@ bool DisplayClass::Passes_Proximity_Check(ObjectTypeClass const* object,
          return (true);
      }
  
@@ -14987,7 +15003,7 @@ index 20ff4f6..23f955c 100644
      if (!object || object->What_Am_I() != RTTI_BUILDINGTYPE) {
          return (true);
      }
-@@ -1331,7 +1464,7 @@ void DisplayClass::Read_INI(CCINIClass& ini)
+@@ -1331,7 +1467,7 @@ void DisplayClass::Read_INI(CCINIClass& ini)
      */
      for (int i = 0; i < WAYPT_COUNT; i++) {
          char buf[20];
@@ -14996,7 +15012,7 @@ index 20ff4f6..23f955c 100644
          Scen.Waypoint[i] = ini.Get_Int("Waypoints", buf, -1);
          if (Scen.Waypoint[i] != -1) {
  #ifdef MEGAMAPS
-@@ -1441,7 +1574,7 @@ void DisplayClass::Write_INI(CCINIClass& ini)
+@@ -1441,7 +1577,7 @@ void DisplayClass::Write_INI(CCINIClass& ini)
      ini.Clear(WAYNAME);
      for (int i = 0; i < WAYPT_COUNT; i++) {
          if (Scen.Waypoint[i] != -1) {
@@ -15005,7 +15021,7 @@ index 20ff4f6..23f955c 100644
              ini.Put_Int(WAYNAME, entry, Scen.Waypoint[i]);
          }
      }
-@@ -1459,7 +1592,7 @@ void DisplayClass::Write_INI(CCINIClass& ini)
+@@ -1459,7 +1595,7 @@ void DisplayClass::Write_INI(CCINIClass& ini)
                  /*
                  **	Generate entry name.
                  */
@@ -15014,7 +15030,7 @@ index 20ff4f6..23f955c 100644
  
                  /*
                  **	Save entry.
-@@ -1813,7 +1946,7 @@ bool DisplayClass::Map_Cell(CELL cell, HouseClass* house, bool and_for_allies)
+@@ -1813,7 +1949,7 @@ bool DisplayClass::Map_Cell(CELL cell, HouseClass* house, bool and_for_allies)
      if (house == NULL || cell >= (CELL)Size)
          return (false);
  #ifdef REMASTER_BUILD
@@ -15023,7 +15039,7 @@ index 20ff4f6..23f955c 100644
          if (!ShareAllyVisibility || !and_for_allies) {
              return false;
          }
-@@ -1834,6 +1967,9 @@ bool DisplayClass::Map_Cell(CELL cell, HouseClass* house, bool and_for_allies)
+@@ -1834,6 +1970,9 @@ bool DisplayClass::Map_Cell(CELL cell, HouseClass* house, bool and_for_allies)
          }
      }
  #endif
@@ -15033,7 +15049,24 @@ index 20ff4f6..23f955c 100644
      /*
      **	Don't bother remapping this cell if it is already mapped.
      */
-@@ -2837,7 +2973,23 @@ CELL DisplayClass::Calculated_Cell(SourceType dir, HousesType house)
+@@ -2050,6 +2189,16 @@ ObjectClass* DisplayClass::Cell_Object(CELL cell, int x, int y)
+     return (*this)[cell].Cell_Object(x, y);
+ }
+ 
++/* OpenCNC3D: the view goes where it was sent, which Draw_It below does on the way to drawing. */
++void DisplayClass::Follow_Tactical(void)
++{
++    if (DesiredTacticalCoord != TacticalCoord) {
++        ScenarioInit++;
++        Set_Tactical_Position(DesiredTacticalCoord);
++        ScenarioInit--;
++    }
++}
++
+ /***********************************************************************************************
+  * DisplayClass::Draw_It -- Draws the tactical map.                                            *
+  *                                                                                             *
+@@ -2837,7 +2986,23 @@ CELL DisplayClass::Calculated_Cell(SourceType dir, HousesType house)
          case SOURCE_AIR:
              cell = Scen.Waypoint[WAYPT_REINF];
              if (cell < 1) {
@@ -15058,7 +15091,7 @@ index 20ff4f6..23f955c 100644
                  return (cell);
              } else {
                  if ((*this)[cell].Cell_Techno()) {
-@@ -2856,9 +3008,63 @@ CELL DisplayClass::Calculated_Cell(SourceType dir, HousesType house)
+@@ -2856,9 +3021,63 @@ CELL DisplayClass::Calculated_Cell(SourceType dir, HousesType house)
          **	Dramatic entry point is somewhere on the visible screen as defined
          **	by the current tactical map position.
          */
@@ -15124,7 +15157,7 @@ index 20ff4f6..23f955c 100644
              if (house == PlayerPtr->Class->House && !In_Radar(cell)) {
                  cell = 0;
              }
-@@ -2991,6 +3197,67 @@ static bool should_exclude_from_selection(ObjectClass* obj)
+@@ -2991,6 +3210,67 @@ static bool should_exclude_from_selection(ObjectClass* obj)
      return (obj->What_Am_I() == RTTI_UNIT) && (((UnitClass*)obj)->Class->IsToHarvest || *((UnitClass*)obj) == UNIT_MCV);
  }
  
@@ -15192,7 +15225,7 @@ index 20ff4f6..23f955c 100644
  void DisplayClass::Select_These(COORDINATE coord1, COORDINATE coord2, bool additive)
  {
      COORDINATE tcoord = TacticalCoord; // Coord_Whole(Cell_Coord(TacticalCell));
-@@ -3077,59 +3344,7 @@ void DisplayClass::Select_These(COORDINATE coord1, COORDINATE coord2, bool addit
+@@ -3077,59 +3357,7 @@ void DisplayClass::Select_These(COORDINATE coord1, COORDINATE coord2, bool addit
          }
      }
  
@@ -15254,10 +15287,10 @@ index 20ff4f6..23f955c 100644
      AllowVoice = true;
  }
 diff --git a/tiberiandawn/display.h b/tiberiandawn/display.h
-index 42d052d..c3f7c11 100644
+index 42d052d..0c11e67 100644
 --- a/tiberiandawn/display.h
 +++ b/tiberiandawn/display.h
-@@ -12,6 +12,17 @@
+@@ -12,6 +12,19 @@
  // distributed with this program. You should have received a copy of the
  // GNU General Public License along with permitted additional restrictions
  // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
@@ -15272,10 +15305,12 @@ index 42d052d..c3f7c11 100644
 +// The complete diff against upstream is brain/patches/vanilla-opencnc3d.patch,
 +// and NOTICE.md lists every modified file.
 +//
++//
++// MODIFIED again in December 2026 (this fork): declares Follow_Tactical.
  
  /* $Header:   F:\projects\c&c\vcs\code\display.h_v   2.15   16 Oct 1995 16:47:42   JOE_BOSTIC  $ */
  /***********************************************************************************************
-@@ -184,6 +195,15 @@ public:
+@@ -184,6 +197,15 @@ public:
      bool Passes_Proximity_Check(ObjectTypeClass const* object);
  #ifdef USE_RA_AI
      bool Passes_Proximity_Check(ObjectTypeClass const* object, HousesType house, short const* list, CELL trycell) const;
@@ -15291,8 +15326,18 @@ index 42d052d..c3f7c11 100644
  #endif
      ObjectClass* Cell_Object(CELL cell, int x = 0, int y = 0);
      ObjectClass* Next_Object(ObjectClass* object);
+@@ -237,6 +259,9 @@ public:
+     */
+     COORDINATE DesiredTacticalCoord;
+ 
++    /* OpenCNC3D: what Draw_It does to the view, without the drawing. */
++    void Follow_Tactical(void);
++
+     /*
+     **	If something in the tactical map is to be redrawn, this flag is set to true.
+     */
 diff --git a/tiberiandawn/dllinterface.cpp b/tiberiandawn/dllinterface.cpp
-index 383e098..d2558e8 100644
+index 383e098..ab2a4d9 100644
 --- a/tiberiandawn/dllinterface.cpp
 +++ b/tiberiandawn/dllinterface.cpp
 @@ -1,3 +1,23 @@
@@ -15319,7 +15364,17 @@ index 383e098..d2558e8 100644
  //
  // Copyright 2020 Electronic Arts Inc.
  //
-@@ -12,6 +32,56 @@
+@@ -5,6 +25,9 @@
+ // software: you can redistribute it and/or modify it under the terms of
+ // the GNU General Public License as published by the Free Software Foundation,
+ // either version 3 of the License, or (at your option) any later version.
++//
++// MODIFIED again in December 2026 (this fork): the hidden 1995 picture is painted only once
++// somebody asks for it (CNC_Get_Visible_Page, or OPENCNC3D_HIDDEN_PICTURE=1).
+ 
+ // TiberianDawn.DLL and RedAlert.dll and corresponding source code is distributed
+ // in the hope that it will be useful, but with permitted additional restrictions
+@@ -12,6 +35,56 @@
  // distributed with this program. You should have received a copy of the
  // GNU General Public License along with permitted additional restrictions
  // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
@@ -15376,7 +15431,7 @@ index 383e098..d2558e8 100644
  
  /*
  ** DLLInterfac.cpp
-@@ -24,11 +94,21 @@
+@@ -24,11 +97,21 @@
  **
  */
  
@@ -15398,7 +15453,17 @@ index 383e098..d2558e8 100644
  #include "gadget.h"
  #include "defines.h" // VOC_COUNT, VOX_COUNT
  #include "sidebarglyphx.h"
-@@ -342,6 +422,14 @@ public:
+@@ -107,6 +190,9 @@ extern "C" __declspec(dllexport) void __cdecl CNC_Init(const char* command_line,
+                                                        CNC_Event_Callback_Type event_callback);
+ extern "C" __declspec(dllexport) void __cdecl CNC_Config(const CNCRulesDataStruct& rules);
+ extern "C" __declspec(dllexport) void __cdecl CNC_Add_Mod_Path(const char* mod_path);
++/* OpenCNC3D: is the 1995 picture painted every tick? -1 until asked (CNC_Advance_Instance). */
++static int OpenCNC3D_HiddenPicture = -1;
++
+ extern "C" __declspec(dllexport) bool __cdecl CNC_Get_Visible_Page(unsigned char* buffer_in,
+                                                                    unsigned int& width,
+                                                                    unsigned int& height);
+@@ -342,6 +428,14 @@ public:
  
      static void Reset_Sidebars(void);
  
@@ -15413,7 +15478,19 @@ index 383e098..d2558e8 100644
      static SidebarGlyphxClass* Get_Current_Context_Sidebar(HouseClass* player_ptr = NULL);
  
      static uint64 GlyphxPlayerIDs[MAX_PLAYERS];
-@@ -707,6 +795,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Set_Multiplayer_Data(int scena
+@@ -640,6 +734,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Get_Visible_Page(unsigned char
+     if (!DLLExportClass::Legacy_Render_Enabled() || (buffer_in == NULL)) {
+         return false;
+     }
++    if (OpenCNC3D_HiddenPicture <= 0) {
++        OpenCNC3D_HiddenPicture = 1;
++        Map.Flag_To_Redraw(true);
++        Map.Render();
++    }
+ 
+     /*
+     ** Assume the seen page viewport is the same size as the page
+@@ -707,6 +806,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Set_Multiplayer_Data(int scena
      }
  
      DLLExportClass::Init();
@@ -15421,7 +15498,7 @@ index 383e098..d2558e8 100644
  
      // MPlayerPrefColor;												// preferred color index for this player
      // MPlayerColorIdx;												// actual color index of this player
-@@ -725,18 +814,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Set_Multiplayer_Data(int scena
+@@ -725,18 +825,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Set_Multiplayer_Data(int scena
      Special.IsVisceroids = game_options.SpawnVisceroids;
      Special.IsCaptureTheFlag = game_options.CaptureTheFlag;
      Special.IsEarlyWin = game_options.DestroyStructures;
@@ -15441,7 +15518,7 @@ index 383e098..d2558e8 100644
      Scen.Scenario = scenario_index;
      MPlayerCount = 0;
  
-@@ -777,6 +859,111 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Set_Multiplayer_Data(int scena
+@@ -777,6 +870,111 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Set_Multiplayer_Data(int scena
      return true;
  }
  
@@ -15553,7 +15630,7 @@ index 383e098..d2558e8 100644
  extern "C" __declspec(dllexport) bool __cdecl CNC_Clear_Object_Selection(uint64 player_id)
  {
      if (!DLLExportClass::Set_Player_Context(player_id)) {
-@@ -784,6 +971,45 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Clear_Object_Selection(uint64
+@@ -784,6 +982,45 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Clear_Object_Selection(uint64
      }
  
      Unselect_All();
@@ -15599,7 +15676,7 @@ index 383e098..d2558e8 100644
  
      return true;
  }
-@@ -804,7 +1030,8 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Select_Object(uint64 player_id
+@@ -804,7 +1041,8 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Select_Object(uint64 player_id
              if (obj && !obj->IsInLimbo && obj->House == PlayerPtr
                  && Infantry.ID((InfantryClass*)obj) == object_to_select_id) {
                  if (!obj->Is_Selected_By_Player()) {
@@ -15609,7 +15686,7 @@ index 383e098..d2558e8 100644
                      AllowVoice = false;
                  }
                  return true;
-@@ -817,7 +1044,8 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Select_Object(uint64 player_id
+@@ -817,7 +1055,8 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Select_Object(uint64 player_id
  
              if (obj && !obj->IsInLimbo && obj->House == PlayerPtr && Units.ID((UnitClass*)obj) == object_to_select_id) {
                  if (!obj->Is_Selected_By_Player()) {
@@ -15619,7 +15696,7 @@ index 383e098..d2558e8 100644
                      AllowVoice = false;
                  }
                  return true;
-@@ -831,7 +1059,8 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Select_Object(uint64 player_id
+@@ -831,7 +1070,8 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Select_Object(uint64 player_id
              if (obj && !obj->IsInLimbo && obj->House == PlayerPtr
                  && Aircraft.ID((AircraftClass*)obj) == object_to_select_id) {
                  if (!obj->Is_Selected_By_Player()) {
@@ -15629,7 +15706,7 @@ index 383e098..d2558e8 100644
                      AllowVoice = false;
                  }
                  return true;
-@@ -881,7 +1110,15 @@ void GlyphX_Assign_Houses(void)
+@@ -881,7 +1121,15 @@ void GlyphX_Assign_Houses(void)
      HousesType house2;
      HouseClass* housep2;
  
@@ -15646,7 +15723,7 @@ index 383e098..d2558e8 100644
  
      /*
      **	Init the 'used' flag for all houses & colors to 0
-@@ -915,9 +1152,29 @@ void GlyphX_Assign_Houses(void)
+@@ -915,9 +1163,29 @@ void GlyphX_Assign_Houses(void)
          }
      }
  
@@ -15678,7 +15755,7 @@ index 383e098..d2558e8 100644
              int t = random_start_locations[j];
              random_start_locations[j] = random_start_locations[i];
              random_start_locations[i] = t;
-@@ -962,6 +1219,8 @@ void GlyphX_Assign_Houses(void)
+@@ -962,6 +1230,8 @@ void GlyphX_Assign_Houses(void)
          strncpy((char*)housep->Name, MPlayerNames[i], MPLAYER_NAME_MAX - 1);
          housep->IsHuman = MPlayerIsHuman[i];
          housep->Init_Data(color, pref_house, MPlayerCredits);
@@ -15687,7 +15764,7 @@ index 383e098..d2558e8 100644
  
          /*
          **	Set the start location override
-@@ -1013,7 +1272,10 @@ void GlyphX_Assign_Houses(void)
+@@ -1013,7 +1283,10 @@ void GlyphX_Assign_Houses(void)
  
                  if (i != j) {
  
@@ -15699,7 +15776,7 @@ index 383e098..d2558e8 100644
  
                          house2 = MPlayerHouses[j];
                          housep2 = HouseClass::As_Pointer(house2);
-@@ -1154,11 +1416,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Read_INI(int scenario_index,
+@@ -1154,11 +1427,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Read_INI(int scenario_index,
          return false;
      }
  
@@ -15713,7 +15790,7 @@ index 383e098..d2558e8 100644
      CCFileClass file(fname);
      if (!file.Is_Available()) {
          GlyphX_Debug_Print("Failed to find scenario file");
-@@ -1237,11 +1499,15 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Instance_Variation(int s
+@@ -1237,11 +1510,15 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Instance_Variation(int s
      if (stricmp(faction, "GDI") == 0) {
          ScenPlayer = SCEN_PLAYER_GDI;
          Whom = HOUSE_GOOD;
@@ -15729,7 +15806,7 @@ index 383e098..d2558e8 100644
      }
  
      if (stricmp(faction, "Jurassic") == 0) {
-@@ -1338,6 +1604,66 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Instance_Variation(int s
+@@ -1338,6 +1615,66 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Instance_Variation(int s
      return true;
  }
  
@@ -15796,7 +15873,7 @@ index 383e098..d2558e8 100644
  /**************************************************************************************************
   * CNC_Start_Custom_Instance --
   *
-@@ -1366,6 +1692,37 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Custom_Instance(const ch
+@@ -1366,6 +1703,37 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Custom_Instance(const ch
          ScenPlayer = SCEN_PLAYER_GDI; // Don't think it matters since we are specifying the exact file to load
      }
  
@@ -15834,7 +15911,7 @@ index 383e098..d2558e8 100644
      BuildLevel = build_level;
  
      const int MAX_FILE_PATH = 1024;
-@@ -1378,7 +1735,41 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Custom_Instance(const ch
+@@ -1378,7 +1746,41 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Start_Custom_Instance(const ch
  
      Clear_Scenario();
  
@@ -15877,7 +15954,7 @@ index 383e098..d2558e8 100644
          return false;
      }
  
-@@ -1447,7 +1838,7 @@ bool Debug_Write_Shape_Type(const ObjectTypeClass* type, int shapenum)
+@@ -1447,7 +1849,7 @@ bool Debug_Write_Shape_Type(const ObjectTypeClass* type, int shapenum)
  
      if (type->ImageData != NULL) {
  
@@ -15886,7 +15963,7 @@ index 383e098..d2558e8 100644
          _makepath(fullname, NULL, NULL, buffer, ".PCX");
  
          return Debug_Write_Shape(fullname, type->ImageData, shapenum);
-@@ -1630,6 +2021,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
+@@ -1630,6 +2032,11 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
                      HouseClass::As_Pointer(MPlayerHouses[i]); // HouseClass::As_Pointer(HOUSE_MULTI2);
                  Sidebar_Glyphx_Recalc(player_ptr);
              }
@@ -15898,7 +15975,7 @@ index 383e098..d2558e8 100644
          }
      }
  
-@@ -1637,6 +2033,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
+@@ -1637,6 +2044,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
      **	Keep track of elapsed time in the game.
      */
      // Score.ElapsedTime += TIMER_SECOND / TICKS_PER_SECOND;
@@ -15906,7 +15983,7 @@ index 383e098..d2558e8 100644
  
      /*
      **	Perform any win/lose code as indicated by the global control flags.
-@@ -1696,7 +2093,26 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
+@@ -1696,7 +2104,26 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
      /*
      ** Very rarely, the human players will get a message from the computer.
      */
@@ -15934,7 +16011,7 @@ index 383e098..d2558e8 100644
          DLLExportClass::Computer_Message(false);
      }
  
-@@ -1720,7 +2136,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
+@@ -1720,7 +2147,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
          //}
          Map.Validate(); // give debugger a chance to catch it
      }
@@ -15943,7 +16020,32 @@ index 383e098..d2558e8 100644
  
      InMainLoop = false;
  
-@@ -1754,12 +2170,26 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Save_Load(bool save,
+@@ -1729,8 +2156,23 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Advance_Instance(uint64 player
+         GameActive = false;
+     }
+ 
++    /*
++    ** OpenCNC3D: the 1995 picture of the whole field was painted into HidPage here on every
++    ** tick, and nothing reads it: the renderer draws from the exported state. Only what the
++    ** painting did besides is kept, the view following where it was sent. A caller that does
++    ** ask for the page (CNC_Get_Visible_Page) gets it painted from then on, and
++    ** OPENCNC3D_HIDDEN_PICTURE=1 paints it as before.
++    */
+     if (DLLExportClass::Legacy_Render_Enabled()) {
+-        Map.Render();
++        if (OpenCNC3D_HiddenPicture < 0) {
++            const char* painted = getenv("OPENCNC3D_HIDDEN_PICTURE");
++            OpenCNC3D_HiddenPicture = (painted && atoi(painted)) ? 1 : 0;
++        }
++        if (OpenCNC3D_HiddenPicture) {
++            Map.Render();
++        } else {
++            Map.Follow_Tactical();
++        }
+     }
+ 
+     // Sync_Delay();
+@@ -1754,12 +2196,26 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Save_Load(bool save,
                                                              const char* file_path_and_name,
                                                              const char* game_type)
  {
@@ -15970,7 +16072,7 @@ index 383e098..d2558e8 100644
          if (game_type == NULL) {
              return false;
          }
-@@ -1781,6 +2211,21 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Save_Load(bool save,
+@@ -1781,6 +2237,21 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Save_Load(bool save,
              return false;
          }
  
@@ -15992,7 +16094,7 @@ index 383e098..d2558e8 100644
          DLLExportClass::Set_Player_Context(DLLExportClass::GlyphxPlayerIDs[0], true);
          DLLExportClass::Cancel_Placement(DLLExportClass::GlyphxPlayerIDs[0], -1, -1);
          Set_Logic_Page(SeenBuff);
-@@ -2166,7 +2611,8 @@ void DLLExportClass::On_Sound_Effect(const HouseClass* player_ptr,
+@@ -2166,7 +2637,8 @@ void DLLExportClass::On_Sound_Effect(const HouseClass* player_ptr,
          new_event.SoundEffect.SoundEffectName[CNC_OBJECT_ASSET_NAME_LENGTH - 1] =
              0; // strncpy can leave strings unterminated
          if (extension != NULL) {
@@ -16002,7 +16104,7 @@ index 383e098..d2558e8 100644
              new_event.SoundEffect.SoundEffectName[CNC_OBJECT_ASSET_NAME_LENGTH - 1] =
                  0; // strncat can leave strings unterminated
          }
-@@ -2887,7 +3333,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Get_Game_State(GameStateReques
+@@ -2887,7 +3359,7 @@ extern "C" __declspec(dllexport) bool __cdecl CNC_Get_Game_State(GameStateReques
  
          // Hack a fix for scenario 21 since the same mission number is used in Covert Ops and N64
          memset(map_data->ScenarioName, 0, sizeof(map_data->ScenarioName));
@@ -16011,7 +16113,7 @@ index 383e098..d2558e8 100644
              strncpy(map_data->ScenarioName, "SCB81EA", sizeof(map_data->ScenarioName) - 1);
          } else {
              strncpy(map_data->ScenarioName, Scen.ScenarioName, sizeof(map_data->ScenarioName) - 1);
-@@ -3240,6 +3686,7 @@ void DLLExportClass::DLL_Draw_Intercept(int shape_number,
+@@ -3240,6 +3712,7 @@ void DLLExportClass::DLL_Draw_Intercept(int shape_number,
          case RTTI_BUILDINGTYPE: {
              TechnoClass* techno_object = static_cast<TechnoClass*>(object);
              new_object.FlashingFlags = techno_object->Get_Flashing_Flags();
@@ -16019,7 +16121,7 @@ index 383e098..d2558e8 100644
              new_object.Cloak = techno_object->Cloak;
          } break;
  
-@@ -3360,9 +3807,16 @@ void DLLExportClass::DLL_Draw_Line_Intercept(int x, int y, int x1, int y1, unsig
+@@ -3360,9 +3833,16 @@ void DLLExportClass::DLL_Draw_Line_Intercept(int x, int y, int x1, int y1, unsig
   *
   * History: 1/29/2019 11:37AM - ST
   **************************************************************************************************/
@@ -16037,7 +16139,7 @@ index 383e098..d2558e8 100644
  
      static int _export_count = 0;
  
-@@ -3396,7 +3850,7 @@ bool DLLExportClass::Get_Layer_State(uint64 player_id, unsigned char* buffer_in,
+@@ -3396,7 +3876,7 @@ bool DLLExportClass::Get_Layer_State(uint64 player_id, unsigned char* buffer_in,
          for (int index = 0; index < Map.Layer[layer].Count(); index++) {
  
              ObjectClass* object = Map.Layer[layer][index];
@@ -16046,7 +16148,7 @@ index 383e098..d2558e8 100644
  
                  unsigned int memory_needed = sizeof(CNCObjectListStruct);
                  memory_needed += (TotalObjectCount + 10) * sizeof(CNCObjectStruct);
-@@ -3681,7 +4135,16 @@ extern "C" __declspec(dllexport) void __cdecl CNC_Handle_Input(InputRequestEnum
+@@ -3681,7 +4161,16 @@ extern "C" __declspec(dllexport) void __cdecl CNC_Handle_Input(InputRequestEnum
          CELL cell = Coord_Cell(coord);
  
          if (Map.Pixel_To_Coord(x1, y1)) {
@@ -16064,7 +16166,7 @@ index 383e098..d2558e8 100644
          }
  
          break;
-@@ -3786,6 +4249,14 @@ extern "C" __declspec(dllexport) void __cdecl CNC_Handle_Structure_Request(Struc
+@@ -3786,6 +4275,14 @@ extern "C" __declspec(dllexport) void __cdecl CNC_Handle_Structure_Request(Struc
      case INPUT_STRUCTURE_SELL:
          DLLExportClass::Sell(player_id, object_id);
          break;
@@ -16079,7 +16181,7 @@ index 383e098..d2558e8 100644
      case INPUT_STRUCTURE_CANCEL:
          DLLExportClass::Repair_Sell_Cancel(player_id);
          break;
-@@ -4571,6 +5042,17 @@ bool DLLExportClass::Passes_Proximity_Check(CELL cell_in,
+@@ -4571,6 +5068,17 @@ bool DLLExportClass::Passes_Proximity_Check(CELL cell_in,
      */
      short const* occupy_list = placement_type->Occupy_List(true);
  
@@ -16097,7 +16199,7 @@ index 383e098..d2558e8 100644
      while (*occupy_list != REFRESH_EOL) {
  
          CELL center_cell = cell_in + *occupy_list++;
-@@ -4579,12 +5061,12 @@ bool DLLExportClass::Passes_Proximity_Check(CELL cell_in,
+@@ -4579,12 +5087,12 @@ bool DLLExportClass::Passes_Proximity_Check(CELL cell_in,
              return false;
          }
  
@@ -16112,7 +16214,7 @@ index 383e098..d2558e8 100644
  }
  
  /**************************************************************************************************
-@@ -5039,8 +5521,17 @@ bool DLLExportClass::MP_Construction_Action(SidebarRequestEnum construction_acti
+@@ -5039,8 +5547,17 @@ bool DLLExportClass::MP_Construction_Action(SidebarRequestEnum construction_acti
  
                                  /*
                                  ** Execute immediately so we get the sidebar feedback
@@ -16131,7 +16233,7 @@ index 383e098..d2558e8 100644
                                  return true;
                              }
                          }
-@@ -5190,8 +5681,25 @@ bool DLLExportClass::Place(uint64 player_id, int buildable_type, int buildable_i
+@@ -5190,8 +5707,25 @@ bool DLLExportClass::Place(uint64 player_id, int buildable_type, int buildable_i
  
              /*
              ** Call the place directly instead of queueing it, so we can evaluate the return code.
@@ -16158,7 +16260,7 @@ index 383e098..d2558e8 100644
                  PlacementType[CurrentLocalPlayerIndex] = NULL;
              }
          }
-@@ -5529,8 +6037,35 @@ bool DLLExportClass::Get_Shroud_State(uint64 player_id, unsigned char* buffer_in
+@@ -5529,8 +6063,35 @@ bool DLLExportClass::Get_Shroud_State(uint64 player_id, unsigned char* buffer_in
  
              CNCShroudEntryStruct& shroud_entry = shroud->Entries[entry_index];
  
@@ -16196,7 +16298,7 @@ index 383e098..d2558e8 100644
              shroud_entry.IsJamming = false;
              shroud_entry.ShadowIndex = -1;
  
-@@ -5562,7 +6097,8 @@ bool DLLExportClass::Get_Shroud_State(uint64 player_id, unsigned char* buffer_in
+@@ -5562,7 +6123,8 @@ bool DLLExportClass::Get_Shroud_State(uint64 player_id, unsigned char* buffer_in
   **************************************************************************************************/
  bool DLLExportClass::Get_Occupier_State(uint64 player_id, unsigned char* buffer_in, unsigned int buffer_size)
  {
@@ -16206,7 +16308,7 @@ index 383e098..d2558e8 100644
  
      CNCOccupierHeaderStruct* occupiers = (CNCOccupierHeaderStruct*)buffer_in;
      CNCOccupierEntryHeaderStruct* entry = reinterpret_cast<CNCOccupierEntryHeaderStruct*>(occupiers + 1U);
-@@ -5601,7 +6137,7 @@ bool DLLExportClass::Get_Occupier_State(uint64 player_id, unsigned char* buffer_
+@@ -5601,7 +6163,7 @@ bool DLLExportClass::Get_Occupier_State(uint64 player_id, unsigned char* buffer_
              int occupier_count = 0;
              ObjectClass* const cell_occupier = cellptr->Cell_Occupier();
              for (ObjectClass* optr = cell_occupier; optr != NULL; optr = optr->Next) {
@@ -16215,7 +16317,7 @@ index 383e098..d2558e8 100644
                      occupier_count++;
                  }
              }
-@@ -5615,7 +6151,7 @@ bool DLLExportClass::Get_Occupier_State(uint64 player_id, unsigned char* buffer_
+@@ -5615,7 +6177,7 @@ bool DLLExportClass::Get_Occupier_State(uint64 player_id, unsigned char* buffer_
              entry->Count = occupier_count;
  
              for (ObjectClass* optr = cell_occupier; optr != NULL; optr = optr->Next) {
@@ -16224,7 +16326,7 @@ index 383e098..d2558e8 100644
                      CNCObjectStruct object;
                      Convert_Type(optr, object);
                      occupier->Type = object.Type;
-@@ -6003,12 +6539,26 @@ void DLLExportClass::Glyphx_Queue_AI(void)
+@@ -6003,12 +6565,26 @@ void DLLExportClass::Glyphx_Queue_AI(void)
      //	Move events from the OutList (events generated by this player) into the
      //	DoList (the list of events to execute).
      //------------------------------------------------------------------------
@@ -16256,7 +16358,7 @@ index 383e098..d2558e8 100644
      }
  
      /*
-@@ -6023,7 +6573,44 @@ void DLLExportClass::Glyphx_Queue_AI(void)
+@@ -6023,7 +6599,44 @@ void DLLExportClass::Glyphx_Queue_AI(void)
      ** ST - 3/12/2019 10:51AM
      */
  
@@ -16302,7 +16404,7 @@ index 383e098..d2558e8 100644
  
          HousesType house;
          HouseClass* housep;
-@@ -6478,7 +7065,20 @@ void DLLExportClass::Repair(uint64 player_id, int object_id)
+@@ -6478,7 +7091,20 @@ void DLLExportClass::Repair(uint64 player_id, int object_id)
  
                  if (building && building->Can_Repair() && building->House
                      && building->House->Class->House == PlayerPtr->Class->House) {
@@ -16324,7 +16426,7 @@ index 383e098..d2558e8 100644
                  }
              }
          }
-@@ -6536,7 +7136,19 @@ void DLLExportClass::Sell(uint64 player_id, int object_id)
+@@ -6536,7 +7162,19 @@ void DLLExportClass::Sell(uint64 player_id, int object_id)
                  GlyphX_Debug_Print("DLLExportClass::Sell -- trying to sell a non-active building");
              } else {
                  if (building->House && building->House->Class->House == PlayerPtr->Class->House) {
@@ -16345,7 +16447,7 @@ index 383e098..d2558e8 100644
                  }
              }
          }
-@@ -6692,7 +7304,7 @@ void DLLExportClass::Selected_Stop(uint64 player_id)
+@@ -6692,7 +7330,7 @@ void DLLExportClass::Selected_Stop(uint64 player_id)
          for (int index = 0; index < CurrentObject.Count(); index++) {
              ObjectClass const* tech = CurrentObject[index];
  
@@ -16354,7 +16456,7 @@ index 383e098..d2558e8 100644
                  OutList.Add(EventClass(EventClass::IDLE, tech->As_Target()));
              }
          }
-@@ -7121,7 +7733,25 @@ void DLLExportClass::Debug_Spawn_Unit(const char* object_name, int x, int y, boo
+@@ -7121,7 +7759,25 @@ void DLLExportClass::Debug_Spawn_Unit(const char* object_name, int x, int y, boo
  
          UnitClass* unit = new UnitClass(unit_type, house);
          if (unit) {
@@ -16381,7 +16483,7 @@ index 383e098..d2558e8 100644
          }
  
          return;
-@@ -7132,7 +7762,22 @@ void DLLExportClass::Debug_Spawn_Unit(const char* object_name, int x, int y, boo
+@@ -7132,7 +7788,22 @@ void DLLExportClass::Debug_Spawn_Unit(const char* object_name, int x, int y, boo
  
          InfantryClass* inf = new InfantryClass(infantry_type, house);
          if (inf) {
@@ -16405,7 +16507,7 @@ index 383e098..d2558e8 100644
          }
          return;
      }
-@@ -7308,16 +7953,27 @@ void DLLExportClass::Computer_Message(bool last_player_taunt)
+@@ -7308,16 +7979,27 @@ void DLLExportClass::Computer_Message(bool last_player_taunt)
      }
  
      if (ai_player_count) {
@@ -16435,7 +16537,7 @@ index 383e098..d2558e8 100644
          }
  
          On_Message(ai_players[ai_player_index], "", 15.0f, MESSAGE_TYPE_COMPUTER_TAUNT, taunt_index);
-@@ -7406,6 +8062,101 @@ bool DLLLoad(FileClass& file)
+@@ -7406,6 +8088,101 @@ bool DLLLoad(FileClass& file)
      return DLLExportClass::Load(file);
  }
  
@@ -16537,7 +16639,7 @@ index 383e098..d2558e8 100644
  /**************************************************************************************************
   * DLLExportClass::Save --
   *
-@@ -7423,6 +8174,12 @@ bool DLLExportClass::Save(FileClass& file)
+@@ -7423,6 +8200,12 @@ bool DLLExportClass::Save(FileClass& file)
      ** Version first
      */
      unsigned int version = CNC_DLL_API_VERSION;
@@ -16550,7 +16652,7 @@ index 383e098..d2558e8 100644
      if (file.Write(&version, sizeof(version)) != sizeof(version)) {
          return false;
      }
-@@ -7551,6 +8308,15 @@ bool DLLExportClass::Load(FileClass& file)
+@@ -7551,6 +8334,15 @@ bool DLLExportClass::Load(FileClass& file)
      if (file.Read(&version, sizeof(version)) != sizeof(version)) {
          return false;
      }
@@ -16566,7 +16668,7 @@ index 383e098..d2558e8 100644
  
      if (file.Read(MultiplayerStartPositions, sizeof(MultiplayerStartPositions)) != sizeof(MultiplayerStartPositions)) {
          return false;
-@@ -7672,7 +8438,7 @@ void DLLExportClass::Code_Pointers(void)
+@@ -7672,7 +8464,7 @@ void DLLExportClass::Code_Pointers(void)
          Sidebar_Glyphx_Code_Pointers(&MultiplayerSidebars[i]);
  
          if (PlacementType[i]) {
@@ -16575,7 +16677,7 @@ index 383e098..d2558e8 100644
          }
      }
  }
-@@ -7694,7 +8460,7 @@ void DLLExportClass::Decode_Pointers(void)
+@@ -7694,7 +8486,7 @@ void DLLExportClass::Decode_Pointers(void)
          Sidebar_Glyphx_Decode_Pointers(&MultiplayerSidebars[i]);
  
          if (PlacementType[i]) {
@@ -16584,7 +16686,7 @@ index 383e098..d2558e8 100644
              PlacementType[i] = NULL;
              if (type >= STRUCT_FIRST && type < STRUCT_COUNT) {
  
-@@ -7718,4 +8484,3043 @@ void DLL_Code_Pointers(void)
+@@ -7718,4 +8510,3043 @@ void DLL_Code_Pointers(void)
  void DLL_Decode_Pointers(void)
  {
      DLLExportClass::Decode_Pointers();
@@ -33596,6 +33698,141 @@ index 9eff6b2..a6836b5 100644
          stats.Add_Field(FIELD_GAME_VERSION, version);
  
          int64_t build_time = GitCommitTimeStamp;
+diff --git a/tiberiandawn/team.cpp b/tiberiandawn/team.cpp
+index c4abbc2..1c4efdd 100644
+--- a/tiberiandawn/team.cpp
++++ b/tiberiandawn/team.cpp
+@@ -12,6 +12,10 @@
+ // distributed with this program. You should have received a copy of the
+ // GNU General Public License along with permitted additional restrictions
+ // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
++//
++// MODIFIED for this fork of OpenCNC3D in December 2026. This is not EA's original file.
++// TeamClass::Can_Reach: a team with nothing that can fire at aircraft no longer takes
++// one in the air as its target, in Took_Damage and in Coordinate_Attack.
+ 
+ /* $Header:   F:\projects\c&c\vcs\code\team.cpv   2.18   16 Oct 1995 16:48:34   JOE_BOSTIC  $ */
+ /***********************************************************************************************
+@@ -1027,6 +1031,37 @@ void TeamClass::Calc_Center(CELL& center, CELL& obj_center) const
+     }
+ }
+ 
++/*
++**	OpenCNC3D: can this member shoot at that target at all? Everything can but at an aircraft
++**	in the air, which takes an anti-aircraft weapon (TechnoClass::Can_Fire).
++*/
++static bool Can_Reach_With(FootClass const* unit, TechnoClass const* target)
++{
++    if (!target || target->What_Am_I() != RTTI_AIRCRAFT || ((AircraftClass const*)target)->Altitude == 0
++        || unit->What_Am_I() == RTTI_AIRCRAFT) {
++        return (true);
++    }
++    TechnoTypeClass const* type = unit->Techno_Type_Class();
++    return ((type->Primary != WEAPON_NONE
++             && BulletTypeClass::As_Reference(Weapons[type->Primary].Fires).IsAntiAircraft)
++            || (type->Secondary != WEAPON_NONE
++                && BulletTypeClass::As_Reference(Weapons[type->Secondary].Fires).IsAntiAircraft));
++}
++
++/*
++**	OpenCNC3D: and can any member? A team without members has nobody to say no.
++*/
++bool TeamClass::Can_Reach(TechnoClass const* target) const
++{
++    if (!Member)
++        return (true);
++    for (FootClass const* unit = Member; unit; unit = unit->Member) {
++        if (Can_Reach_With(unit, target))
++            return (true);
++    }
++    return (false);
++}
++
+ /***********************************************************************************************
+  * TeamClass::Took_Damage -- Informs the team when the team member takes damage.               *
+  *                                                                                             *
+@@ -1055,7 +1090,13 @@ void TeamClass::Took_Damage(FootClass*, ResultType result, TechnoClass* source)
+             // Should run to a better hiding place or disband into a group of hunting units.
+         } else {
+ 
+-            if (source && !Is_A_Member(source) && Member && Member->What_Am_I() != RTTI_AIRCRAFT) {
++            /*
++            **	OpenCNC3D: nor does a team turn on an aircraft none of its members can shoot at. It
++            **	left its target and drove after the attacker, tanks and artillery alike, for as
++            **	long as that stayed in the air.
++            */
++            if (source && !Is_A_Member(source) && Member && Member->What_Am_I() != RTTI_AIRCRAFT
++                && Can_Reach(source)) {
+                 if (Target != source->As_Target()) {
+ 
+                     /*
+@@ -1096,11 +1137,11 @@ void TeamClass::Took_Damage(FootClass*, ResultType result, TechnoClass* source)
+ void TeamClass::Coordinate_Attack(void)
+ {
+     Validate();
+-    if (!Target_Legal(Target)) {
++    if (!Target_Legal(Target) || !Can_Reach(As_Techno(Target))) {
+         Target = MissionTarget;
+     }
+ 
+-    if (!Target_Legal(Target)) {
++    if (!Target_Legal(Target) || !Can_Reach(As_Techno(Target))) {
+         IsNextMission = true;
+ 
+     } else {
+@@ -1110,7 +1151,18 @@ void TeamClass::Coordinate_Attack(void)
+ 
+             Coordinate_Conscript(unit);
+ 
+-            if (unit->IsInitiated && !unit->IsInLimbo) {
++            /*
++            **	OpenCNC3D: a member that cannot shoot at the team's target goes on with what the
++            **	team came for, and is left to itself if there is nothing.
++            */
++            TARGET goal = Target;
++            if (!Can_Reach_With(unit, As_Techno(goal))) {
++                goal = MissionTarget;
++                if (!Target_Legal(goal) || !Can_Reach_With(unit, As_Techno(goal)))
++                    goal = TARGET_NONE;
++            }
++
++            if (unit->IsInitiated && !unit->IsInLimbo && goal != TARGET_NONE) {
+ 
+                 if (unit->Mission != MISSION_ATTACK && unit->Mission != MISSION_ENTER
+                     && unit->Mission != MISSION_CAPTURE) {
+@@ -1119,8 +1171,8 @@ void TeamClass::Coordinate_Attack(void)
+                     unit->Assign_Destination(TARGET_NONE);
+                 }
+ 
+-                if (unit->TarCom != Target) {
+-                    unit->Assign_Target(Target);
++                if (unit->TarCom != goal) {
++                    unit->Assign_Target(goal);
+                 }
+             }
+ 
+diff --git a/tiberiandawn/team.h b/tiberiandawn/team.h
+index 305961b..56641af 100644
+--- a/tiberiandawn/team.h
++++ b/tiberiandawn/team.h
+@@ -12,6 +12,9 @@
+ // distributed with this program. You should have received a copy of the
+ // GNU General Public License along with permitted additional restrictions
+ // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
++//
++// MODIFIED for this fork of OpenCNC3D in December 2026. This is not EA's original file.
++// Declares TeamClass::Can_Reach (team.cpp).
+ 
+ /* $Header:   F:\projects\c&c\vcs\code\team.h_v   2.16   16 Oct 1995 16:48:04   JOE_BOSTIC  $ */
+ /***********************************************************************************************
+@@ -244,6 +247,7 @@ private:
+     void Coordinate_Unload(void);
+     bool Coordinate_Regroup(void);
+     void Coordinate_Attack(void);
++    bool Can_Reach(TechnoClass const* target) const;
+     void Coordinate_Move(void);
+     void Coordinate_Conscript(FootClass* unit);
+     //		void Control(FootClass *, bool initial=false);
 diff --git a/tiberiandawn/teamtype.cpp b/tiberiandawn/teamtype.cpp
 index 88a4be4..d10b548 100644
 --- a/tiberiandawn/teamtype.cpp
@@ -34219,10 +34456,10 @@ index 936351e..f92cc96 100644
          WeaponTypeClass const* weapon = (which == 0) ? &Weapons[Class->Primary] : &Weapons[Class->Secondary];
  
 diff --git a/tiberiandawn/udata.cpp b/tiberiandawn/udata.cpp
-index c2cd33f..64e0955 100644
+index c2cd33f..c1989da 100644
 --- a/tiberiandawn/udata.cpp
 +++ b/tiberiandawn/udata.cpp
-@@ -12,6 +12,15 @@
+@@ -12,6 +12,18 @@
  // distributed with this program. You should have received a copy of the
  // GNU General Public License along with permitted additional restrictions
  // with this program. If not, see https://github.com/electronicarts/CnC_Remastered_Collection
@@ -34235,10 +34472,13 @@ index c2cd33f..64e0955 100644
 +// The complete diff against upstream is brain/patches/vanilla-opencnc3d.patch,
 +// and NOTICE.md lists every modified file.
 +//
++//
++// MODIFIED again in December 2026 (this fork): the primary factory hands out every vehicle
++// its owner can build, whichever side the factory was made for.
  
  /* $Header:   F:\projects\c&c\vcs\code\udata.cpv   2.17   16 Oct 1995 16:50:42   JOE_BOSTIC  $ */
  /***********************************************************************************************
-@@ -89,7 +98,7 @@ static UnitTypeClass const UnitVisceroid(UNIT_VICE,
+@@ -89,7 +101,7 @@ static UnitTypeClass const UnitVisceroid(UNIT_VICE,
                                           80,
                                           20, // RISK/RWRD:	Risk/reward rating values.
                                           HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34247,7 +34487,7 @@ index c2cd33f..64e0955 100644
                                               | HOUSEF_JP, // OWNABLE:		Ownable by house (bit field).
                                           WEAPON_CHEMSPRAY,
                                           WEAPON_NONE,
-@@ -142,7 +151,7 @@ static UnitTypeClass const UnitFTank(UNIT_FTANK,
+@@ -142,7 +154,7 @@ static UnitTypeClass const UnitFTank(UNIT_FTANK,
                                       80,
                                       66, // RISK/RWRD:	Risk/reward rating values.
                                       HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34256,7 +34496,7 @@ index c2cd33f..64e0955 100644
                                           | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                       WEAPON_FLAME_TONGUE,
                                       WEAPON_NONE,
-@@ -195,7 +204,7 @@ static UnitTypeClass const UnitSTank(UNIT_STANK,
+@@ -195,7 +207,7 @@ static UnitTypeClass const UnitSTank(UNIT_STANK,
                                       80,
                                       81, // RISK/RWRD:	Risk/reward rating values.
                                       HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34265,7 +34505,7 @@ index c2cd33f..64e0955 100644
                                           | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                       WEAPON_DRAGON,
                                       WEAPON_NONE,
-@@ -248,7 +257,7 @@ static UnitTypeClass const UnitLTank(UNIT_LTANK,
+@@ -248,7 +260,7 @@ static UnitTypeClass const UnitLTank(UNIT_LTANK,
                                       80,
                                       56, // RISK/RWRD:	Risk/reward rating values.
                                       HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34274,7 +34514,7 @@ index c2cd33f..64e0955 100644
                                           | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                       WEAPON_75MM,
                                       WEAPON_NONE,
-@@ -301,7 +310,7 @@ static UnitTypeClass const UnitMTank(UNIT_MTANK,
+@@ -301,7 +313,7 @@ static UnitTypeClass const UnitMTank(UNIT_MTANK,
                                       80,
                                       62, // RISK/RWRD:	Risk/reward rating values.
                                       HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34283,7 +34523,7 @@ index c2cd33f..64e0955 100644
                                           | HOUSEF_GOOD, // OWNABLE:		Ownable by house (bit field).
                                       WEAPON_105MM,
                                       WEAPON_NONE,
-@@ -354,7 +363,7 @@ static UnitTypeClass const UnitHTank(UNIT_HTANK,
+@@ -354,7 +366,7 @@ static UnitTypeClass const UnitHTank(UNIT_HTANK,
                                       80,
                                       80, // RISK/RWRD:	Risk/reward rating values.
                                       HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34292,7 +34532,7 @@ index c2cd33f..64e0955 100644
                                           | HOUSEF_GOOD, // OWNABLE:		Ownable by house (bit field).
                                       WEAPON_120MM,
                                       WEAPON_MAMMOTH_TUSK,
-@@ -407,7 +416,7 @@ static UnitTypeClass const UnitMHQ(UNIT_MHQ,
+@@ -407,7 +419,7 @@ static UnitTypeClass const UnitMHQ(UNIT_MHQ,
                                     80,
                                     100, // RISK/RWRD:	Risk/reward rating values.
                                     HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34301,7 +34541,7 @@ index c2cd33f..64e0955 100644
                                         | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                     WEAPON_NONE,
                                     WEAPON_NONE,
-@@ -461,7 +470,7 @@ static UnitTypeClass const UnitHover(UNIT_HOVER,
+@@ -461,7 +473,7 @@ static UnitTypeClass const UnitHover(UNIT_HOVER,
                                       80,
                                       40, // RISK/RWRD:	Risk/reward rating values.
                                       HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34310,7 +34550,7 @@ index c2cd33f..64e0955 100644
                                           | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                       WEAPON_NONE,
                                       WEAPON_NONE,
-@@ -514,7 +523,7 @@ static UnitTypeClass const UnitSAM(UNIT_MSAM,
+@@ -514,7 +526,7 @@ static UnitTypeClass const UnitSAM(UNIT_MSAM,
                                     80,
                                     30, // RISK/RWRD:	Risk/reward rating values.
                                     HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34319,7 +34559,7 @@ index c2cd33f..64e0955 100644
                                         //	HOUSEF_GOOD|
                                         HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                     WEAPON_HONEST_JOHN,
-@@ -568,7 +577,7 @@ static UnitTypeClass const UnitArty(UNIT_ARTY,
+@@ -568,7 +580,7 @@ static UnitTypeClass const UnitArty(UNIT_ARTY,
                                      80,
                                      73, // RISK/RWRD:	Risk/reward rating values.
                                      HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34328,7 +34568,7 @@ index c2cd33f..64e0955 100644
                                          | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                      WEAPON_155MM,
                                      WEAPON_NONE,
-@@ -622,7 +631,7 @@ static UnitTypeClass const
+@@ -622,7 +634,7 @@ static UnitTypeClass const
                    7,                // SCENARIO:	Starting availability scenario.
                    80,
                    85, // RISK/RWRD:	Risk/reward rating values.
@@ -34337,7 +34577,7 @@ index c2cd33f..64e0955 100644
                        | HOUSEF_JP | HOUSEF_GOOD | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                    WEAPON_NONE,
                    WEAPON_NONE,
-@@ -675,7 +684,7 @@ static UnitTypeClass const UnitMCV(UNIT_MCV,
+@@ -675,7 +687,7 @@ static UnitTypeClass const UnitMCV(UNIT_MCV,
                                     80,
                                     86, // RISK/RWRD:	Risk/reward rating values.
                                     HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34346,7 +34586,7 @@ index c2cd33f..64e0955 100644
                                         | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                     WEAPON_NONE,
                                     WEAPON_NONE,
-@@ -728,7 +737,7 @@ static UnitTypeClass const UnitJeep(UNIT_JEEP,
+@@ -728,7 +740,7 @@ static UnitTypeClass const UnitJeep(UNIT_JEEP,
                                      80,
                                      41, // RISK/RWRD:	Risk/reward rating values.
                                      HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34355,7 +34595,7 @@ index c2cd33f..64e0955 100644
                                          | HOUSEF_GOOD, // OWNABLE:		Ownable by house (bit field).
                                      WEAPON_M60MG,
                                      WEAPON_NONE,
-@@ -781,7 +790,7 @@ static UnitTypeClass const UnitBuggy(UNIT_BUGGY,
+@@ -781,7 +793,7 @@ static UnitTypeClass const UnitBuggy(UNIT_BUGGY,
                                       80,
                                       42, // RISK/RWRD:	Risk/reward rating values.
                                       HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34364,7 +34604,7 @@ index c2cd33f..64e0955 100644
                                           | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                       WEAPON_M60MG,
                                       WEAPON_NONE,
-@@ -838,7 +847,7 @@ static UnitTypeClass const UnitBike(UNIT_BIKE,
+@@ -838,7 +850,7 @@ static UnitTypeClass const UnitBike(UNIT_BIKE,
                                      80,
                                      45, // RISK/RWRD:	Risk/reward rating values.
                                      HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34373,7 +34613,7 @@ index c2cd33f..64e0955 100644
                                          | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                      WEAPON_DRAGON,
                                      WEAPON_NONE,
-@@ -891,7 +900,7 @@ static UnitTypeClass const UnitMLRS(UNIT_MLRS,
+@@ -891,7 +903,7 @@ static UnitTypeClass const UnitMLRS(UNIT_MLRS,
                                      80,
                                      72, // RISK/RWRD:	Risk/reward rating values.
                                      HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34382,7 +34622,7 @@ index c2cd33f..64e0955 100644
                                          | HOUSEF_GOOD, // OWNABLE:		Ownable by house (bit field).
                                      WEAPON_MLRS,
                                      WEAPON_NONE,
-@@ -944,7 +953,7 @@ static UnitTypeClass const UnitAPC(UNIT_APC,
+@@ -944,7 +956,7 @@ static UnitTypeClass const UnitAPC(UNIT_APC,
                                     80,
                                     15, // RISK/RWRD:	Risk/reward rating values.
                                     HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34391,7 +34631,7 @@ index c2cd33f..64e0955 100644
                                         | HOUSEF_GOOD, // OWNABLE:		Ownable by house (bit field).
                                     WEAPON_M60MG,
                                     WEAPON_NONE,
-@@ -997,7 +1006,7 @@ static UnitTypeClass const UnitGunBoat(UNIT_GUNBOAT,
+@@ -997,7 +1009,7 @@ static UnitTypeClass const UnitGunBoat(UNIT_GUNBOAT,
                                         80,
                                         40, // RISK/RWRD:	Risk/reward rating values.
                                         HOUSEF_MULTI1 | HOUSEF_MULTI2 | HOUSEF_MULTI3 | HOUSEF_MULTI4 | HOUSEF_MULTI5
@@ -34400,7 +34640,7 @@ index c2cd33f..64e0955 100644
                                             | HOUSEF_BAD, // OWNABLE:		Ownable by house (bit field).
                                         WEAPON_TOMAHAWK,
                                         WEAPON_NONE,
-@@ -1213,6 +1222,34 @@ static UnitTypeClass const UnitSteg(UNIT_STEG,
+@@ -1213,6 +1225,34 @@ static UnitTypeClass const UnitSteg(UNIT_STEG,
                                      MISSION_GUARD // ORDERS:		Default order to give new unit.
  );
  
@@ -34435,7 +34675,7 @@ index c2cd33f..64e0955 100644
  /*
  **	This is the array of pointers to the static data associated with each
  **	vehicle type.
-@@ -1240,6 +1277,7 @@ UnitTypeClass const* const UnitTypeClass::Pointers[UNIT_COUNT] = {
+@@ -1240,6 +1280,7 @@ UnitTypeClass const* const UnitTypeClass::Pointers[UNIT_COUNT] = {
      &UnitTrex,      // UNIT_TREX
      &UnitRapt,      // UNIT_RAPT
      &UnitSteg,      // UNIT_STEG
@@ -34443,7 +34683,7 @@ index c2cd33f..64e0955 100644
  };
  
  /***********************************************************************************************
-@@ -1514,9 +1552,9 @@ void UnitTypeClass::One_Time(void)
+@@ -1514,9 +1555,9 @@ void UnitTypeClass::One_Time(void)
              **	Fetch the supporting data files for the unit.
              */
              if (Get_Resolution_Factor()) {
@@ -34455,7 +34695,7 @@ index c2cd33f..64e0955 100644
              }
              _makepath(fullname, NULL, NULL, buffer, ".SHP");
              ((void const*&)uclass.CameoData) = MFCD::Retrieve(fullname);
-@@ -1588,7 +1626,7 @@ void UnitTypeClass::Init(TheaterType theater)
+@@ -1588,7 +1629,7 @@ void UnitTypeClass::Init(TheaterType theater)
                  ((void const*&)uclass.CameoData) = NULL;
  
                  if (uclass.IsBuildable) {
@@ -34464,6 +34704,46 @@ index c2cd33f..64e0955 100644
                      _makepath(fullname, NULL, NULL, buffer, Theaters[theater].Suffix);
                      cameo_ptr = MFCD::Retrieve(fullname);
                      if (cameo_ptr) {
+@@ -1675,21 +1716,34 @@ ObjectClass* UnitTypeClass::Create_One_Of(HouseClass* house) const
+ BuildingClass* UnitTypeClass::Who_Can_Build_Me(bool intheory, bool legal, HousesType house) const
+ {
+     BuildingClass* anybuilding = NULL;
++    BuildingClass* leader = NULL;
+ 
+     for (int index = 0; index < Buildings.Count(); index++) {
+         BuildingClass* building = Buildings.Ptr(index);
+ 
+         if (building && !building->IsInLimbo && building->House->Class->House == house
+             && building->Class->ToBuild == RTTI_UNITTYPE && building->Mission != MISSION_DECONSTRUCTION
+-            && ((1L << building->ActLike) & Ownable) && (!legal || building->House->Can_Build(Type, building->ActLike))
+             && (intheory || !building->In_Radio_Contact())) {
+ 
+-            if (building->IsLeader)
+-                return (building);
+-            anybuilding = building;
++            /*
++            **	OpenCNC3D: a captured factory keeps the side it was built for (ActLike), so the
++            **	test below never let it hand out a vehicle only its new owner's side builds, and
++            **	making it the primary one changed nothing for those. The primary factory hands
++            **	out every vehicle its owner can build at all; whether they can is still asked of
++            **	the factories of the right side.
++            */
++            if (building->IsLeader && !building->IsPowerOff)
++                leader = building;
++
++            if (((1L << building->ActLike) & Ownable)
++                && (!legal || building->House->Can_Build(Type, building->ActLike))) {
++                if (building->IsLeader)
++                    return (building);
++                anybuilding = building;
++            }
+         }
+     }
+-    return (anybuilding);
++    return ((anybuilding && leader && !intheory) ? leader : anybuilding);
+ }
+ 
+ /***********************************************************************************************
 diff --git a/tiberiandawn/unit.cpp b/tiberiandawn/unit.cpp
 index 0441431..7e82233 100644
 --- a/tiberiandawn/unit.cpp

@@ -731,7 +731,7 @@ bool water_bed_draw(bool normalPass)
             const bool lowerBed=terrain_surface_bed_bias();
             if(lowerBed){glEnable(GL_POLYGON_OFFSET_FILL);glPolygonOffset(1.0f,2.0f);}
             glBegin(GL_TRIANGLES);
-            for(const auto& c:cells)if(!water_plane_covers(c) && water_cell_wet(c) && cell_shown(c.x,c.y) && cell_in_view(c.x,c.y)) {
+            for(const auto& c:cells)if(cell_shown(c.x,c.y) && cell_in_view(c.x,c.y) && !water_plane_covers(c) && water_cell_wet(c)) {
                 for(int k=0;k<6;k++) {
                     const int x=c.x+dx[k],z=c.y+dz[k];
                     const float gain=(ra||painted)?(oneSun?160.0f/255.0f:terrain_shade(x,z)):1.0f;
@@ -1122,7 +1122,8 @@ void water_plane_draw_normals(void)
         glBegin(GL_TRIANGLES);
         for (size_t i = 0; i < cells.size(); ++i) {
             const PackCell& c = cells[i];
-            if ((!water_plane_covers(c) && !water_cell_wet(c)) || !cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y)) continue;
+            /* on screen first: whether a cell is wet is a search of the tile table */
+            if (!cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y) || (!water_plane_covers(c) && !water_cell_wet(c))) continue;
             for (int k = 0; k < 6; ++k) {
                 const int x = c.x + dx[k], z = c.y + dz[k];
                 glVertex3f((float)x, water_plane_cell_y(c, x, z), (float)z);

@@ -1706,7 +1706,9 @@ void ebld_draw(int pass, bool fading)
             continue;
         }
         if (E.stage == EB_INTACT) continue;                 /* draw_object_mesh has it */
-        if (E.stage != EB_WRECKED && !rule) continue;       /* switched off: the cartridge */
+        /* switched off: the cartridge. A dying building too, once the picture is N64's or
+           Classic's: it went on coming apart there in its remastered pieces. */
+        if (!rule && (E.stage != EB_WRECKED || !g_fx.enabled)) continue;
         if (E.model < 0 || E.model >= (int)g_ebld.size()) continue;
         if (E.effectsOnly && (aux || fading || pass!=MODE_XLU)) continue;
         if (!ebld_meshes_ok(g_ebld[E.model]) || (!E.effectsOnly && !ebld_cut_ok(g_ebld[E.model]))
@@ -1752,7 +1754,7 @@ void ebld_draw_glow(void)
          it != g_ebldBld.end(); ++it) {
         const EbldBld& E = it->second;
         if (E.stage != EB_DAMAGED && E.stage != EB_WRECKED) continue;
-        if (E.stage == EB_DAMAGED && !rule) continue;
+        if (!rule && (E.stage == EB_DAMAGED || !g_fx.enabled)) continue;
         if (E.stage == EB_WRECKED && E.dropped) continue;
         if (E.model < 0 || E.model >= (int)g_ebld.size()) continue;
         const EbldModel& M = g_ebld[E.model];
@@ -1858,8 +1860,8 @@ bool ebld_draw_object(int mi, const SimObject& o, int pass)
     const EbldBld* E = ebld_find(o);
     int m = -1;
     bool dead = false;
-    if (E && E->stage == EB_WRECKED) {
-        /* LATCHED AT DEATH. A full model's pieces are ebld_draw's. An intact-only model
+    if (E && E->stage == EB_WRECKED && g_fx.enabled) {
+        /* LATCHED AT DEATH, as long as the picture is Enhanced's. A full model's pieces are ebld_draw's. An intact-only model
            has none, and stands whole until the engine lets the dead object go, whatever
            the switch does in between (the old shatter was already refused for it). */
         if (E->model < 0 || E->model >= (int)g_ebld.size()) return true;

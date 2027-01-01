@@ -300,10 +300,8 @@ extern const char* FX_FS_FOG_BODY;
 /* A pixel a health bar or another per-object overlay drew (fx_overlay_stamp): a zero
    class over magenta in the ground-normal target. Read at a texel centre. */
 #define FX_OVERLAY_AT_GLSL \
-    "bool fx_overlay_at(sampler2D g, vec2 tc){\n" \
-    "    vec4 o=texture2D(g,tc);\n" \
-    "    return o.a<0.01&&o.r>0.9&&o.g<0.1&&o.b>0.9;\n" \
-    "}\n"
+    "bool fx_overlay_is(vec4 o){return o.a<0.01&&o.r>0.9&&o.g<0.1&&o.b>0.9;}\n" \
+    "bool fx_overlay_at(sampler2D g, vec2 tc){return fx_overlay_is(texture2D(g,tc));}\n"
 extern const char* FX_FS_LIGHT;
 
 extern const char* FX_LINEAR_GLSL;
@@ -506,6 +504,15 @@ extern int    g_fxOvDepthW, g_fxOvDepthH;
 extern int    g_fxOvDepthOk;     /* taken this frame, from the scene target         */
 void fx_overlay_depth_keep(void);
 
+/* AND THE WORLD'S PICTURE BEFORE THEM, on a frame with a cloaking vehicle only. The
+   selection brackets, the range rings and the pointer write no depth, so the copy above
+   says nothing of them, and the shimmer smeared a pointer over a cloaked Stealth Tank into
+   dashes and drew bits of the box beside it on the tank. A pixel whose colour is not the
+   one kept here belongs to an overlay: the shimmer neither moves it nor takes from it. */
+extern GLuint g_fxOvColour;
+extern int    g_fxOvColourOk;
+void fx_overlay_colour_keep(void);
+
 /* The pixels the overlays changed the depth of, marked in the ground-normal target the
    light pass and the occlusion read: alpha 0, as nothing drew there (so the pixel itself
    is lit exactly as before), and the colour magenta, which no normal writer leaves under
@@ -609,6 +616,10 @@ void fx_light_units_audit_draw(GLuint prog);
 int fx_boot(void);
 
 #include "screen_reflections_post.h"
+#include "eyes_light_mask.h"
+extern FxRT g_fxHdrGain, g_fxHdrSnap;   /* for an HDR screen: hdr_present.h */
+extern int g_fxHdrReady;
+extern int g_fxDither;    /* spread the last rounding to eight bits (deck_mod.h) */
 
 void fx_shutdown(void);
 
@@ -770,6 +781,7 @@ void rain_light_uniforms(GLuint prog);
 void distfog_light_uniforms(GLuint prog);   /* distfog_mod.h */
 void tibglow_light_uniforms(GLuint prog);   /* tibglow_mod.h */
 static void tibglow_light_bind(void);
+void tibglow_reach(float* light, float* fog);   /* the two strengths it sets */
 static void tibglow_light_unbind(void);
 /* GROUND BOUNCE (bounce_mod.h): picks the pass's program with the bounce compiled in
    or the one without, then the ground's light map on unit 11, and its numbers */

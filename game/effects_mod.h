@@ -1329,9 +1329,21 @@ static bool smoke_lit_want(void)
 
 /* Which particles of a draw slot may be lit: 0 none, 1 every standing particle, 2 the
    standing ones that are grey puffs (smoke_lit_particle). */
+/* THE FLAMES go down with the smoke, unlit and in their own colours, for its soft depth
+   and a rounded foot: a flame's card stands partly below the ground it burns on, which cut
+   it off there in a straight line, and its art is opaque down to its last row, which ends
+   in one wherever it stands. A large fire showed both plainly.
+   OPENCNC3D_FIRE_SOFT=0 draws them as before. */
+static const int SMOKE_LIT_FLAME = 3;
+static bool fire_soft_on(void)
+{
+    static const bool on = [](){ const char* p = getenv("OPENCNC3D_FIRE_SOFT"); return !p || strcmp(p, "0"); }();
+    return on;
+}
 static int smoke_lit_slot(int slot)
 {
-    if (slot < 10) return slot == 6 ? 1 : slot == 0 ? 2 : 0;
+    if (slot < 10) return slot == 6 ? 1 : slot == 0 ? 2
+                        : slot == 5 && g_fx.smoke_soft > 0.0f && fire_soft_on() ? SMOKE_LIT_FLAME : 0;
     const char* sheet = EFX_ENH_SRCSHEET[slot - 10].sheet;
     return (!strcmp(sheet, "SMOKE") || !strcmp(sheet, "LZSMOKE")) ? 1 : 0;
 }
@@ -1350,7 +1362,7 @@ float smoke_lit_reference(const float* R, const float* U, const float* F,
 
 void smoke_lit_frame(const float* R, const float* U);
 
-void smoke_lit_use(const float* R, const float* U, float u1, float v1);
+void smoke_lit_use(const float* R, const float* U, float u1, float v1, bool flame);
 
 /* And back to what the rest of the pass draws with: the effects grade, or nothing. */
 static void smoke_lit_done(bool graded)

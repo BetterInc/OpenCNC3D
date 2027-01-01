@@ -885,6 +885,29 @@ int ui_left_click(float col, float row, int fbw, int fbh, bool additive)
     return p.index;
 }
 
+/* Would this box catch this object: drawn, mobile, known to the engine, and with its centre
+   inside (the original's rule: a unit is caught when its own spot is inside the band, not
+   when a corner of its sprite grazes it). The box's corners come in order. */
+bool band_catches(const SimObject& o, float c0, float r0, float c1, float r1,
+                         int fbw, int fbh, ScreenPoly* s)
+{
+    if (!visible(o)) return false;
+    if (o.kind != K_UNIT && o.kind != K_INFANTRY && o.kind != K_AIRCRAFT && o.kind != K_VESSEL) return false;
+    /* RA's original Select_These admits selectable civilians/scientists
+       with Select(true). Keep that eligibility in the engine; TD retains
+       its existing ownership rule through CNC_Select_Object. */
+    if (o.id < 0 || dll_type_of(o.kind) == UNKNOWN) return false;
+    if (!BrainBandSelect && !selectable_by_player(o)) return false;
+    *s = object_screen_poly(o, fbw, fbh, false);
+    /* no silhouette on this screen (all of it behind the camera, or no shape to
+       project): its box is unset, so it has no centre to be inside anything, as a
+       click's poly_contains already says */
+    if (!s->ok) return false;
+    float sc, sr;
+    poly_centre(*s, &sc, &sr);
+    return !(sc < c0 || sc > c1 || sr < r0 || sr > r1);
+}
+
 int ui_band_select(float c0, float r0, float c1, float r1,
                           int fbw, int fbh, bool additive)
 {
@@ -893,28 +916,10 @@ int ui_band_select(float c0, float r0, float c1, float r1,
     if (r1 < r0) { const float t = r0; r0 = r1; r1 = t; }
     if (!BrainSelect || !BrainClearSel) { printf("BAND|NO INPUT EXPORTS\n"); return 0; }
 
-    /* the candidates: what is drawn, mobile, known to the engine, and has its centre inside
-       the band (the original's rule: a unit is caught when its own spot is inside the band,
-       not when a corner of its sprite grazes it) */
     std::vector<size_t> cand;
     for (size_t i = 0; i < g_objects.size(); i++) {
-        const SimObject& o = g_objects[i];
-        if (!visible(o)) continue;
-        if (o.kind != K_UNIT && o.kind != K_INFANTRY && o.kind != K_AIRCRAFT && o.kind != K_VESSEL) continue;
-        /* RA's original Select_These admits selectable civilians/scientists
-           with Select(true). Keep that eligibility in the engine; TD retains
-           its existing ownership rule through CNC_Select_Object. */
-        if (o.id < 0 || dll_type_of(o.kind) == UNKNOWN) continue;
-        if (!BrainBandSelect && !selectable_by_player(o)) continue;
-        const ScreenPoly s = object_screen_poly(o, fbw, fbh, false);
-        /* no silhouette on this screen (all of it behind the camera, or no shape to
-           project): its box is unset, so it has no centre to be inside anything, as a
-           click's poly_contains already says */
-        if (!s.ok) continue;
-        float sc, sr;
-        poly_centre(s, &sc, &sr);
-        if (sc < c0 || sc > c1 || sr < r0 || sr > r1) continue;
-        cand.push_back(i);
+        ScreenPoly s;
+        if (band_catches(g_objects[i], c0, r0, c1, r1, fbw, fbh, &s)) cand.push_back(i);
     }
 
     if (!additive) {

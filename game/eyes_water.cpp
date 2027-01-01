@@ -635,18 +635,30 @@ GLuint water_land_for(int ai)
     return g_waterLandSlot[lru].tex;
 }
 
+/* Where a slot stands in its theater's table, -1 when nowhere. Asked for every cell in view by
+   several passes a frame, and a walk down the whole table each time: the place is remembered,
+   and looked at before it is believed. What the slot MEANS is not remembered, because the
+   coast coverage that decides it is loaded later than the first question. */
+static int water_slot_at(const TtSlot* tab,int n,int slot)
+{
+    static std::vector<int> at;static const TtSlot* atTab=NULL;
+    if(slot>=0&&slot<65536) {
+        if(atTab!=tab||at.empty()){at.assign(65536,-1);atTab=tab;}
+        if(at[slot]>=0&&at[slot]<n&&tab[at[slot]].slot==slot)return at[slot];
+    }
+    for(int i=0;i<n;i++)if(tab[i].slot==slot){if(slot>=0&&slot<65536)at[slot]=i;return i;}
+    return -1;
+}
 bool water_cell_wet(const PackCell& c)
 {
     if(c.holes)return true;
     if(!water_painted_cut_td())return false;
-    int n=0;const TtSlot* tab=tt_table(g_pack.theater,&n);const int slot=ts_slot_of_cell(c,n);
-    for(int i=0;i<n;i++)if(tab[i].slot==slot) {
-        const int t=tab[i].tmpl;
-        if(coast_mask_tile_wet(t,tab[i].icon,0))return true;
-        if(strcmp(g_pack.theater,"TEMPERAT"))return false;
-        return (t>=1&&t<=12)||(t>=51&&t<=52)||(t>=75&&t<=77)||(t>=88&&t<=92)||(t>=136&&t<=172)||(t>=186&&t<=187);
-    }
-    return false;
+    int n=0;const TtSlot* tab=tt_table(g_pack.theater,&n);const int i=water_slot_at(tab,n,ts_slot_of_cell(c,n));
+    if(i<0)return false;
+    const int t=tab[i].tmpl;
+    if(coast_mask_tile_wet(t,tab[i].icon,0))return true;
+    if(strcmp(g_pack.theater,"TEMPERAT"))return false;
+    return (t>=1&&t<=12)||(t>=51&&t<=52)||(t>=75&&t<=77)||(t>=88&&t<=92)||(t>=136&&t<=172)||(t>=186&&t<=187);
 }
 
 bool g_waterFieldPaintedCut = false;
@@ -666,7 +678,7 @@ bool water_painted_floor(void)
     glBegin(GL_TRIANGLES);
     for (size_t i = 0; i < cells.size(); i++) {
         const PackCell& c = cells[i];
-        if ((!water_cell_wet(c) && !water_plane_covers(c)) || !cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y)) continue;
+        if (!cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y) || (!water_plane_covers(c) && !water_cell_wet(c))) continue;
         static const int corner[6][2] = { {0,0}, {0,1}, {1,0}, {1,0}, {0,1}, {1,1} };   /* NW SW NE, NE SW SE */
         for (int k = 0; k < 6; k++) {
             const int cx = c.x + corner[k][0], cz = c.y + corner[k][1];
@@ -2408,7 +2420,7 @@ bool water_fx_draw_surface(bool lateSurface)
     g_waterArrayN = 0;
     for (size_t i = 0; i < cells.size(); i++) {
         const PackCell& c = cells[i];
-        if ((!water_cell_wet(c) && !water_plane_covers(c)) || !cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y)) continue;
+        if (!cell_shown(c.x, c.y) || !cell_in_view(c.x, c.y) || (!water_plane_covers(c) && !water_cell_wet(c))) continue;
         const int cxs[6] = { c.x, c.x, c.x + 1, c.x + 1, c.x, c.x + 1 };
         const int czs[6] = { c.y, c.y + 1, c.y, c.y, c.y + 1, c.y + 1 };
         for (int k = 0; k < 6; k++) {

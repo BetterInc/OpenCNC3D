@@ -1944,7 +1944,8 @@ void tib3d_flow_end(void);
 extern void (*g_tibGpuReset)(void);
 void draw_tiberium_solid(void);
 
-void bibenh_cells(const std::vector<SmudgeCell>& cells, int b, bool shaded, float du, float dv, int wc, int hc);
+struct MarkCull;   /* eyes_tiberium.cpp */
+void bibenh_cells(const std::vector<SmudgeCell>& cells, const MarkCull* cull, int b, bool shaded, float du, float dv, int wc, int hc);
 
 bool bibenh_rect(const std::vector<SmudgeCell>& cells, const GLint vp[4], int r[4]);
 

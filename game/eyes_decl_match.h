@@ -884,9 +884,47 @@ void shroud_dispatch_draw(void);
  *      identified, so we use 0.
  * ---------------------------------------------------------------------------------- */
 
+/* UNDER ENHANCED THE BAR IS WIDER AND IN BLOCKS. The cartridge's is three pixels wide on a
+   handheld's screen, and how full it is has to be guessed from its length. What it
+   measures and where the colours change stay; it stands a little off the object, clear of
+   the controller's frame, a small object's is taller, so that its blocks can be told apart,
+   and the colours are brighter. N64 and Classic keep the bars of their own games. */
+static const float HB_THIN  = 16.0f / 256.0f;       /* the cartridge's 16 leptons */
+static const float HB_BOLD  = 60.0f / 256.0f;       /* a building's */
+static const float HB_SLIM  = 34.0f / 256.0f;       /* a vehicle's, an aircraft's, a ship's */
+static const float HB_MAN   = 27.0f / 256.0f;       /* a soldier's: he is hardly wider himself */
+static const float HB_OFF   = 18.0f / 256.0f;
+static const float HB_BLOCK = 0.27f;                /* one block and its gap, in cells */
+
+extern int g_hbHovKind, g_hbHovId;      /* what the pointer is over (eyes_ground.cpp) */
+extern int g_hbAimKind, g_hbAimId, g_hbAimOff;
+
+static bool hb_bold(void)
+{
+    return !g_fx.dos_classic && fx_mode_of(&g_fx) == FX_MODE_ENHANCED;
+}
+
+static void hb_hover_find(int fbw, int fbh)
+{
+    g_hbHovId = -1;
+    if (!g_cursorOn || !g_cursorOnMap || g_mouseScrC < 0.0f || g_optOpen || g_editOn || g_hbAimOff)
+        return;
+    if (g_hbAimId >= 0) { g_hbHovKind = g_hbAimKind; g_hbHovId = g_hbAimId; return; }
+    const int i = pick_at(g_mouseScrC, g_mouseScrR, fbw, fbh).index;
+    if (i < 0 || i >= (int)g_objects.size()) return;
+    g_hbHovKind = (int)g_objects[i].kind;
+    g_hbHovId   = g_objects[i].id;
+}
+
+static bool hb_wanted(const SimObject& o)
+{
+    const bool hovered = g_hbHovId >= 0 && o.id == g_hbHovId && (int)o.kind == g_hbHovKind;
+    return hb_should_show(o.str, o.maxstr, hovered || is_selected(o) ? 1 : 0) != 0;
+}
+
 struct HBar {
     size_t idx;                  /* into g_objects                                   */
-    float  x0, x1;               /* world X span, 16 leptons wide                    */
+    float  x0, x1;               /* world X span, hb_width() wide                    */
     float  z;                    /* the world plane the quads stand in               */
     float  yBot, yFill, yTop;    /* world Y: ground, top of the fill, top of the bar */
 };
@@ -908,6 +946,18 @@ static float hb_height_scale(void)
         return 1.0f;
     if (g_dist <= 0.0f || g_dist >= N64_DIST_DEF) return 1.0f;
     return g_dist / N64_DIST_DEF;
+}
+
+static float hb_width(const SimObject& o)
+{
+    if (!hb_bold()) return HB_THIN;
+    return (o.kind == K_BUILDING ? HB_BOLD : o.kind == K_INFANTRY ? HB_MAN : HB_SLIM) * hb_height_scale();
+}
+
+/* How far the bar stands off the object's own left edge. */
+static float hb_off(void)
+{
+    return hb_bold() ? HB_OFF * hb_height_scale() : 0.0f;
 }
 
 std::vector<HBar> collect_health_bars(int fbw, int fbh);

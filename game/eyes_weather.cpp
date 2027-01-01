@@ -851,7 +851,14 @@ const FxRT* atmosphere_apply(const FxRT* source, int w, int h)
     tibglow_light_uniforms(volumeProg);
     tibglow_light_bind();
     if (useShafts) shafts_uniforms(volumeProg, haze);
-    fx_rt_bind(&g_airVolume); fx_fullscreen_quad();
+    /* its lights and the tiberium's glow only where they reach (light_tiles.h) */
+    LtLists reach = { nl, positions, colours, 0, 0, 0, 0, 0, 0.0f, 0.0f };
+    float tibFog;
+    tibglow_reach(&reach.tibLight, &tibFog);
+    fx_rt_bind(&g_airVolume);
+    seen_begin(&g_airVolume, 0.0f);
+    light_tiles_draw(volumeProg, vw, vh, g_fxVP, g_fxInvVP, g_fxCamPos, reach);
+    seen_end();
     tibglow_light_unbind();
     if (useShafts) shafts_unbind();
 
@@ -864,7 +871,10 @@ const FxRT* atmosphere_apply(const FxRT* source, int w, int h)
     fx_set2f(compositeProg, "uVolumeSize", (float)vw, (float)vh);
     glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, g_airVolume.tex);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, source->tex);
-    fx_rt_bind(&g_airResult); fx_fullscreen_quad();
+    fx_rt_bind(&g_airResult);
+    seen_begin(&g_airResult, 0.0f);
+    fx_fullscreen_quad();
+    seen_end();
     fx_glUseProgram(0);
     for (int unit = 3; unit >= 1; unit--) {
         glActiveTexture(GL_TEXTURE0+unit); glBindTexture(GL_TEXTURE_2D, 0); glDisable(GL_TEXTURE_2D);
@@ -1172,8 +1182,8 @@ void tibf_update(void)
     }
     TIBF_MIX((unsigned)(g_fx.tib_light_spread * 100.0f));
     TIBF_MIX((unsigned)(g_fx.tibfog_spread * 100.0f));
-    TIBF_MIX((unsigned)(g_terrainHTop * 100.0f));
-    TIBF_MIX((unsigned)(g_terrainHBot * 100.0f));
+    TIBF_MIX((unsigned)(int)(g_terrainHTop * 100.0f));
+    TIBF_MIX((unsigned)(int)(g_terrainHBot * 100.0f));
     #undef TIBF_MIX
     if (g_tibfTex && g_tibfSigOk && sig == g_tibfSig)
         return;
@@ -1225,6 +1235,7 @@ void tibf_update(void)
             px[i * 4 + 2] = (unsigned char)(h * 255.0f + 0.5f);
             px[i * 4 + 3] = 255;
         }
+    light_tiles_field(&px[0], TIBF_SIDE, g_terrainHBot, g_terrainHTop);
     if (!g_tibfTex) {
         glGenTextures(1, &g_tibfTex);
         glBindTexture(GL_TEXTURE_2D, g_tibfTex);
@@ -1249,17 +1260,23 @@ void tibf_update(void)
    Forward-declared in fx_post.h and called with the light program bound. Both strengths
    are zero whenever the field is not wanted or not built, so the shader's two blocks are
    uniform branches that cost nothing. */
-void tibglow_light_uniforms(GLuint prog)
+void tibglow_reach(float* light, float* fog)
 {
     const bool have = tibf_wanted() && g_tibfTex && g_tibfCells > 0;
-    const bool light = have && g_fx.lights_on && g_fx.light_tiberium;
-    const bool fog = have && g_fx.tibfog_on;
+    *light = have && g_fx.lights_on && g_fx.light_tiberium ? g_fx.tib_light : 0.0f;
+    *fog = have && g_fx.tibfog_on ? g_fx.tibfog_density : 0.0f;
+}
+
+void tibglow_light_uniforms(GLuint prog)
+{
+    float light, fog;
+    tibglow_reach(&light, &fog);
     float c[3];
     tibcol_apply_rgb(TIBG_BASE_R, TIBG_BASE_G, TIBG_BASE_B, c);
     fx_set1i(prog, "uTibField", 7);
-    fx_set1f(prog, "uTibLight", light ? g_fx.tib_light : 0.0f);
+    fx_set1f(prog, "uTibLight", light);
     fx_set1f(prog, "uTibLightH", g_fx.tib_light_height > 0.05f ? g_fx.tib_light_height : 0.05f);
-    fx_set1f(prog, "uTibFog", fog ? g_fx.tibfog_density : 0.0f);
+    fx_set1f(prog, "uTibFog", fog);
     fx_set1f(prog, "uTibFogH", g_fx.tibfog_height > 0.05f ? g_fx.tibfog_height : 0.05f);
     fx_set1f(prog, "uTibFogGlow", g_fx.tibfog_glow);
     fx_set1f(prog, "uTibFogAmb", g_fx.tibfog_ambient);

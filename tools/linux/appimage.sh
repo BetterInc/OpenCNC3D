@@ -1,5 +1,6 @@
 #!/bin/sh
 # Turn the Debian 12 package into an AppImage: one file for any recent 64-bit distribution.
+# The same programs and libraries also make the download for the Steam Deck and Bazzite.
 #
 #   tools/linux/appimage.sh dist/linux/opencnc3d_<version>~debian12_amd64.deb
 #
@@ -86,4 +87,20 @@ OUT="$DIST/OpenCNC3D-$VERSION_NUMBER-x86_64.AppImage"
 # A container has no FUSE, so the tool unpacks itself instead of mounting itself.
 ARCH=x86_64 VERSION="$VERSION_NUMBER" "$WORK/appimagetool" --appimage-extract-and-run \
     --no-appstream --runtime-file "$WORK/runtime" "$APP" "$OUT"
-ls -l "$OUT"
+
+# The Steam Deck and Bazzite: a folder with an installer that needs no password.
+NAME="OpenCNC3D-$VERSION_NUMBER-steamdeck-bazzite"
+P="$WORK/$NAME"
+mkdir -p "$P/programs" "$P/licences"
+cp -R "$BIN/." "$P/programs/"
+cp "$APP/opencnc3d.svg" "$P/programs/"
+cp "$ROOT/platforms/steamdeck/start.sh" "$ROOT/platforms/steamdeck/controller_neptune_opencnc3d.vdf" "$P/programs/"
+# The game data of 0.9.12+anything is that of 0.9.12.
+echo "${VERSION_NUMBER%%+*}" > "$P/programs/data-version"
+cp "$ROOT/platforms/steamdeck/install.sh" "$ROOT/platforms/steamdeck/Install.desktop" "$P/"
+cp "$ROOT/platforms/steamdeck/README.md" "$P/GUIDE.md"
+cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$P/licences/"
+cp "$ROOT/brain/vanilla/License.txt" "$P/licences/EA-License.txt"
+chmod 0755 "$P/install.sh" "$P/Install.desktop" "$P/programs/start.sh"
+tar -C "$WORK" --owner=0 --group=0 -czf "$DIST/$NAME.tar.gz" "$NAME"
+ls -l "$OUT" "$DIST/$NAME.tar.gz"

@@ -332,6 +332,7 @@ bool mesh_wind_unique_prepare(const PackMesh& mesh,size_t first,size_t last,int 
     } catch(const std::bad_alloc&) {return false;}
 }
 
+#include "mesh_wind_avx.h"
 bool mesh_wind_unique_positions(const MeshWindUniquePrepared& prepared,size_t count,
         float cx,float cz,float rc,float rs,float ground,float ylift,
         float swayLean,float swayA1,float swayB1,float swayA2,float swayB2,
@@ -344,7 +345,7 @@ bool mesh_wind_unique_positions(const MeshWindUniquePrepared& prepared,size_t co
     try {
         if(g_meshGeometryUpload.capacity()<count*3)std::vector<float>(count*3).swap(g_meshGeometryUpload);
         else g_meshGeometryUpload.resize(count*3);
-        const size_t uniqueFloats=prepared.unique.size()*3;
+        const size_t uniqueFloats=(prepared.unique.size()+7)/8*32;   /* four a corner, in eights: mesh_wind_avx */
         if(g_meshWindUniqueUpload.capacity()<uniqueFloats)
             std::vector<float>(uniqueFloats).swap(g_meshWindUniqueUpload);
         else g_meshWindUniqueUpload.resize(uniqueFloats);
@@ -354,6 +355,15 @@ bool mesh_wind_unique_positions(const MeshWindUniquePrepared& prepared,size_t co
     const float flutterScale=0.007f*g_fx.tree3d_flutter/0.07143f;
     const float fillY=g_meshFillY;
     float* const uniquePositions=g_meshWindUniqueUpload.data();
+#if defined(__x86_64__) && defined(__GNUC__)
+    if(mesh_wind_avx_on()) {
+        const MeshWindAvxArgs args={cx,cz,rc,rs,ground,ylift,swayLean,swayA1,swayB1,swayA2,swayB2,
+                                    windX,windZ,flutterScale,fillY,extraMat};
+        mesh_wind_avx(prepared.unique.data(),prepared.unique.size(),args,uniquePositions,low,high);
+        mesh_wind_avx_gather(uniquePositions,prepared.corners.data(),count,g_meshGeometryUpload.data());
+        return true;
+    }
+#endif
     for(size_t i=0;i<prepared.unique.size();i++) {
         const MeshWindUniqueInput& input=prepared.unique[i];
         const float ybias=0.0f,snx=0.0f,snz=0.0f;

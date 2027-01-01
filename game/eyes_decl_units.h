@@ -1582,6 +1582,20 @@ void report_placement(void);
    multiply-adds, so this stays affordable on the Pentium the Voodoo2 will be bolted to. */
 
 void begin_overlay(int fbw, int fbh);
+/* The controller (eyes_pad.cpp): its order and build wheels, and the selection frame that
+   stands in for the pointer on the map. */
+void pad_draw_wheel(int fbw, int fbh);
+bool pad_frame_on(void);
+void pad_draw_frame(int fbw, int fbh);
+void pad_script(const char* arg, int fbw, int fbh);
+void pad_frame_script(const char* arg, int fbw, int fbh);
+void pad_before_events(bool live, int w, int h, float sx, float sy);
+void pad_after_events(bool sim_over, bool live, int w, int h, float sx, float sy);
+/* and the picture while a mission loads */
+struct GameOpts;
+void boot_screen(float share);
+void boot_screen_begin(SDL_Window* win, const GameOpts* o);
+void boot_screen_end(void);
 /* Defined in unitcard_mod.h, included far below: is this point on the unit card, and
    a left press on it. Every ladder that decides what a press or a pointer means asks
    uc_over before it reaches the map, for the same reason it asks sb_over_panel. */
@@ -2158,6 +2172,9 @@ int ui_left_click(float col, float row, int fbw, int fbh, bool additive);
    the pressed ground now stands, off the view, and the band takes everything between it
    and the pointer (band_track). */
 static void band_clamp_pointer(float* c, float* r, int fbw, int fbh);
+bool band_catches(const SimObject& o, float c0, float r0, float c1, float r1,
+                  int fbw, int fbh, ScreenPoly* s);
+bool sb_item_press(int idx, bool right);
 int ui_band_select(float c0, float r0, float c1, float r1,
                           int fbw, int fbh, bool additive);
 

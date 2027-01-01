@@ -1040,6 +1040,7 @@ static void ebld_texture_ready_dump() {
    copied into its job, and a job whose model or file changed meanwhile is thrown away.
    OPENCNC3D_EBLD_ASYNC=0 turns it off, for an A/B. */
 struct EbldAsyncJob {
+    bool ahead = false;                         /* one of ebld_ahead.h's, joined and not polled */
     /* what the worker reads, copied on the main thread */
     unsigned generation = 0;
     int model = -1;
@@ -1084,8 +1085,10 @@ static bool ebld_async_matches(const EbldAsyncJob* J, const EbldModel& M, size_t
 }
 /* ebld_resident_load's hand on the worker's results for texture t of M: the finished job
    if it is that texture's, taken out of the slot (the caller deletes it), NULL otherwise. */
+static EbldAsyncJob* ebld_ahead_take(const EbldModel& M, size_t t);   /* ebld_ahead.h */
 static EbldAsyncJob* ebld_async_take(const EbldModel& M, size_t t)
 {
+    if (EbldAsyncJob* ready = ebld_ahead_take(M, t)) return ready;
     EbldAsyncJob* J = ebld_async_finished();
     if (!ebld_async_matches(J, M, t)) return NULL;
     g_ebldAsyncJob = NULL;

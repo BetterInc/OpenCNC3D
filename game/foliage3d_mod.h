@@ -335,6 +335,8 @@ struct RockDyn {
     float pp[3], pq[4];                 /* the pose at the start of this tick         */
     int   still;
     bool  sleep, gone;
+    float rest[3];                      /* where it was a second ago (rock_tick)      */
+    int   restAt;
 };
 extern std::vector<RockDyn> g_rockDyn;
 struct RockPulse { float cx, cz, hw, hh; };

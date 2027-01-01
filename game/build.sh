@@ -79,6 +79,9 @@ done
 # sidebar into an 8-bit surface and nothing else. Compiled separately so it stays that
 # way and so the Win98 build can hand it to a different C compiler unchanged.
 cc $OPENCNC3D_ARCH -std=c89 -O2 -g -c dosbar.c -o dosbar.o
+
+# The controller. gnu89 because it is an SDL file (pad_core.h, which it includes, is not).
+cc $OPENCNC3D_ARCH -std=gnu89 -O2 -g -Wall -c pad_input.c -o pad_input.o $(sdl2-config --cflags)
 cc $OPENCNC3D_ARCH -std=c89 -O2 -g -c dossave.c -o dossave.o
 
 # hud640.c is the 640x480 replacement sidebar. Same rule as dosbar.c: plain C89, no GL,
@@ -205,7 +208,7 @@ parts_compile .. game/eyes_sources.txt ../ . "$(build_jobs 1024)" \
     -fms-extensions -fdeclspec -D__int64="long long" $CDEFS \
     -I"$HDR" -I. -I../audio -I../menu $(sdl2-config --cflags)
 EYES_CPP=$(part_sources .. game/eyes_sources.txt)
-clang++ $OPENCNC3D_ARCH -g -o cnc_eyes $(part_objects . $EYES_CPP) dosbar.o hud640.o dosopt.o dossave.o dosmenu.o dosops.o doslobby.o dosmp.o enhanced_menu.o pngwrite.o logo3d.o lockstep.o net_udp.o netmatch.o netbeacon.o roomcode.o $AUDOBJ \
+clang++ $OPENCNC3D_ARCH -g -o cnc_eyes $(part_objects . $EYES_CPP) pad_input.o dosbar.o hud640.o dosopt.o dossave.o dosmenu.o dosops.o doslobby.o dosmp.o enhanced_menu.o pngwrite.o logo3d.o lockstep.o net_udp.o netmatch.o netbeacon.o roomcode.o $AUDOBJ \
     $(sdl2-config --libs) \
     -Wl,-headerpad_max_install_names \
     -framework OpenGL -lz
@@ -236,7 +239,7 @@ sh ../tools/bundle-sdl.sh . cnc_eyes gate_mpbrowse gate_enhanced_menu
 # own copy of this list -- so the day enhanced_mod.h was added here and not there, the two
 # could never agree again and the launcher warned "rebuild" after every successful build.
 # A warning that is always on is a warning nobody reads. One list, published here.
-BUILD_SOURCES="wave_static_cache.h stable_vector_step.h infdeath_mod.h dos_shape_index.h dosclassic_mod.h mesh_prepared_draw.h mesh_prepared_bulk.h mesh_depth_direct.h mesh_transform_four.h mesh_direct_glow.h clear_blend_gpu.h world_snapshot_buffer.h evhc_pick_frame.h pick_projection.h vehicle_destruction_budget.h building_destruction_budget.h ant3d_mod.h vehicle_mg_fx.h new_sprites_mod.h new_sprites_data.h new_sprites_colour.h td_road_join.h cnc_eyes.cpp clear_blend.h clear_blend_field.h terrain_grass_mask.h diagnostic_session.h diagnostic_renderer.h diagnostic_wininfo.h building_service.h building_service_types.h building_service_bindings.h faction_livery.h n64inf_mod.h dosinf_mod.h dosopt.h dosopt_gl.h fullscreen.h cnc_game.h cursor3d_mod.h ebld_place.h evhc_mod.h n64fix_mod.h n64inf_mod.h dosinf_mod.h n64fix_mod.h evhc_mod.h ebld_place.h cursor3d_mod.h perf_trace.h destruction_trace.h building_physics_capture.h mesh_batch.h gl_state_cache.h ebld_mod.h ebld_prepare.h ../menu/enhanced_menu.cpp ../menu/enhanced_menu.h ../menu/enhanced_menu_font.h cnc_sidebar.h edit_mod.h edit_tables.h enhanced_mod.h \
+BUILD_SOURCES="deck_mod.h hdr_present.h pad_core.h pad_input.h pad_input.c pad_mod.h pad_wheel.h wave_static_cache.h stable_vector_step.h infdeath_mod.h dos_shape_index.h dosclassic_mod.h mesh_prepared_draw.h mesh_prepared_bulk.h mesh_depth_direct.h mesh_transform_four.h mesh_direct_glow.h clear_blend_gpu.h world_snapshot_buffer.h evhc_pick_frame.h pick_projection.h vehicle_destruction_budget.h building_destruction_budget.h ant3d_mod.h vehicle_mg_fx.h new_sprites_mod.h new_sprites_data.h new_sprites_colour.h td_road_join.h cnc_eyes.cpp clear_blend.h clear_blend_field.h terrain_grass_mask.h diagnostic_session.h diagnostic_renderer.h diagnostic_wininfo.h building_service.h building_service_types.h building_service_bindings.h faction_livery.h n64inf_mod.h dosinf_mod.h dosopt.h dosopt_gl.h fullscreen.h cnc_game.h cursor3d_mod.h ebld_place.h evhc_mod.h n64fix_mod.h n64inf_mod.h dosinf_mod.h n64fix_mod.h evhc_mod.h ebld_place.h cursor3d_mod.h perf_trace.h destruction_trace.h building_physics_capture.h mesh_batch.h gl_state_cache.h ebld_mod.h ebld_prepare.h ../menu/enhanced_menu.cpp ../menu/enhanced_menu.h ../menu/enhanced_menu_font.h cnc_sidebar.h edit_mod.h edit_tables.h enhanced_mod.h \
 edit_emblem.h codex_mod.h codex_table.h unitcard_mod.h gmwipe_mod.h dosclassic_mod.h bake_dosclassic.py bake_dosclassic_mix.py dosbar.c hud640.c hud640.h hud_enhanced.h hud_enhanced_impl.h hud_enhanced_catalog.h sidebar_build_potential.h cnc_sidebar_enhanced.h dosopt.c ../app/logo3d.c \
 rally_mod.h rally_icons.h rally_abi.h \
 ../net/lockstep.c ../net/net_udp.c ../net/lockstep.h ../net/net_udp.h \

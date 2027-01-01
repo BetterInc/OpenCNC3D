@@ -367,7 +367,8 @@ void fx_fullscreen_quad(void)
     glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
     glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
 
-    glDisable(GL_DEPTH_TEST);
+    if (g_fxQuadDepthTest) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LESS); }
+    else glDisable(GL_DEPTH_TEST);
     glDepthMask(GL_FALSE);
     glDisable(GL_BLEND);
     glDisable(GL_ALPHA_TEST);

@@ -661,7 +661,9 @@ unsigned int dos2d_player_mask(void)
 void dos2d_selection(const CNCObjectStruct& o, int px, int py,
                             float ox, float oy, int scale)
 {
-    if (!(o.IsSelectedMask & dos2d_player_mask())) return;
+    const bool selected = (o.IsSelectedMask & dos2d_player_mask()) != 0;
+    if (!selected && !(g_hbHovId >= 0 && o.ID == g_hbHovId && hb_show_mode() != HB_MODE_OFF
+                       && (int)o.Type == dll_type_of((ObjKind)g_hbHovKind))) return;
     const int w = std::max(4,std::min(192,(int)o.DimensionX));
     const int h = std::max(4,std::min(192,(int)o.DimensionY));
     if (o.Type == INFANTRY) py -= 6;
@@ -680,6 +682,7 @@ void dos2d_selection(const CNCObjectStruct& o, int px, int py,
         dos2d_solid(x0+scale,hy+scale,filled*scale,2*scale,
                     ratio<0.25f ? 8 : ratio<0.5f ? 5 : 4);
     }
+    if (!selected) { glColor4f(1,1,1,1); glEnable(GL_TEXTURE_2D); return; }   /* under the pointer */
     const float t=(float)scale, hx=dx*scale, vy=dy*scale;
     dos2d_solid(x0,yt,hx,t,15); dos2d_solid(x0,yt,t,vy,15);
     dos2d_solid(x1-hx,yt,hx,t,15); dos2d_solid(x1-t,yt,t,vy,15);
@@ -996,6 +999,7 @@ void dos2d_range_rings(int viewX, int viewY, float ox, float oy, int scale)
 
 void dos2d_scene(int fbw, int fbh)
 {
+    hb_hover_find(fbw, fbh);
     g_fbW = fbw; g_fbH = fbh;
     g_laserDrawn = 0;      /* the beams this picture draws, counted by dos2d_draw_lasers */
     sb_layout(fbw, fbh);
@@ -1392,6 +1396,7 @@ void dos2d_scene(int fbw, int fbh)
         glDisable(GL_ALPHA_TEST);
         end_overlay();
     }
+    if (!g_optOpen && !g_gameOver.valid) pad_draw_frame(fbw,fbh);
     if (!g_optOpen && !g_gameOver.valid) draw_cursor_top(fbw,fbh,false,0.0f,true);
     gmw_frame(fbw,fbh);
     fxp_draw_stats(fbw,fbh);

@@ -40,6 +40,8 @@ GAME_SPLIT_NOINLINE void game_loop_camera_input(SDL_Window* const win, int& tick
         if (ks[SDL_SCANCODE_UP]    || (wasd && ks[SDL_SCANCODE_W])) dr -= 1.0f;
         if (ks[SDL_SCANCODE_DOWN]  || (wasd && ks[SDL_SCANCODE_S])) dr += 1.0f;
         if (dc != 0.0f && dr != 0.0f) { dc *= 0.70710678f; dr *= 0.70710678f; }
+        /* the controller's right stick, as far as it is pushed */
+        { float px, py; pad_camera(&px, &py); dc += px; dr += py; }
         if (dc != 0.0f || dr != 0.0f)
             pan_screen_px(dc * KEY_SPEED * camDt, dr * KEY_SPEED * camDt, dw, dh);
 
@@ -105,7 +107,7 @@ GAME_SPLIT_NOINLINE void game_loop_camera_input(SDL_Window* const win, int& tick
                 edgePushed = playtest_edge_push(win, ptOxPts, ptOyPts, dw, dh,
                                                 mscaleX, mscaleY, &edgeC, &edgeR);
         }
-        if (!g_editOn && edgeArmed && !cam_pan_busy() && haveFocus &&
+        if (!g_editOn && edgeArmed && !cam_pan_busy() && haveFocus && !pad_wheel(NULL) &&
             (edgePushed || edge_scroll_allowed(edgeC, edgeR, dw, dh)))
             edge_step(edgeC, edgeR, dw, dh, camDt);
         }
@@ -499,8 +501,11 @@ int game_loop(SDL_Window* win, const GameOpts* o)
     int prepareWidth = fbw0, prepareHeight = fbh0;
     SDL_GL_GetDrawableSize(win, &prepareWidth, &prepareHeight);
     startup_trace_prepare_required(prepareWidth, prepareHeight);
+    boot_screen(0.57f);
     startup_trace_prepare_loading();
+    boot_screen(0.85f);
     gmw_prewarm_loading();      /* Enhanced's inputs, when the mission starts in another mode */
+    boot_screen_end();
     perf_trace_begin_session(win);
     double start_ms = (double)SDL_GetTicks();
     double next_tick = start_ms;
@@ -666,6 +671,10 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                 camflip_ms, next_flip_ms, pressKeyFrame, pressKeyBefore, mscaleX, mscaleY);
 
         SDL_Event e;
+        const bool padLive = !g_optOpen && !g_cxOpen && !g_chatEntry && !g_editOn && !g_freeCam
+                             && !ptContained && !sim_over && !fxp_is_open() && !g_gunLaunch.active
+                             && !ga_open() && !rly_owns_input();
+        pad_before_events(padLive, dw, dh, mscaleX, mscaleY);
         while (SDL_PollEvent(&e)) {
             drop_gestures_under_modal();
             if (game_loop_event(win, o, exit_reason, running, tick_count, sim_over, mdrag, mouseC,
@@ -673,6 +682,8 @@ int game_loop(SDL_Window* win, const GameOpts* o)
                     mscaleX, mscaleY, dwFull, dhFull, ptOxPts, ptOyPts, ptContained, e)) break;
         }
 
+        pad_mission_end();
+        pad_after_events(sim_over, padLive, dw, dh, mscaleX, mscaleY);
         perf_trace_events_end();
         double now = sprobe_now((double)SDL_GetTicks());
         if (g_sprobe.on && g_sprobe.seen == 0 && g_sprobe.mode >= 0

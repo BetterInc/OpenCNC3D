@@ -432,6 +432,9 @@ int main(int argc, char** argv)
     const bool runAutomated = confine_automated(&o) || fs_background_only();
     const int hidpiWanted = hidpi_wanted_at_start(o.script, runAutomated);
     g_fxTaaSync = runAutomated ? 1 : 0;   /* (fx_post.h, the end of fx_taa_apply) */
+    /* those finishes cost more than the frame on a Steam Deck: a timed run turns them off to
+       measure what a player gets (tests/deck/live.sh) */
+    if (getenv("OPENCNC3D_AS_PLAYED")) g_fxTaaSync = 0;
     if (o.edit || hidpiWanted) flags |= SDL_WINDOW_ALLOW_HIGHDPI;
     /* --fullscreen. NOT combined with the hidden window a --shot run uses: a hidden
        window is never given the display's size, so the two together would report a
@@ -445,6 +448,7 @@ int main(int argc, char** argv)
     SDL_GLContext ctx = SDL_GL_CreateContext(win);
     if (!ctx) { fprintf(stderr, "SDL_GL_CreateContext: %s\n", SDL_GetError()); return 1; }
     SDL_GL_MakeCurrent(win, ctx);
+    game_hdr_setup(0);     /* here only when OPENCNC3D_HDR=1 asks, to measure it */
     /* WHAT BACKING THE WINDOW GOT, said once: whether a hidden window on this display is
        given two pixels a point is the display's decision, not this program's. */
     {

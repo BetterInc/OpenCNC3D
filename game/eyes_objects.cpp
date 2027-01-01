@@ -895,10 +895,20 @@ void draw_object_mesh(int mi, const SimObject& o, int pass)
        of the cartridge mesh, whose clips the fixed one carries unchanged. */
     const int baseMi = n64fix_mesh_for(mi, o);
     g_n64fixLast = (baseMi != mi);
-    draw_mesh(baseMi, o.wx, o.wz, draw_heading(o), pass,
-              draw_turret_heading(o), rotor_spin(o), mesh_house(o),
-              construction_frac(o), lift, false, wobble_of(o),
-              object_anim_t(mi, o));
+    /* the S.S.M. Launcher standing in under N64 without the rounds it has fired */
+    size_t still[4][2];
+    int stills = 0;
+    if (o.kind == K_UNIT && !strcmp(o.type, "MLRS") && evhc_ssml_stands_in()) {
+        const int m = evhc_model_of(o.type);
+        if (m >= 0 && evhc_meshes_ok(g_evhc[m]) && g_evhc[m].m.mesh[EBM_INTACT] == baseMi)
+            stills = evhc_ssml_still_parts(g_evhc[m], o.ammo, still, 4);
+    }
+    for (int part = 0; part < (stills ? stills : 1); part++)
+        draw_mesh(baseMi, o.wx, o.wz, draw_heading(o), pass,
+                  draw_turret_heading(o), rotor_spin(o), mesh_house(o),
+                  construction_frac(o), lift, false, wobble_of(o),
+                  object_anim_t(mi, o), NULL, stills ? still[part][0] : 0,
+                  stills ? still[part][1] : 0);
     g_fanTex = -1;
     g_treadNow = 0.0f;
     /* The texture-book list, on top of the building it belongs to. A building still going

@@ -762,3 +762,8 @@ std::map<int, int> g_gaAnnounceSeen;
 /* ---------- cnc_eyes.cpp ---------- */
 
 const bool s_kbHooksSet = (fx_keyname_hook = kb_cfg_name, fx_keycode_hook = kb_cfg_code, true);
+
+/* ---------- ebld_ahead.h ---------- */
+
+std::vector<EbldAhead> g_ebldAhead;
+unsigned g_ebldAheadTaken = 0, g_ebldAheadUnused = 0;

@@ -64,6 +64,71 @@ bool evhc_cell_wet(float wx, float wz)
 /* ================================================================================
  * THE FILE. Read whole, checked completely, refused whole on any inconsistency.
  * ============================================================================== */
+/* THE ATTACK HELICOPTER'S FILE CARRIES NO HOUSE MASK, alone among the vehicles: in a
+   skirmish every player's flew in the same grey, whatever colour its owner wore. Its fin,
+   its tailplane, its engines' housings and its stub wings take the owner's colour here,
+   the texels their triangles cover, and Nod's in the campaign keeps the look it has. */
+static void evhc_own_paint(EvhcModel& V)
+{
+    const EbldModel& M = V.m;
+    V.paintW = V.paintH = 0;
+    V.paint.clear();
+    if (M.type != "HELI" || M.tex.empty() || M.set[EBS_INTACT].piece.empty()) return;
+    for (size_t t = 0; t < M.tex.size(); t++) if (M.tex[t].house) return;
+    /* |x| from, to; y from, to; z from, to, in the model's own units */
+    static const int BOXES = 4;
+    static const float BOX[BOXES][6] = {
+        {  0.0f,   8.0f, 146.0f, 372.0f, -723.0f, -551.0f },    /* the fin */
+        {  0.0f, 169.0f, 120.0f, 131.0f, -651.0f, -587.0f },    /* the tailplane */
+        { 66.0f, 212.0f, 138.0f, 154.0f,   72.0f,  183.0f },    /* the stub wings */
+        { 49.0f, 129.0f, 202.0f, 272.0f, -108.0f,   98.0f },    /* the engines' housings */
+    };
+    const EbldSet& S = M.set[EBS_INTACT];
+    const EbldPiece& hull = S.piece[0];
+    const int W = M.tex[0].w, H = M.tex[0].h;
+    std::vector<unsigned char> mask((size_t)W * H, 0);
+    int painted = 0;
+    for (int t = hull.tri0; t < hull.tri0 + hull.ntri; t++) {
+        const EbldTri& T = S.tri[(size_t)t];
+        if (T.tex != 0) continue;
+        bool in = false;
+        for (int b = 0; b < BOXES && !in; b++) {
+            in = true;
+            for (int k = 0; k < 3; k++) {
+                const EbldVert& v = T.v[k];
+                const float ax = fabsf(v.x);
+                in = in && ax >= BOX[b][0] && ax <= BOX[b][1] && v.y >= BOX[b][2] && v.y <= BOX[b][3]
+                     && v.z >= BOX[b][4] && v.z <= BOX[b][5];
+            }
+        }
+        if (!in) continue;
+        painted++;
+        /* the texels under the triangle, and the ring round it the filter reads */
+        float u[3], v[3];
+        for (int k = 0; k < 3; k++) { u[k] = T.v[k].u * W - 0.5f; v[k] = T.v[k].v * H - 0.5f; }
+        const float area = (u[1] - u[0]) * (v[2] - v[0]) - (u[2] - u[0]) * (v[1] - v[0]);
+        const int x0 = (int)floorf(std::min(u[0], std::min(u[1], u[2]))) - 1;
+        const int x1 = (int)ceilf(std::max(u[0], std::max(u[1], u[2]))) + 1;
+        const int y0 = (int)floorf(std::min(v[0], std::min(v[1], v[2]))) - 1;
+        const int y1 = (int)ceilf(std::max(v[0], std::max(v[1], v[2]))) + 1;
+        if (x1 - x0 > W || y1 - y0 > H) continue;
+        for (int y = y0; y <= y1; y++)
+            for (int x = x0; x <= x1; x++) {
+                bool on = true;
+                for (int k = 0; k < 3 && on; k++) {
+                    const int n = (k + 1) % 3;
+                    const float ex = u[n] - u[k], ey = v[n] - v[k];
+                    const float d = (ex * (y - v[k]) - ey * (x - u[k])) * (area < 0.0f ? -1.0f : 1.0f);
+                    on = d >= -1.0f * sqrtf(ex * ex + ey * ey);
+                }
+                if (on && x >= 0 && y >= 0 && x < W && y < H) mask[(size_t)y * W + x] = 255;
+            }
+    }
+    if (!painted) return;
+    V.paintW = W; V.paintH = H;
+    V.paint.swap(mask);
+}
+
 bool evhc_read_one(const char* path, EvhcModel& V)
 {
     FILE* f = fopen(path, "rb");
@@ -208,6 +273,7 @@ bool evhc_read_one(const char* path, EvhcModel& V)
         return false;
     }
     V.fileVer = (int)ver;
+    evhc_own_paint(V);
     m.path = path;
     m.fileSize = (long)b.size();
     m.flags = 0;
@@ -600,6 +666,22 @@ bool evhc_resident_some(EvhcModel& V, bool all, int limit)
             readOk = fread(&mask[0], 1, sz / 4, tf) == sz / 4;
         }
         if (!readOk || tex0 + t >= g_pack.tex.size()) { readOk = false; break; }
+        /* a painted model (evhc_own_paint), the standing one and its charred twin alike: the
+           file's look is the campaign's, and the painted parts in gold, the first colour,
+           are what every other is made from */
+        if (nod.empty() && !V.paint.empty() && T.w == V.paintW && T.h == V.paintH
+            && (T.role == 0 || T.role == 2)) {
+            nod = rgba;
+            mask = V.paint;
+            for (size_t q = 0; q < mask.size(); q++) {
+                if (!mask[q]) continue;
+                /* (the grey under the paint is darker than a painted part's own art) */
+                unsigned char px[4];
+                for (int c = 0; c < 3; c++) px[c] = (unsigned char)std::min(255, nod[q * 4 + c] * 8 / 5);
+                px[3] = nod[q * 4 + 3];
+                livery_recolour(px, mask[q], 0, &rgba[q * 4]);
+            }
+        }
         PackTex& pt = g_pack.tex[tex0 + t];
         /* RED ALERT'S SIDES ARE NOT TIBERIAN DAWN'S: the base slot is the Allies' light
            blue (livery_slot), so it takes the GDI look recoloured through the house mask

@@ -621,8 +621,11 @@ int strip_dimw_vehicle(const SimObject& o)
     if (g_raModule)
         return o.kind == K_VESSEL ? 0 : o.dimw;
     const int mi = mesh_for(o);
+    /* Not on the cartridge (the S.S.M. Launcher, the Visceroid): no length of its own to
+       read, but the engine has the 1995 one. Without a bar a selected one showed no health
+       at all. */
     if (mi < 0)
-        return 0;                         /* no model, no bar; do not guess a length */
+        return o.dimw;
     return cart_dimw_for_mesh(mi);
 }
 
@@ -641,7 +644,7 @@ std::vector<HBar> collect_health_bars(int fbw, int fbh)
             continue;                     /* trees and anims have no health bar */
         if (!visible(o))
             continue;
-        if (!hb_should_show(o.str, o.maxstr, is_selected(o) ? 1 : 0))
+        if (!hb_wanted(o))
             continue;
         /* No dimw means a brain older than the export. Draw nothing rather than invent
            a length: a guessed bar is worse than no bar. */
@@ -664,11 +667,16 @@ std::vector<HBar> collect_health_bars(int fbw, int fbh)
            quantises in 1/24-cell steps -- and there is NO Bound(1,..) minimum: at zero
            health the fill really is zero, unlike the 1995 game's one-pixel sliver. */
         const float L = (float)dimw / 24.0f;
-        const float F = (float)((int)((float)ratio / 256.0f * (float)dimw)) / 24.0f;
+        float F = (float)((int)((float)ratio / 256.0f * (float)dimw)) / 24.0f;
+        float T = L;
+        if (hb_bold()) {
+            T = std::max(L, o.kind == K_INFANTRY ? 0.85f : 1.1f);
+            F = T * std::min(1.0f, (float)ratio / 256.0f);
+        }
         HBar b;
         b.idx  = i;
-        b.x1   = o.wx - L * 0.5f;          /* the object's own left edge */
-        b.x0   = b.x1 - 16.0f / 256.0f;    /* 16 leptons wide            */
+        b.x1   = o.wx - L * 0.5f - hb_off();   /* the object's own left edge */
+        b.x0   = b.x1 - hb_width(o);
         b.z    = o.wz + overlay_zoff(o);   /* Class->vtbl[+0x1C]; 0 for non-buildings */
         /* AIRBORNE: the cartridge lifts the strip by Altitude*10 leptons for
            RTTI_AIRCRAFT (ROM 0x17645C). Registered in known-gap notes as owed since the
@@ -678,14 +686,48 @@ std::vector<HBar> collect_health_bars(int fbw, int fbh)
         b.yBot = terrain_y((b.x0 + b.x1) * 0.5f, b.z) + o.ylift + alt_lift(o);
         /* (shorter nearer in than the default zoom under Enhanced, hb_height_scale) */
         b.yFill = b.yBot + F * hscale;
-        b.yTop  = b.yBot + L * hscale;
+        b.yTop  = b.yBot + T * hscale;
         out.push_back(b);
     }
     return out;
 }
 
+static void hb_quad(float x0, float y0, float x1, float y1, float z)
+{
+    if (x1 <= x0 || y1 <= y0) return;
+    glVertex3f(x0, y0, z); glVertex3f(x1, y0, z); glVertex3f(x1, y1, z); glVertex3f(x0, y1, z);
+}
+
+/* Blocks on a dark plate. The one the health ends in is lit as far as it goes, so nothing
+   of the measure is lost. No two quads overlap: they lie in one plane and write depth. */
+static void hb_blocks(const HBar& b, unsigned ratio256, float ratio)
+{
+    float r = 0.28f, g = 1.0f, bl = 0.30f;                  /* hb_colour's thresholds */
+    if (ratio256 < 0x3F)      { r = 1.0f; g = 0.16f; bl = 0.10f; }
+    else if (ratio256 < 0x7F) { r = 1.0f; g = 0.86f; bl = 0.18f; }
+    /* the gaps are the same on every bar; a slim one's sides are thinner, to leave it colour */
+    const float L = b.yTop - b.yBot, k = hb_height_scale(), gap = 0.035f * k;
+    const float e = std::min(gap, (b.x1 - b.x0) * 0.2f);
+    const int   n = std::max(4, (int)(L / (HB_BLOCK * k) + 0.5f));
+    const float step = (L - gap) / (float)n, lit = std::min(1.0f, std::max(0.0f, ratio)) * (float)n;
+    glColor3f(0.02f, 0.02f, 0.02f);
+    hb_quad(b.x0, b.yBot, b.x0 + e, b.yTop, b.z);
+    hb_quad(b.x1 - e, b.yBot, b.x1, b.yTop, b.z);
+    for (int i = 0; i <= n; i++)
+        hb_quad(b.x0 + e, b.yBot + step * (float)i, b.x1 - e, b.yBot + step * (float)i + gap, b.z);
+    for (int i = 0; i < n; i++) {
+        const float y0 = b.yBot + step * (float)i + gap, y1 = b.yBot + step * (float)(i + 1);
+        const float ym = y0 + (y1 - y0) * std::min(1.0f, std::max(0.0f, lit - (float)i));
+        glColor3f(r, g, bl);
+        hb_quad(b.x0 + e, y0, b.x1 - e, ym, b.z);
+        glColor3f(0.05f + r * 0.17f, 0.05f + g * 0.17f, 0.05f + bl * 0.17f);
+        hb_quad(b.x0 + e, ym, b.x1 - e, y1, b.z);
+    }
+}
+
 void draw_health_bars(int fbw, int fbh)
 {
+    hb_hover_find(fbw, fbh);
     const std::vector<HBar> bars = collect_health_bars(fbw, fbh);
     if (bars.empty())
         return;
@@ -701,6 +743,10 @@ void draw_health_bars(int fbw, int fbh)
         const SimObject& o = g_objects[b.idx];
         float r, g, bl;
         hb_colour(hb_ratio256(o.str, o.maxstr), &r, &g, &bl);
+        if (hb_bold()) {
+            hb_blocks(b, hb_ratio256(o.str, o.maxstr), o.maxstr > 0 ? (float)o.str / (float)o.maxstr : 1.0f);
+            continue;
+        }
         if (b.yFill > b.yBot) {
             glColor3f(r, g, bl);
             glVertex3f(b.x0, b.yBot,  b.z);
@@ -763,7 +809,7 @@ std::vector<PipRow> collect_pip_rows(void)
            InfantryTypeClass never overrides Max_Pips, so drawing it would put a hollow
            bar beside every rifleman. -1 is a brain older than the export. */
         if (o.maxpips <= 0) continue;
-        if (!hb_should_show(o.str, o.maxstr, is_selected(o) ? 1 : 0)) continue;
+        if (!hb_wanted(o)) continue;
         if (o.dimw <= 0) continue;
         int dimw = o.dimw;
         /* (by the health bar's own rule, so the two strips stay together) */
@@ -779,7 +825,7 @@ std::vector<PipRow> collect_pip_rows(void)
         const float pitch = 48.0f / 256.0f;              /* *0x80097AF4, in cells    */
         PipRow r;
         r.idx   = i;
-        r.x1    = (o.wx - L * 0.5f) - 16.0f / 256.0f;    /* west of the health bar   */
+        r.x1    = (o.wx - L * 0.5f) - hb_off() - hb_width(o); /* west of the health bar   */
         r.x0    = r.x1 - 48.0f / 256.0f;                 /* the pip is 48 wide too   */
         r.z     = o.wz + overlay_zoff(o);  /* the same offset, from the same helper */
         /* Same altitude lift as the health bar, from the same helper, so the two strips

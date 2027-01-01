@@ -25,6 +25,7 @@
 #include <zlib.h>
 
 #include <SDL.h>
+#include "pad_input.h"  /* before anything below asks SDL for the pointer */
 #include <signal.h>   /* the crash-stage handler below */
 #define GL_SILENCE_DEPRECATION 1
 #include <OpenGL/gl.h>
@@ -58,7 +59,9 @@ void cnc_screen_viewport(int w, int h);
 #include "remaster_tex.h" /* and reading its terrain art, at runtime, never shipped */
 #include "remaster_inf.h" /* and its infantry sprites, on the same footing */
 #include "dosinf_dotable.h" /* the engine's own (Frame, Count, Jump) per action */
+#include "hdr_present.h" /* fx_post.h asks it for the headroom */
 #include "fx_post.h"
+#include "deck_mod.h"
 extern int g_gunGraphicsBeforeMatch;
 #include "fx_panel.h"
 #include "fullscreen.h"

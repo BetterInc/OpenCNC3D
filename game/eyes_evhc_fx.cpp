@@ -443,7 +443,7 @@ void evhc_draw_wrecks(int pass, bool fading)
     if (!fading) { evhc_draw_flights(pass); evhc_draw_ssml_flights(pass); }
     /* (`evhc 0` in a run takes the wrecks out of the picture with the models: --noevhc never
        makes one) */
-    if (g_evhcWreck.empty() || pass == MODE_SHADOW || !g_evhcOn) return;
+    if (g_evhcWreck.empty() || pass == MODE_SHADOW || !evhc_rule_now()) return;
     const bool aux = ebld_aux_pass();
     if (aux && fading) return;
     MeshArrayScope arrays(evhc_array_scope_enabled());
@@ -502,7 +502,7 @@ void evhc_draw_wrecks(int pass, bool fading)
    fading with the wreck, as the remastered buildings' glow does. */
 void evhc_draw_glow(void)
 {
-    if (g_evhcWreck.empty() || ebld_aux_pass() || !g_evhcOn) return;
+    if (g_evhcWreck.empty() || ebld_aux_pass() || !evhc_rule_now()) return;
     MeshArrayScope arrays(evhc_array_scope_enabled());
     const bool transientWas=g_meshTransientColor;
     g_meshTransientColor=mesh_perf_switch("OPENCNC3D_MESH_GLOW_DYNAMIC");
@@ -1164,9 +1164,34 @@ bool evhc_rocket_matrix(const float* a, const float* d, const float* anchor, flo
 
 int g_evhcSSMLTick = -1;
 
+/* the stretches of the model an unmoving launcher shows with `ammo` rounds left, as
+   [first, last) triangles; how many there are, or 0 for the whole of it */
+int evhc_ssml_still_parts(const EvhcModel& V, int ammo, size_t out[][2], int max)
+{
+    const size_t all = g_pack.mesh[V.m.mesh[EBM_INTACT]].tris.size();
+    std::vector<std::pair<size_t, size_t> > gone;
+    if (ammo < 0) return 0;
+    for (size_t pi = 0; pi < V.part.size(); pi++) {
+        const EvhcPart& part = V.part[pi];
+        if (part.kind != EVP_HINGE || part.driver != EVD_SSML_ROUND || ammo > part.side) continue;
+        const int* r = &V.m.rng[EBM_INTACT][part.piece * EBR];
+        if (r[EBR_B] > r[EBR_A]) gone.push_back(std::make_pair((size_t)r[EBR_A], (size_t)r[EBR_B]));
+    }
+    if (gone.empty()) return 0;
+    std::sort(gone.begin(), gone.end());
+    int n = 0;
+    size_t at = 0;
+    for (size_t i = 0; i <= gone.size() && n < max; i++) {
+        const size_t to = i < gone.size() ? gone[i].first : all;
+        if (to > at) { out[n][0] = at; out[n][1] = to; n++; }
+        if (i < gone.size()) at = gone[i].second;
+    }
+    return n;
+}
+
 const EvhcPart* evhc_ssml_part(const EvhcSsmlFlight& flight)
 {
-    if (!evhc_rule_now() || flight.model < 0 || flight.model >= (int)g_evhc.size())
+    if (!evhc_ssml_rule_now() || flight.model < 0 || flight.model >= (int)g_evhc.size())
         return NULL;
     const EvhcModel& model = g_evhc[flight.model];
     if (model.m.type != "MLRS" || !evhc_meshes_ok(model)
@@ -1234,17 +1259,18 @@ void evhc_ssml_tail_fx(const EvhcSsmlFlight& flight, const EvhcPart& part, int i
 
 void evhc_ssml_step(int frame)
 {
-    if (g_raModule || !evhc_rule_now() || frame < g_evhcSSMLTick) g_evhcSSML.clear();
+    if (g_raModule || !evhc_ssml_rule_now() || frame < g_evhcSSMLTick) g_evhcSSML.clear();
     g_evhcSSMLTick = frame;
-    if (g_raModule || !evhc_rule_now()) return;
+    if (g_raModule || !evhc_ssml_rule_now()) return;
     for (const EfxFire& fire : g_efxFiresNow) {
         if (efx_att_objkind(fire.kind) != K_UNIT || strcmp(fire.type, "MLRS") || strcmp(fire.bname, "MISSILE")) continue;
         g_evhcSSML.erase(fire.bullet);     /* the engine can reuse a projectile slot */
         for (const SimObject& o : g_objects) {
             if (o.kind != K_UNIT || o.id != fire.id || strcmp(o.type, fire.type)
                 || o.limbo || o.ammo < 0 || o.ammo > 1) continue;
-            const int m = evhc_for(o);
-            if (m < 0) break;
+            const bool still = evhc_ssml_stands_in();
+            const int m = still ? evhc_model_of(o.type) : evhc_for(o);
+            if (m < 0 || !evhc_meshes_ok(g_evhc[m])) break;
             const EvhcModel& V = g_evhc[m];
             for (size_t pi = 0; pi < V.part.size(); pi++) {
                 const EvhcPart& part = V.part[pi];
@@ -1254,12 +1280,15 @@ void evhc_ssml_step(int frame)
                 f.model = m; f.part = (int)pi; f.house = mesh_house(o); f.type = fire.btype;
                 f.launchTick = frame; f.lastLive = -1;
                 EvhcPose pose;
-                const auto unit = g_evhcUnit.find(smooth_key(o));
-                const EvhcUnit* U = unit == g_evhcUnit.end() ? NULL : &unit->second;
-                evhc_pose_of(V, o, U, pose);
                 std::vector<float> mats;
-                evhc_pose_all(V, pose, U, mats);
-                const float* M = &mats[pi * 12];
+                const float* M = NULL;             /* the model at rest */
+                if (!still) {
+                    const auto unit = g_evhcUnit.find(smooth_key(o));
+                    const EvhcUnit* U = unit == g_evhcUnit.end() ? NULL : &unit->second;
+                    evhc_pose_of(V, o, U, pose);
+                    evhc_pose_all(V, pose, U, mats);
+                    M = &mats[pi * 12];
+                }
                 float localNose[3];
                 for (int k = 0; k < 3; k++) localNose[k] = part.a[k] + part.a[k + 3] * part.a[6];
                 evhc_lamp_world(o, M, localNose, true, f.launchNose);
@@ -1322,7 +1351,7 @@ void evhc_ssml_step(int frame)
 
 void evhc_draw_ssml_flights(int pass)
 {
-    if (pass != MODE_OPAQUE || g_evhcSSML.empty() || !evhc_rule_now()) return;
+    if (pass != MODE_OPAQUE || g_evhcSSML.empty() || !evhc_ssml_rule_now()) return;
     MeshArrayScope arrays(evhc_array_scope_enabled());
     for (const auto& entry : g_evhcSSML) {
         const EvhcSsmlFlight& f = entry.second;

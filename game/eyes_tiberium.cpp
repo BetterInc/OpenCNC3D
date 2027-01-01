@@ -1946,6 +1946,57 @@ void draw_tiberium_solid(void)
     }
 }
 
+/* THE MARKS OUTSIDE THE PICTURE. Craters, scorch marks and aprons stay for a whole match,
+   and each one was worked out and sent to the card every frame wherever the camera stood: a
+   long match holds hundreds. Built from the matrices the pass is about to draw with, so it
+   is right for whatever picture that is. A mark is a ball round its cell's middle. */
+struct MarkCull {
+    float pl[5][4];                     /* left, right, bottom, top, behind the eye */
+    MarkCull()
+    {
+        float mv[16], pr[16], m[16];
+        glGetFloatv(GL_MODELVIEW_MATRIX, mv);
+        glGetFloatv(GL_PROJECTION_MATRIX, pr);
+        for (int c = 0; c < 4; c++)
+            for (int r = 0; r < 4; r++) {
+                m[c * 4 + r] = 0.0f;
+                for (int k = 0; k < 4; k++) m[c * 4 + r] += pr[k * 4 + r] * mv[c * 4 + k];
+            }
+        for (int c = 0; c < 4; c++) {
+            pl[0][c] = m[c * 4 + 3] + m[c * 4];
+            pl[1][c] = m[c * 4 + 3] - m[c * 4];
+            pl[2][c] = m[c * 4 + 3] + m[c * 4 + 1];
+            pl[3][c] = m[c * 4 + 3] - m[c * 4 + 1];
+            pl[4][c] = m[c * 4 + 3] + m[c * 4 + 2];
+        }
+        for (int i = 0; i < 5; i++) {
+            const float l = sqrtf(pl[i][0] * pl[i][0] + pl[i][1] * pl[i][1] + pl[i][2] * pl[i][2]);
+            if (l > 1e-12f) for (int c = 0; c < 4; c++) pl[i][c] /= l;
+        }
+    }
+    /* reach: how many cells past its own the mark is painted */
+    bool out(int cx, int cy, float reach) const
+    {
+        const float x = (float)cx + 0.5f, z = (float)cy + 0.5f;
+        const float y0 = terrain_cell_corner_y(cx, cy, cx, cy), y1 = terrain_cell_corner_y(cx, cy, cx + 1, cy + 1);
+        const float y = 0.5f * (y0 + y1);
+        /* the ground it lies on can stand higher or lower than its own middle */
+        const float r = 0.75f + 1.5f * reach + fabsf(y1 - y0) + 1.0f;
+        for (int i = 0; i < 5; i++)
+            if (pl[i][0] * x + pl[i][1] * y + pl[i][2] * z + pl[i][3] < -r) return true;
+        return false;
+    }
+};
+static int g_markCullOff = -1;          /* OPENCNC3D_MARKCULL=0 draws them all, the A/B */
+static bool mark_cull_on(void)
+{
+    if (g_markCullOff < 0) {
+        const char* e = getenv("OPENCNC3D_MARKCULL");
+        g_markCullOff = (e && !atoi(e)) ? 1 : 0;
+    }
+    return !g_markCullOff;
+}
+
 /* THE REMASTERED BUILDING APRONS, Enhanced only (bibenh_mod.h): every apron cell on the
    same four terrain corners and the same SW-NE split draw_smudges uses, with the same
    polygon offset in place of a lift, three times over. First the COVER pass: the painted
@@ -1956,12 +2007,12 @@ void draw_tiberium_solid(void)
    UNDER TIER 2 the same cells are drawn ONCE, through BIBENH_FS, which reads the ground
    under each pixel so the multiply cannot tint a road pink (bibenh_mod.h); the passes
    are Tier 1's answer and the fallback. */
-void bibenh_cells(const std::vector<SmudgeCell>& cells, int b, bool shaded, float du, float dv, int wc, int hc)
+void bibenh_cells(const std::vector<SmudgeCell>& cells, const MarkCull* cull, int b, bool shaded, float du, float dv, int wc, int hc)
 {
     for (size_t i = 0; i < cells.size(); i++) {
         const SmudgeCell& sc = cells[i];
         /* SmudgeType BIB1..3 are 12..14, and BIB1 is the 4-wide one */
-        if ((int)sc.type != 12 + b || !cell_shown(sc.x, sc.y))
+        if ((int)sc.type != 12 + b || !cell_shown(sc.x, sc.y) || (cull && cull->out(sc.x, sc.y, 0.0f)))
             continue;
         const int frame = (int)sc.data;
         const int col = frame % wc, row = frame / wc;
@@ -2050,6 +2101,8 @@ bool bibenh_rect(const std::vector<SmudgeCell>& cells, const GLint vp[4], int r[
 void draw_bibenh(const BibEnhTheater* be, const std::vector<SmudgeCell>& cells,
                         bool painted)
 {
+    const MarkCull markCull;
+    const MarkCull* const cull = mark_cull_on() ? &markCull : NULL;
     if (g_fx.bib_enh_strength <= 0.0f) return;
     /* Temperate aprons retain the substrate and honour the saved cover dial,
        as the accepted RA grass reference does. Only explicitly painted looks
@@ -2110,7 +2163,7 @@ void draw_bibenh(const BibEnhTheater* be, const std::vector<SmudgeCell>& cells,
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, A.cover);
             glBegin(GL_TRIANGLES);
-            bibenh_cells(cells, b, true, (float)g_beCell / (float)A.texw,
+            bibenh_cells(cells, cull, b, true, (float)g_beCell / (float)A.texw,
                          (float)g_beCell / (float)A.texh, A.wcells, A.hcells);
             glEnd();
         }
@@ -2133,7 +2186,7 @@ void draw_bibenh(const BibEnhTheater* be, const std::vector<SmudgeCell>& cells,
             const BibEnhApron& A = be->ap[b];
             glBindTexture(GL_TEXTURE_2D, cover ? A.cover : A.mult);
             glBegin(GL_TRIANGLES);
-            bibenh_cells(cells, b, cover, (float)g_beCell / (float)A.texw,
+            bibenh_cells(cells, cull, b, cover, (float)g_beCell / (float)A.texw,
                          (float)g_beCell / (float)A.texh, A.wcells, A.hcells);
             glEnd();
         }
@@ -2244,6 +2297,8 @@ void draw_decalenh(const DecalEnhTheater* de, const std::vector<SmudgeCell>& cel
     glDepthMask(GL_FALSE);
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     glEnable(GL_BLEND);
+    const MarkCull cull;
+    const bool culls = mark_cull_on();
 
     glBindTexture(GL_TEXTURE_2D, (snow && de->sootSnow) ? de->sootSnow : de->soot);
     glBlendFunc(GL_DST_COLOR, GL_SRC_COLOR);
@@ -2251,7 +2306,8 @@ void draw_decalenh(const DecalEnhTheater* de, const std::vector<SmudgeCell>& cel
     for (size_t i = 0; i < cells.size(); i++) {
         const SmudgeCell& sc = cells[i];
         if (!decalenh_has(de, sc.type, sc.data) || !(de->layers[sc.type] & DECALENH_SOOT)
-            || !cell_shown(sc.x, sc.y) || (cover && smudge_cell_covered(sc)))
+            || !cell_shown(sc.x, sc.y) || (culls && cull.out(sc.x, sc.y, (float)half))
+            || (cover && smudge_cell_covered(sc)))
             continue;
         g_deStat.cells++;
         const float sx = (float)(sc.data * sslot + g_deSootGutter);
@@ -2277,7 +2333,8 @@ void draw_decalenh(const DecalEnhTheater* de, const std::vector<SmudgeCell>& cel
     for (size_t i = 0; i < cells.size(); i++) {
         const SmudgeCell& sc = cells[i];
         if (!decalenh_has(de, sc.type, sc.data) || !(de->layers[sc.type] & DECALENH_BODY)
-            || !cell_shown(sc.x, sc.y) || (cover && smudge_cell_covered(sc)))
+            || !cell_shown(sc.x, sc.y) || (culls && cull.out(sc.x, sc.y, 0.0f))
+            || (cover && smudge_cell_covered(sc)))
             continue;
         if (!(de->layers[sc.type] & DECALENH_SOOT))
             g_deStat.cells++;
@@ -2394,10 +2451,12 @@ void draw_smudges(void)
        colour REPLACE and MODULATE were indistinguishable and this pass is no longer
        immune to whatever env the previous pass left bound. */
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    const MarkCull cull;
+    const bool culls = mark_cull_on();
     glBegin(GL_TRIANGLES);   /* the ground's own split; see the vertex block below */
     for (size_t i = 0; i < g_smudges.size(); i++) {
         const SmudgeCell& sc = g_smudges[i];
-        if (!cell_shown(sc.x, sc.y))
+        if (!cell_shown(sc.x, sc.y) || (culls && cull.out(sc.x, sc.y, 0.0f)))
             continue;
 
         const bool isBib = (sc.type >= 12);

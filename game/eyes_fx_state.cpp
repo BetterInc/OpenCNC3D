@@ -115,6 +115,7 @@ void fx_defaults(FxState* s)
        real rate and the picture may tear. On and adaptive (on while fast enough, off when
        a frame is late) stay one click away in Options, Advanced. */
     s->vsync = 0.0f;
+    s->hdr_look = 1.0f; s->hdr_white = 203.0f; s->hdr_peak = 1000.0f;
 
     /* ON, deliberately. Note this is a DEFAULT and not a contract with
        the measuring instruments: the smoothing it enables is still gated behind the live

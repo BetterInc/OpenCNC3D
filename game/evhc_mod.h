@@ -158,6 +158,10 @@ struct EvhcModel {
     std::vector<unsigned char> texUp;         /* per texture: on the card this pack */
     std::vector<unsigned char> texIntact;     /* per texture: the standing model uses it */
     bool intactUp, allUp;
+    /* THE OWNER'S PAINT for a model whose file carries none (evhc_own_paint): one byte a
+       texel of a base texture, empty for every other model */
+    int paintW, paintH;
+    std::vector<unsigned char> paint;
 };
 extern std::vector<EvhcModel> g_evhc;
 extern bool g_evhcLoaded;
@@ -1048,6 +1052,17 @@ struct EvhcSsmlFlight {
 extern std::map<int, EvhcSsmlFlight> g_evhcSSML;
 extern int g_evhcSSMLTick;
 static const int SSML_RAIL_BLEND = 4;
+
+/* UNDER N64 the launcher is this same model, whole and still (world_mesh_for), and its
+   rockets are the ones on its rails as well: there a small cartridge missile flew off while
+   both rounds stayed where they were. */
+static bool evhc_ssml_stands_in(void)
+{
+    return g_evhcOn && !g_fx.enabled && !g_fx.dos_classic && !g_raModule;
+}
+static bool evhc_ssml_rule_now(void) { return evhc_rule_now() || evhc_ssml_stands_in(); }
+
+int evhc_ssml_still_parts(const EvhcModel& V, int ammo, size_t out[][2], int max);
 
 const EvhcPart* evhc_ssml_part(const EvhcSsmlFlight& flight);
 

@@ -63,6 +63,12 @@ void terrain_surface_clear_draw(const std::vector<ClearBlendCell>& cells);
 
 const char* clear_blend_path(void);
 static bool clear_blend_requested(void) { return clear_blend_path()!=NULL; }
+/* Cells wholly under the shroud are left out (draw_clear_blend_td); 0 draws them, to compare. */
+static bool clear_blend_skip_dark(void)
+{
+    static const bool on = [](){ const char* e = getenv("OPENCNC3D_GROUND_SKIP_DARK"); return !(e && *e == '0'); }();
+    return on;
+}
 /* Set while the frame hook builds the clear ground's field ahead of a switch to Enhanced
    (gmw_prewarm): the draws below then stop once the field is made, outside any frame. */
 extern bool g_clearBlendPrepareOnly;

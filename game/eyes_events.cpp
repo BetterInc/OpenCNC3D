@@ -363,7 +363,9 @@ GAME_SPLIT_NOINLINE bool game_loop_event_filter(SDL_Window* const win, int& mous
                    right button chosen to drag is latched on its press, further down.
                (The Modern scheme changes no button: it changes what the right button's
                click does, and is handed to ui_rbtn_down and ui_lbtn_release there.)
-               FOUR THINGS ARE HELD BACK, each for its own reason:
+               FIVE THINGS ARE HELD BACK, each for its own reason:
+                 - a controller's click carries PAD_WHICH and always means the 1995 thing,
+                   since A and B are not a left and a right hand;
                  - a synthetic press carries AP_WHICH, so a scripted plan keeps the
                    buttons it asked for whatever a cfg lying in the folder has set;
                  - the pause dialog reads no button but the left one, so a swap there
@@ -382,7 +384,7 @@ GAME_SPLIT_NOINLINE bool game_loop_event_filter(SDL_Window* const win, int& mous
                reach this statement and the suite cannot turn into a function of a
                player's setting. */
             if ((e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) &&
-                e.button.which != AP_WHICH &&
+                e.button.which != AP_WHICH && e.button.which != PAD_WHICH &&
                 !g_optOpen && !g_editOn && !fxp_is_open()) {
                 if (fx_mouse_scheme(&g_fx) == FX_MOUSE_LEFTHANDED) {
                     if (e.button.button == SDL_BUTTON_LEFT)
@@ -1710,7 +1712,7 @@ GAME_SPLIT_NOINLINE void game_loop_ev_mousedown(const GameOpts* const o, bool& s
                            order in the press and it is the radar jump it always was.
                            The Modern scheme's left button never orders, so there it is
                            always the jump; its right button gives the radar order. */
-                        if (fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN
+                        if ((fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN && e.button.which != PAD_WHICH)
                             || !minimap_order(wx, wz)) {
                             g_camX = wx; g_camZ = wz;     /* radar jump */
                             camera_centre_on_map(dw, dh);
@@ -1779,8 +1781,8 @@ GAME_SPLIT_NOINLINE void game_loop_ev_mousedown(const GameOpts* const o, bool& s
                            take the right button for look and for the zone and waypoint
                            erases, and the editor owns its own camera. */
                         ui_rbtn_down((float)mc, (float)mr, dw, dh, &lpress, &g_bandOn,
-                                     fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN,
-                                     fx_grab_button(&g_fx) == FX_GRAB_RIGHT);
+                                     fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN && e.button.which != PAD_WHICH,
+                                     fx_grab_button(&g_fx) == FX_GRAB_RIGHT && e.button.which != PAD_WHICH);
                     }
                 }
 }
@@ -1989,7 +1991,7 @@ GAME_SPLIT_NOINLINE void game_loop_ev_mouseup(bool& lpress, bool& ldouble, int& 
                     }
                     ui_lbtn_release(bandC, bandR, (float)mc, (float)mr,
                                     dw, dh, g_bandOn, ldouble, SDL_GetModState(),
-                                    fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN);
+                                    fx_mouse_scheme(&g_fx) == FX_MOUSE_MODERN && e.button.which != PAD_WHICH);
                     lpress = false;
                     ldouble = false;
                     g_bandOn = false;

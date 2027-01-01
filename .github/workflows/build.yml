@@ -66,6 +66,7 @@ jobs:
             dist/linux/*.deb
             dist/linux/*.pkg.tar.*
             dist/linux/*.AppImage
+            dist/linux/*-steamdeck-bazzite.tar.gz
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -187,6 +188,16 @@ jobs:
           - name: macOS
             runner: macos-15-intel
             package: package-macOS
+          # The download for both, installed and played on the systems themselves: one is
+          # made of SteamOS packages, the other is what a handheld with Bazzite runs.
+          - name: Steam Deck
+            runner: ubuntu-24.04
+            package: package-debian-12
+            image: ghcr.io/steamdeckhomebrew/holo-base:latest
+          - name: Bazzite
+            runner: ubuntu-24.04
+            package: package-debian-12
+            image: ghcr.io/ublue-os/bazzite-deck:stable
     defaults:
       run:
         shell: bash
@@ -204,7 +215,7 @@ jobs:
           fail-on-cache-miss: true
 
       - name: Install the game (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && !matrix.image
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ./package/*.deb xvfb gdb libgl1-mesa-dri
@@ -232,7 +243,20 @@ jobs:
           ditto -x -k package/*.zip programs
           echo "OPENCNC3D_BIN=$(dirname "$PWD"/programs/*/cnc_eyes)" >> "$GITHUB_ENV"
 
+      - name: Install and play on ${{ matrix.name }}
+        if: matrix.image
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          # The image of Bazzite is large. These are not used here.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/share/swift
+          mkdir -p pictures
+          docker run --rm -v "$PWD:/src" --entrypoint /bin/sh "$IMAGE" \
+              -c 'chmod -R a+rwX /src/playdata &&
+                  /src/tools/linux/check-steamdeck.sh /src/package/*-steamdeck-bazzite.tar.gz /src/playdata /src/pictures'
+
       - name: Play
+        if: ${{ !matrix.image }}
         run: |
           export OPENCNC3D_DATA="$PWD/playdata"
           if command -v cygpath > /dev/null; then OPENCNC3D_DATA=$(cygpath -w "$OPENCNC3D_DATA"); fi

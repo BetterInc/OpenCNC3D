@@ -187,6 +187,7 @@ void vis_from_fx(DOPT_Visuals* v)
     if (v->dispmode < 0 || v->dispmode > DOPT_DISP_FULLSCREEN) v->dispmode = DOPT_DISP_BORDERLESS;
     vis_seed_res(v);
     v->vsync = vis_clampi(g_fx.vsync, 0, 2);
+    v->hdr   = hdr_offered() ? 1 + vis_clampi(g_fx.hdr_look, 0, 3) : 0;
     v->fps   = g_fx.show_stats ? 1 : 0;
 }
 
@@ -310,6 +311,46 @@ void vis_push_mode(void)
     cam_apply_option();
 }
 
+/* INTO AND OUT OF CLASSIC THE GROUND STAYS WHERE IT IS. The camera is one pair of numbers
+   for every mode, and the modes put it in different places: Classic in the middle of the
+   map it shows, which ends at the sidebar, the 3D ones in the middle of the window, at the
+   height of the ground there. The picture jumped by up to three cells each way. What is
+   under the middle of the window before the change is put back under it after; and a change
+   back with the view not moved in between puts back the very numbers it had, so going to
+   and fro at the edge of the map, where a view may have to give way, wanders nowhere. */
+struct ViewHold {
+    bool  had;
+    int   was;
+    float wx, wz, camX, camZ;
+    ViewHold() : had(false), was(fx_mode_of(&g_fx)), wx(0.0f), wz(0.0f), camX(g_camX), camZ(g_camZ)
+    {
+        if (g_gridW > 0 && g_gridH > 0 && g_fbW > 0 && g_fbH > 0)
+            had = screen_to_world(0.5f * (float)g_fbW, 0.5f * (float)g_fbH, g_fbW, g_fbH, &wx, &wz);
+    }
+    void keep(void) const
+    {
+        static int   backMode = -1, nowMode = -1;
+        static float backX, backZ, nowX, nowZ;
+        const int now = fx_mode_of(&g_fx);
+        if (!had || now == was || (now != FX_MODE_CLASSIC && was != FX_MODE_CLASSIC)) return;
+        const bool back = backMode >= 0 && nowMode == was && camX == nowX && camZ == nowZ
+                          && (backMode == FX_MODE_CLASSIC) == (now == FX_MODE_CLASSIC);
+        if (back) {
+            g_camX = backX; g_camZ = backZ;
+        } else {
+            /* (more than once, for the ground under the middle can stand at another height) */
+            for (int k = 0; k < 4; k++) {
+                float x, z;
+                if (!screen_to_world(0.5f * (float)g_fbW, 0.5f * (float)g_fbH, g_fbW, g_fbH, &x, &z)) break;
+                g_camX += wx - x; g_camZ += wz - z;
+            }
+        }
+        clamp_camera(g_fbW, g_fbH);
+        backMode = was; backX = camX; backZ = camZ;
+        nowMode = now; nowX = g_camX; nowZ = g_camZ;
+    }
+};
+
 /* THE VISUALS SCREEN'S WHOLE BLOCK, APPLIED.
  *
  *  EVERY MODE'S SETTINGS go into its own entry in FxState::mode_row, so a change made on
@@ -328,6 +369,7 @@ void vis_push_mode(void)
 void opt_apply_visuals(void* user, const DOPT_Visuals* v)
 {
     int m, r;
+    const ViewHold hold;
     (void)user;
     if (!v) return;
     const int mode = (g_gunGraphicsBeforeMatch < 0 && v->mode >= 0 && v->mode < DOPT_MODE_COUNT)
@@ -370,9 +412,11 @@ void opt_apply_visuals(void* user, const DOPT_Visuals* v)
 
     if(mode==FX_MODE_ENHANCED && g_fx.lighting_active>=0)fx_lighting_apply(&g_fx,g_fx.lighting_active);
     g_fx.vsync      = (float)v->vsync;
+    if (v->hdr) g_fx.hdr_look = (float)(v->hdr - 1);
     g_fx.show_stats = v->fps ? 1 : 0;
     vis_push_mode();
     opt_apply_display(v);
+    hold.keep();
     game_diagnostics_configuration();
 }
 
@@ -431,6 +475,9 @@ void opt_reset_visuals(void* user, DOPT_Visuals* v, int mode)
     d.res_w                 = g_fx.res_w;
     d.res_h                 = g_fx.res_h;
     d.vsync                 = g_fx.vsync;
+    d.hdr_look              = g_fx.hdr_look;
+    d.hdr_white             = g_fx.hdr_white;
+    d.hdr_peak              = g_fx.hdr_peak;
     d.show_stats            = g_fx.show_stats;
     d.enabled               = g_fx.enabled;
     d.dos_classic           = g_fx.dos_classic;
