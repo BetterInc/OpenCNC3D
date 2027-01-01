@@ -1,0 +1,29 @@
+name: Bazzite check
+on:
+  push:
+    branches: [ci-check]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  bazzite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: {name: package-debian-12, path: package, run-id: 53139436765, github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v8
+        with: {name: package-ubuntu-24.04, path: ubuntu, run-id: 53139436765, github-token: "${{ github.token }}"}
+      - run: |
+          sudo apt-get update; sudo apt-get install -y --no-install-recommends ./ubuntu/*.deb
+          mkdir -p playdata pictures
+          /usr/lib/opencnc3d/opencnc3d-launcher --install-module td --dir "$PWD/playdata" | tail -3
+          cd playdata; rm -rf ebld ambience evhc vfx3d einf terrainenh_* groundmask_* clearblend_* grassmask_* terrainmaterial_* terrainsurface_* mottle.pack
+      - run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/share/swift; df -h / | tail -1
+          sudo podman run --rm -v "$PWD:/src" --entrypoint /bin/sh ghcr.io/ublue-os/bazzite-deck:stable \
+              -c 'chmod -R a+rwX /src/playdata && /src/tools/linux/check-steamdeck.sh /src/package/*-steamdeck-bazzite.tar.gz /src/playdata /src/pictures'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: {name: pictures-Bazzite, path: pictures}
