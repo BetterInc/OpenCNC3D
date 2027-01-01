@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   linux:
-    name: Linux (${{ matrix.image }})
+    name: Linux (${{ matrix.name || matrix.image }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -33,6 +33,10 @@ jobs:
           - ubuntu:24.04
           - ubuntu:26.04
           - archlinux:latest
+        # This one job also makes the downloads that bring their own libraries.
+        include:
+          - image: debian:12
+            name: debian:12 + AppImage + Steam Deck + Bazzite
     steps:
       - uses: actions/checkout@v7
 
