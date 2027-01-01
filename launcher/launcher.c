@@ -75,6 +75,7 @@
 #include "lui.h"
 #include "lskin.h"
 #include "lkit.h"
+#include "lresume.h"
 #include "lsignal.h"
 #include "launcher_logos.h"
 #include "llogo.h"
@@ -910,8 +911,9 @@ static int l_game_argc;
  * update while it is still open.
  * ------------------------------------------------------------------------ */
 
-static int l_launch(const char *dir, const char *exe, const char *module,
-                    char *err, int errlen)
+/* `rest`: the movies and music still to come go on while it runs (lresume.h). */
+static int l_launch(const char *dir, const char *exe, const char *module, const char *manifest,
+                    int rest, char *err, int errlen)
 {
     char path[1200];
     int i;
@@ -968,6 +970,8 @@ static int l_launch(const char *dir, const char *exe, const char *module,
         return 0;
     }
     CloseHandle(pi.hThread);
+    if (rest)
+        lr_spawn(dir, manifest, (long)pi.dwProcessId);
     /* A GAME THAT CLOSES AS IT STARTS is caught here, not lost. The launcher's window is
      * already gone, so waiting a few seconds costs the player nothing; a game that dies
      * in that time (a DLL Windows cannot find, a graphics driver that refuses, a file an
@@ -1025,6 +1029,8 @@ static int l_launch(const char *dir, const char *exe, const char *module,
         for (i = 0; i < l_game_argc; i++)
             argv[1 + offset + i] = l_game_args[i];
         argv[1 + offset + l_game_argc] = NULL;
+        if (rest)
+            lr_spawn(dir, manifest, (long)getpid()); /* execv keeps the number */
         execv(path, argv);
     }
     /* execv only returns on failure. */
@@ -1335,6 +1341,16 @@ static int l_m_busy(L_App *a)
 {
     LM_Phase ph = l_m_phase(a);
     return SDL_AtomicGet(&a->module_phase) == 1 || a->m_running || ph == LM_FETCHING || ph == LM_CHECKING || ph == LM_REMOVING;
+}
+
+/* The movies and music are what is left and the game itself is in, so nobody has to sit
+ * and watch them arrive. */
+static int l_play_now(L_App *a)
+{
+    return a->m_running && !a->m_cancelling && a->media && l_m_phase(a) == LM_FETCHING
+           && !(a->i_job && a->i_stage < 3) && !(a->i_job && a->i_phase != LM_FETCHING)
+           && (a->mod_sel == 1 ? lmod_ra_present(a->dir, NULL, 0)
+                               : a->mod_sel == 0 && lmod_td_present(a->dir));
 }
 
 /* What the disk holds and what the record says, re-read whenever a screen opens or a
@@ -1877,7 +1893,8 @@ static void l_set_buttons(L_App *a)
             }
             a->btn[L_BTN_QUIT].label = "Quit";
         } else {
-            a->btn[L_BTN_PLAY].hidden = 1;
+            a->btn[L_BTN_PLAY].hidden = !l_play_now(a);
+            a->btn[L_BTN_PLAY].label = "Play now";
             a->btn[L_BTN_QUIT].label = "Cancel";
             a->btn[L_BTN_QUIT].disabled = a->m_cancelling;
         }
@@ -2095,6 +2112,7 @@ static void l_components_start(L_App *a)
 static void l_m_start(L_App *a)
 {
     char why[256];
+    lr_clear(a->dir); /* a new choice: this screen sees to it */
     if (a->component_active) { l_components_next(a); return; }
     if (a->view == L_VIEW_SETTINGS && a->settings_media) { l_components_start(a); return; }
     if (!a->media)
@@ -2804,6 +2822,8 @@ static void l_draw_media_run(L_App *a)
                       : failed ? "Retry carries on from where it stopped. Play without "
                                  "starts the game with no movies or music, and the gear "
                                  "adds them later."
+                      : l_play_now(a) ? "You do not have to wait. Play now starts the game, and the "
+                                        "rest arrives while you play."
                       : a->i_job ? "The game first, then the movies and music. Cancel keeps "
                                    "what has arrived, and the next try carries on from there."
                                  : "Cancel keeps what has arrived, and the next try carries on "
@@ -3016,7 +3036,8 @@ static void l_draw(L_App *a)
      * highlight is not sitting on a tile. */
     for (i = 0; i < L_BTN_COUNT; i++) {
         const LUI_Button *b = &a->btn[i];
-        if (i == L_BTN_PLAY && a->view == L_VIEW_SELF && ls_enabled())
+        if (i == L_BTN_PLAY && !b->hidden && ls_enabled() &&
+            (a->view == L_VIEW_SELF || (a->view == L_VIEW_MEDIA_RUN && l_play_now(a))))
             l_button_orange(b, a->pressed == i, a->hover_btn == i);
         else
             lui_control_draw(&a->surf, a->grad, a->f6, b, a->pressed == i, !a->on_mods && a->hot == i);
@@ -3213,7 +3234,12 @@ static void l_activate(L_App *a, int item)
                 a->quit = 1;
             } else if (item == L_BTN_QUIT)
                 a->quit = 1;
+        } else if (item == L_BTN_PLAY && l_play_now(a)) {
+            lr_mark(a->dir);
+            a->play_after = 1;
+            a->quit = 1;
         } else if (item == L_BTN_QUIT && a->m_running && a->media) {
+            lr_clear(a->dir);
             /* A first install stops whichever half is running: the package, or the
              * movies and music after it. */
             if (a->i_job && a->i_stage < 3)
@@ -4426,7 +4452,8 @@ int main(int argc, char **argv)
     if (play_now) {
         lu_destroy(a.up); /* the lock belongs to the launcher, never to the game */
         if (!l_launch(a.dir, a.mod_sel == 2 ? L_MOD3_GAME_EXE : a.mod_sel == 1 ? L_RA_GAME_EXE : L_GAME_EXE,
-                      a.mod_sel == 2 ? L_MOD3_DIR : a.mod_sel == 1 ? "ra3d" : NULL, err, sizeof err)) {
+                      a.mod_sel == 2 ? L_MOD3_DIR : a.mod_sel == 1 ? "ra3d" : NULL,
+                      manifest, lr_marked(a.dir), err, sizeof err)) {
             fprintf(stderr, "%s\n", err);
             return 1;
         }
@@ -4818,7 +4845,7 @@ int main(int argc, char **argv)
                                   a.mod_sel == 1 ? L_RA_GAME_EXE : L_GAME_EXE,
                                   a.play_after == 1 && a.mod_sel == 2 ? L_MOD3_DIR :
                                   a.play_after == 1 && a.mod_sel == 1 ? "ra3d" : NULL,
-                                  err, sizeof err)) {
+                                  a.media_manifest, a.play_after == 1 && lr_marked(a.dir), err, sizeof err)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OpenCNC3D", err, NULL);
         return 1;
     }

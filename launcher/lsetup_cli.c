@@ -17,6 +17,7 @@
 #include "lsetup_cli.h"
 #include "lmedia.h"
 #include "lmodule.h"
+#include "lresume.h"
 #include "lcfg.h"
 #include "lnet.h"
 #include "lupdate.h"
@@ -698,7 +699,7 @@ static int ls_uninstall(const char *dir, int keep_settings, const char *manifest
     static const char *const leftovers[] = {"opencnc3d-update.zip", "opencnc3d-update.zip.part",
                                             "opencnc3d-update.zip" LZ_PART, "opencnc3d-update.id" LZ_PART,
                                             NULL};
-    static const char *const records[] = {"opencnc3d-media.txt", "opencnc3d-media-td.txt",
+    static const char *const records[] = {"opencnc3d-media.txt", "opencnc3d-media-td.txt", "opencnc3d-media-resume.txt",
                                           "opencnc3d-media-ra.txt", "CHANGELOG.txt", "BUILD-ID.txt", NULL};
     static const char *const subs[] = {"", "ra3d/", NULL};
     LS_Names names;
@@ -805,6 +806,10 @@ int lsetup_cli_main(int argc, char **argv, int *handled)
     int uninstall = 0, keep_settings = 0;
 
     *handled = 0;
+    if (argc > 1 && !strcmp(argv[1], "--media-resume")) {
+        *handled = 1;
+        return lr_main(argc, argv);
+    }
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--"))
             break; /* everything after belongs to the game */

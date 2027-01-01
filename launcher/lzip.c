@@ -963,7 +963,7 @@ static int lz_reserved(const char *rel)
 {
     static const char *const own[] = {LZ_JOURNAL, LZ_DONE, "opencnc3d-update.zip",
                                       "opencnc3d-update.zip.part", ".opencnc3d-launcher.lock",
-                                      LZ_MEDIA_RECORD, "opencnc3d-media-td.txt", "opencnc3d-media-ra.txt",
+                                      LZ_MEDIA_RECORD, "opencnc3d-media-resume.txt", "opencnc3d-media-td.txt", "opencnc3d-media-ra.txt",
                                       "opencnc3d-language-td-de.txt", "opencnc3d-language-ra-de.txt",
                                       "opencnc3d-language-ra-fr.txt", NULL};
     const char *base = rel, *p;
