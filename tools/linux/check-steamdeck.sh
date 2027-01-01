@@ -39,7 +39,11 @@ V=$(cat "$H"/OpenCNC3D-*/programs/data-version)
 mkdir -p "$H/.local/share/OpenCNC3D" "$H/.local/share/Steam"
 echo "version $V" > "$H/.local/share/OpenCNC3D/opencnc3d-module-td.txt"
 chown -R player "$H"
-run() { su player -c "$1"; }
+# Not su: Bazzite wants a login session for that, and a container has none.
+run() {
+    setpriv --reuid player --regid player --init-groups \
+        env HOME="$H" USER=player LOGNAME=player sh -c "$1"
+}
 run "$H/OpenCNC3D-*/install.sh '$H/my games'"
 run "$H/OpenCNC3D-*/install.sh '$H/my games'" >/dev/null    # an update over an install
 B="$H/my games"
