@@ -1,6 +1,7 @@
 /* eyes_loop.cpp -- the game loop and shutdown.
    One part of the game view; eyes_internal.h declares what the parts share. */
 #include "eyes_internal.h"
+#include "frame_limit.h"
 
 GAME_SPLIT_NOINLINE void game_loop_camera_input(SDL_Window* const win, int& tick_count,
         int& mouseC, int& mouseR, bool& edgeArmed, int& dw, int& dh, const float& mscaleX,
@@ -901,6 +902,7 @@ int game_loop(SDL_Window* win, const GameOpts* o)
         perf_trace_end_frame(win,dw,dh,tick_count,paused,g_optOpen,holds_world,g_objects.size());
         startup_trace_frame_completed(win, g_objects.size(), g_engineFrame, g_simTicks, dw, dh);
         frame_count++;
+        frame_limit_wait(win, (int)(g_fx.fps_limit + 0.5f));
 
         /* --run is a harness bound, not a player. It must not be able to cut the
            announcement short and throw the verdict away; the dwell is 3 s at most. */

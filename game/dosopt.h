@@ -1159,6 +1159,8 @@ typedef struct
     int bars;                       /* health bars: HB_MODE_* of shroud_mod.h     */
     int quiet;                      /* 1 = units are silent on a route's later legs */
     int large;                      /* 1 = Classic shows as much map as the others  */
+    int help;                       /* 1 = the pointer raises explanations          */
+    int fps;                        /* the frame rate limit, a dopt_fps_of step      */
 } DOPT_Gameplay;
 #define DOPT_PIC_TOP 10
 #define DOPT_PIC_MID 5
@@ -1619,8 +1621,13 @@ enum { DOPT_ES_SPEED = 0, DOPT_ES_SCROLL, DOPT_ES_MUSIC, DOPT_ES_SOUND, DOPT_ES_
        DOPT_ES_AMBIENCE, DOPT_ES_SCROLLPUSH, DOPT_ES_SCROLLGRAB,
        /* from here on in DOPT_Gameplay */
        DOPT_ES_BRIGHT, DOPT_ES_CONTRAST, DOPT_ES_COLOUR, DOPT_ES_BARS, DOPT_ES_QUIET, DOPT_ES_LARGE,
+       DOPT_ES_HELP, DOPT_ES_FPS,
        DOPT_ES_COUNT };
 int  dopt_enh_setting_max(int which);
+/* The frame rate limit's slider: the frames a second of a step (0, no limit), and the step
+   nearest to a number of frames. */
+int  dopt_fps_of(int step);
+int  dopt_fps_step(int fps);
 /* "Normal", "Fast" ...: a game speed setting's name */
 const char *dopt_speed_name(int speed);
 int  dopt_enh_setting_value(DOPT_State *st, int which);

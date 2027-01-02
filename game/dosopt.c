@@ -12,6 +12,7 @@
 
 #include "dosopt.h"
 
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <ctype.h>
@@ -3327,6 +3328,8 @@ void dopt_gameplay_defaults(DOPT_Gameplay *g)
     g->bars = 1;      /* selected only, as in 1995 */
     g->quiet = 1;
     g->large = 1;
+    g->help = 1;
+    g->fps = 0;
 }
 
 void dopt_set_gameplay(DOPT_State *st, const DOPT_Gameplay *g)
@@ -3843,8 +3846,25 @@ static int *dopt_enh_setting_slot(DOPT_State *st, int which)
     case DOPT_ES_BARS:     return &st->gp.bars;
     case DOPT_ES_QUIET:    return &st->gp.quiet;
     case DOPT_ES_LARGE:    return &st->gp.large;
+    case DOPT_ES_HELP:     return &st->gp.help;
+    case DOPT_ES_FPS:      return &st->gp.fps;
     default:               return 0;
     }
+}
+/* The usual rates of screens, and steps between them for a laptop that should stay cool. */
+static const int dopt_fps_list[] = { 0, 30, 40, 50, 60, 75, 90, 100, 120, 144, 165, 180, 200, 240, 300, 360 };
+#define DOPT_FPS_STEPS ((int)(sizeof dopt_fps_list / sizeof dopt_fps_list[0]))
+int dopt_fps_of(int step)
+{
+    return step > 0 && step < DOPT_FPS_STEPS ? dopt_fps_list[step] : 0;
+}
+int dopt_fps_step(int fps)
+{
+    int i, best = 1;
+    if (fps <= 0) return 0;
+    for (i = 2; i < DOPT_FPS_STEPS; i++)
+        if (abs(dopt_fps_list[i] - fps) < abs(dopt_fps_list[best] - fps)) best = i;
+    return best;
 }
 int dopt_enh_setting_max(int which)
 {
@@ -3852,7 +3872,8 @@ int dopt_enh_setting_max(int which)
     if (which == DOPT_ES_BRIGHT || which == DOPT_ES_CONTRAST || which == DOPT_ES_COLOUR)
         return DOPT_PIC_TOP;
     if (which == DOPT_ES_BARS) return 3;
-    if (which == DOPT_ES_QUIET || which == DOPT_ES_LARGE) return 1;
+    if (which == DOPT_ES_QUIET || which == DOPT_ES_LARGE || which == DOPT_ES_HELP) return 1;
+    if (which == DOPT_ES_FPS) return DOPT_FPS_STEPS - 1;
     if (which == DOPT_ES_SCROLL || which == DOPT_ES_SCROLLPUSH || which == DOPT_ES_SCROLLGRAB)
         return DOPT_MAX_SCROLL_EXT - 1;
     return DOPT_VOL_TOP;

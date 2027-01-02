@@ -23,6 +23,8 @@ int em_available(void);
 /* Draw Red Alert's Enhanced kit (ra3d/enhanced-menu.pack) instead of Tiberian Dawn's, with
    this version line on the main menu and this legal notice under it. Once per process,
    before the first screen. */
+/* Whether resting the pointer on a setting explains it (enhanced_menu_help.h). */
+void em_set_hover_help(int on);
 void em_set_red_alert(const char *version, const char *legal);
 int em_red_alert(void);
 /* The side of the Red Alert mission being played (0 Allied, 1 Soviet): its briefing paper. */

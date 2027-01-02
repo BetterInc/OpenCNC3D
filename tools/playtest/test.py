@@ -177,6 +177,33 @@ def scrolling():
               all(abs(a - b) < .1 * b for other in v for a, b in zip(other, v[0])), v)
 
 
+def explanations():
+    """The pointer on the power meter gives the numbers, on something to build what it is for."""
+    w, h = 1280, 720
+    mcp.start_mission('SCG05EA', (w, h))
+    mcp.verbs('tick 2\npowerforce 200 250')
+    for mode, name in ((0, 'Classic'), (1, 'N64'), (2, 'Enhanced')):
+        mcp.verbs('gfxmode %d' % mode)
+        spots = [(x, y) for x in range(w - 270, w - 4, 8) for y in range(h // 2, h - 60, 50)]
+        text = ''
+        for i in range(0, len(spots), 40):      # one answer has room for about this many
+            text += mcp.verbs('\n'.join('sbhit %d %d' % q for q in spots[i:i + 40]))[0] + '\n'
+        hits = {}
+        for x, y, what in re.findall(r'^SBHIT\|(\d+),(\d+)\|(\w+)', text, re.M):
+            hits.setdefault(what, (int(x), int(y)))
+        check('%s: the sidebar has a power meter' % name, 'meter' in hits, hits)
+        out = mcp.verbs('cursor %d %d\nsbtip' % hits.get('meter', (0, 0)))[0]
+        check('%s: the power meter gives its numbers' % name, 'Made: 200/Used: 250/Short: 50' in out, out)
+        if 'locked' in hits:
+            out = mcp.verbs('cursor %d %d\nsbtip' % hits['locked'])[0]
+            check('%s: a building says what it is for' % name, 'SBTIPHELP|' in out, out)
+            out = mcp.verbs('gfx hover_help 0\nsbtip\ngfx hover_help 1')[0]
+            check('%s: the explanations can be switched off' % name,
+                  'SBTIPHELP|' not in out and 'name=-' not in out, out)
+    check('Enhanced shows things that cannot be built yet', 'locked' in hits, hits)
+    mcp.stop()
+
+
 def launcher():
     """A new player has the unpacked programs and an empty folder of their own."""
     programs, data = mcp.find_programs(), mcp.find_data('td')
@@ -227,7 +254,7 @@ def launcher():
 
 
 def main():
-    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller, wasd, wishes, scrolling]
+    steps = [menu, lambda: mission('SCG01EA'), lambda: mission('SCB01EA'), controller, wasd, wishes, scrolling, explanations]
     if os.environ.get('CI'):
         steps.append(launcher)
     for step in steps:

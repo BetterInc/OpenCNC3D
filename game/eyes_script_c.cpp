@@ -631,7 +631,7 @@ SCRIPT_VERB_NOINLINE bool script_verbs_20_mottledump(SCRIPT_VERB_PARAMS)
             static const char* NM[] = { "none", "item", "up", "down",
                                         "repair", "sell", "map", "radar",
                                         "options", "sidebar", "credits", "database",
-                                        "power", "category", "locked" };
+                                        "power", "category", "locked", "meter" };
             const int n = (int)(sizeof NM / sizeof NM[0]);
             printf("SBHIT|%.0f,%.0f|%s|column=%d|slot=%d|rows=%d\n", c, r,
                    ((int)h >= 0 && (int)h < n) ? NM[(int)h] : "?", col, slot,

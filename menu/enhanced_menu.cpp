@@ -30,6 +30,7 @@ extern "C" {
 #include <vector>
 #include "enhanced_menu_cursor.h"
 #include "fx_input.h"
+#include "enhanced_menu_help.h"
 
 namespace {
 /* fixed: one of the kit's own pictures, loaded once and never changed after; a picture
@@ -310,6 +311,33 @@ void paint_icon(const Seat &q,bool hover,bool down){
  else text(fitted(q.sourceLabel,q.w-12),q.x+q.w/2,q.y+q.h/2-8,MUTED,true);
  if(hover||q.active){const unsigned c=q.disabled?MUTED:ACCENT;rect(q.x-4,q.y-4,q.w+8,2,c);rect(q.x-4,q.y+q.h+2,q.w+8,2,c);rect(q.x-4,q.y-4,2,q.h+8,c);rect(q.x+q.w+2,q.y-4,2,q.h+8,c);}
 }
+/* THE EXPLANATION beside whatever the pointer rests on. Greyed controls have theirs too:
+   they are the ones a player wonders about. It waits a moment, so a pointer on its way
+   somewhere else raises nothing, and it stands clear of a list that is open. */
+bool hover_help=true;
+Uint32 help_wait=500;
+void help_box(){
+ static std::string over;static Uint32 since=0;
+ const char *found=nullptr;const Seat *at=nullptr;
+ if(hover_help&&v.held<0&&v.drag<0&&(v.kind==OPT||v.kind==LOBBY))
+  for(int n=int(v.seats.size())-1;n>=0&&!at;n--){const Seat &q=v.seats[n];
+   if(v.popupFirst>=0&&n<v.popupFirst)break;
+   if(v.mousex>=q.x&&v.mousey>=q.y&&v.mousex<q.x+q.w&&v.mousey<q.y+q.h)at=&q;}
+ if(at&&at->kind!=ROW)found=v.kind==OPT?menu_help(SETTINGS_HELP,int(sizeof SETTINGS_HELP/sizeof SETTINGS_HELP[0]),at->sourceLabel)
+  :menu_help(LOBBY_HELP,int(sizeof LOBBY_HELP/sizeof LOBBY_HELP[0]),at->sourceLabel);
+ if(!found){over.clear();return;}
+ if(over!=found){over=found;since=SDL_GetTicks();}
+ if(SDL_GetTicks()-since<help_wait)return;
+ const bool list=v.popupFirst>=0;const int room=list?v.w-38-(v.popupX+v.popupW+8):0;
+ const int w=list&&room>=200?std::min(424,room):424;
+ const auto lines=wrapped(localized(found),w-32);const int h=int(lines.size())*22+20;
+ int x=std::max(20,std::min(at->x,v.w-20-w)),y=at->y+at->h+6;
+ if(list&&room>=200){x=v.popupX+v.popupW+8;y=at->y;}
+ else if(y+h>v.h-20)y=at->y-h-6;
+ y=std::max(20,std::min(y,v.h-20-h));
+ well("",x,y,w,h,true);rect(x+2,y+2,w-4,1,ACCENT);
+ for(int i=0;i<int(lines.size());i++)text(lines[i],x+16,y+12+i*22,TEXT);
+}
 void paint(){
  for(int n=0;n<int(v.seats.size());n++){
   if(n==v.popupFirst)well("",v.popupX,v.popupY,v.popupW,v.popupH,true);
@@ -336,6 +364,7 @@ void paint(){
   if(q.action==DROP)for(int i=0;i<5;i++)rect(q.x+q.w-27+i,q.y+17+i,9-2*i,1,col);
  }
  if(!v.popupHint.empty())text(v.popupHint,v.popupX+16,v.popupY+v.popupH-26,MUTED);
+ help_box();
 }
 int hit(int x,int y){
  for(int i=int(v.seats.size())-1;i>=0;i--){
@@ -663,6 +692,7 @@ extern "C" int em_write_shot(const char *path,int width,int height){
  if(!load()||!v.w)return 0;em_draw(width,height,1);std::vector<unsigned char> data(width*height*4),top(data.size());glReadBuffer(GL_BACK);glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,data.data());for(int y=0;y<height;y++)memcpy(&top[y*width*4],&data[(height-1-y)*width*4],width*4);return png_write_rgba(path,top.data(),width,height);
 }
 extern "C" void em_reset(void){v=View();option_title=false;sound_hover.clear();}
+extern "C" void em_set_hover_help(int on){hover_help=on!=0;}
 extern "C" void em_layout_pass(int on){layout_only=on!=0;}
 extern "C" unsigned em_raster_count(void){return em_rasters_n;}
 extern "C" unsigned em_upload_count(void){return em_uploads_n;}
@@ -718,7 +748,7 @@ void optreset(){Seat &q=add(-1,"Reset to Defaults",38,v.h-86,292);q.action=RESET
 bool scrollsetting(int which){return which==DOPT_ES_SCROLL||which==DOPT_ES_SCROLLPUSH||which==DOPT_ES_SCROLLGRAB;}
 std::string setvalue(int which,int value,int max,bool percent){
  static const char *const barnames[4]={"Off","Selected","Selected and damaged","Always"};
- return percent?std::to_string(value*100/max)+"%":which==DOPT_ES_SPEED?dopt_speed_name(value):which==DOPT_ES_BARS?barnames[value&3]:which>=DOPT_ES_BRIGHT?(value==DOPT_PIC_MID?"Normal":(value>DOPT_PIC_MID?"+":"")+std::to_string(value-DOPT_PIC_MID)):scrollsetting(which)?(value==3?"Normal":std::to_string(value+1)):value==4?"Normal":std::to_string(value+1);
+ return percent?std::to_string(value*100/max)+"%":which==DOPT_ES_SPEED?dopt_speed_name(value):which==DOPT_ES_FPS?(value?std::to_string(dopt_fps_of(value)):"Off"):which==DOPT_ES_BARS?barnames[value&3]:which>=DOPT_ES_BRIGHT?(value==DOPT_PIC_MID?"Normal":(value>DOPT_PIC_MID?"+":"")+std::to_string(value-DOPT_PIC_MID)):scrollsetting(which)?(value==3?"Normal":std::to_string(value+1)):value==4?"Normal":std::to_string(value+1);
 }
 void setrange(DOPT_State *st,int which,const char *label,int x,int y,int w,bool percent){
  const int value=dopt_enh_setting_value(st,which),max=dopt_enh_setting_max(which);
@@ -840,8 +870,9 @@ void visuals(DOPT_State *st){
   well("DISPLAY",38,160,460,358-shrink);well("GRAPHICS MODE",518,160,460,96);well("PICTURE",518,264,460,254-shrink);
   int dispitems[]={DOPT_VE_FULLSCREEN,DOPT_VE_WINDOWED,DOPT_VE_BORDERLESS};const char *disps[]={"Fullscreen","Windowed","Borderless"};int dispvalues[]={2,0,1};
   for(int i=0;i<3;i++){Seat &q=opt(st,dispitems[i],disps[i],54+i*144,208,140);q.action=OPTITEM;q.active=st->vis.dispmode==dispvalues[i];}
-  optdrop(st,DOPT_VE_RESOLUTION,56,v.compact?272:294);optcheck(st,DOPT_VE_VSYNC,56,v.compact?330:356);optcheck(st,DOPT_VE_FPS,56,v.compact?382:408);
-  if(st->vis.drawable_w>0&&st->vis.drawable_h>0)text("Current: "+std::to_string(st->vis.drawable_w)+" X "+std::to_string(st->vis.drawable_h),56,v.compact?426:476,MUTED);
+  optdrop(st,DOPT_VE_RESOLUTION,56,v.compact?272:294);optcheck(st,DOPT_VE_VSYNC,56,v.compact?314:344);optcheck(st,DOPT_VE_FPS,56,v.compact?350:384);
+  setrow(st,DOPT_ES_FPS,"Frame limit",56,v.compact?387:426,424);
+  if(st->vis.drawable_w>0&&st->vis.drawable_h>0)text("Current: "+std::to_string(st->vis.drawable_w)+" X "+std::to_string(st->vis.drawable_h),56,v.compact?424:476,MUTED);
   for(int i=0;i<3;i++){Seat &q=add(-1,modes[i],534+i*144,208,140);q.action=MODE;q.arg=i;q.active=st->vis.mode==i;q.disabled=i==1&&st->n64_unavailable;}
   /* the three sliders hold in every mode (game/eyes_picture.cpp) */
   const int py=v.compact?302:314,pd=v.compact?35:50;
@@ -863,7 +894,7 @@ void visuals(DOPT_State *st){
   optcheck(st,DOPT_VE_GAMMA,536,366);
  }else if(v.section==3){
   well("INTERFACE",38,160,460,358-shrink);well("CAMERA AND HEALTH BARS",518,160,460,358-shrink);
-  optcheck(st,DOPT_VE_NEWHUD,56,210);optcheck(st,DOPT_VE_SMOOTH,56,262);optdrop(st,DOPT_VE_UISCALE,56,362);optdrop(st,DOPT_VE_PERSPECTIVE,536,244);
+  optcheck(st,DOPT_VE_NEWHUD,56,206);optcheck(st,DOPT_VE_SMOOTH,56,248);setcheck(st,DOPT_ES_HELP,"Explanations",56,290);optdrop(st,DOPT_VE_UISCALE,56,362);optdrop(st,DOPT_VE_PERSPECTIVE,536,244);
   text("Classic: top-down view",536,v.compact?296:306,MUTED);text("Isometric: angled view",536,v.compact?322:334,MUTED);
   setrange(st,DOPT_ES_BARS,"Health bars",536,v.compact?394:420,424,false);
   setcheck(st,DOPT_ES_LARGE,"Larger view in Classic",56,v.compact?404:420);
@@ -1049,7 +1080,8 @@ extern "C" int em_opt_release(DOPT_State *st,int x,int y){
    const int *w=v.section==5?game:sound,n=4;for(int k=0;k<n;k++)dopt_enh_setting(st,w[k],dopt_enh_setting_value(&d,w[k]));}
   else{DOPT_Gameplay d;dopt_gameplay_defaults(&d);dopt_enh_action(st,DOPT_A_RESET);
    dopt_enh_setting(st,DOPT_ES_BRIGHT,d.bright);dopt_enh_setting(st,DOPT_ES_CONTRAST,d.contrast);
-   dopt_enh_setting(st,DOPT_ES_COLOUR,d.colour);dopt_enh_setting(st,DOPT_ES_BARS,d.bars);dopt_enh_setting(st,DOPT_ES_LARGE,d.large);}
+   dopt_enh_setting(st,DOPT_ES_COLOUR,d.colour);dopt_enh_setting(st,DOPT_ES_BARS,d.bars);dopt_enh_setting(st,DOPT_ES_LARGE,d.large);
+   dopt_enh_setting(st,DOPT_ES_HELP,d.help);dopt_enh_setting(st,DOPT_ES_FPS,d.fps);}
   return 0;
  case MODE:dopt_enh_mode(st,q.arg);v.drop=-1;return 0;
  case DROP:v.drop=v.drop==q.arg?-1:q.arg;v.popupChoice=-1;st->texdrop=v.drop;st->restop=0;return 0;
