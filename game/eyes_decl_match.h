@@ -154,6 +154,8 @@ static void gp_from_fx(DOPT_Gameplay* g)
     g->bars     = (int)(g_fx.hb_mode + 0.5f);
     g->quiet    = g_fx.quiet_queue ? 1 : 0;
     g->large    = g_fx.classic_large ? 1 : 0;
+    g->help     = g_fx.hover_help ? 1 : 0;
+    g->fps      = dopt_fps_step((int)(g_fx.fps_limit + 0.5f));
 }
 
 void opt_apply_gameplay(void* user, const DOPT_Gameplay* g);

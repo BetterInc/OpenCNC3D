@@ -2,6 +2,7 @@
    One part of the game view; eyes_internal.h declares what the parts share. */
 #include "eyes_internal.h"
 #include "ra_language_names.h"
+#include "unit_help.h"
 
 /* ---------- ra_hud_pixels.h ---------- */
 
@@ -66,6 +67,7 @@ unsigned char g_tipRGBA[SBTIP_W * SBTIP_H * 4];
 GLuint g_tipTex = 0;
 char g_tipName[64] = {0};
 char g_tipRequires[160]={0};
+char g_tipHelp[256]={0};
 int  g_tipCost = -1;
 int   g_tipDrawW = 0, g_tipDrawH = 0;
 float g_tipDrawZoom = 0.0f;
@@ -95,7 +97,9 @@ const char* sb_title_for(const char* asset)
             const char* t = lang_txt(DOSNAMES[i].txt);
             return t && *t ? t : DOSNAMES[i].title;
         }
-    return 0;
+    /* the special weapons, which neither game's table names */
+    const UnitHelp* h = unit_help(asset, g_sbRa);
+    return h ? h->title : 0;
 }
 
 /* -> the asset key for whatever the pointer is over, and its cost through *cost.
@@ -189,17 +193,41 @@ void sb_factory_need(int category, const char* required, std::string& need)
     need = std::string(t ? t : name) + (need.empty() ? "" : ", ") + need;
 }
 
+/* What a thing does, under its name, and a building's power. */
+static void sb_tip_explain(const char* asset, const SbEntry* e)
+{
+    char power[48] = "";
+    if (!g_fx.hover_help) return;
+    if (e && e->type == BUILDING_TYPE && e->power)
+        snprintf(power, sizeof power, e->power > 0 ? "Gives %d power\n" : "Uses %d power\n", abs(e->power));
+    const UnitHelp* h = unit_help(asset, g_sbRa);
+    snprintf(g_tipHelp, sizeof g_tipHelp, "%s%s", power, h ? h->text : "");
+}
+
+/* THE POWER METER'S NUMBERS, the ones the engine compares. */
+static bool sb_tip_meter(void)
+{
+    const int made = g_sbState.powerProduced, used = g_sbState.powerDrained;
+    if (!g_sbState.valid) return false;
+    snprintf(g_tipName, sizeof g_tipName, "Power");
+    snprintf(g_tipHelp, sizeof g_tipHelp, used > made ? "Made: %d\nUsed: %d\nShort: %d" : "Made: %d\nUsed: %d\nLeft: %d",
+             made, used, abs(made - used));
+    return true;
+}
+
 /* Resolve only, no drawing, so the sbtip verb can report the truth right after a cursor
    move with no shot in between -- the same split sbstate already makes at :2549. */
 bool sb_tip_resolve(void)
 {
-    g_tipName[0] = 0; g_tipRequires[0]=0; g_tipCost = -1;
+    g_tipName[0] = 0; g_tipRequires[0]=0; g_tipHelp[0]=0; g_tipCost = -1;
+    if (g_sbTips && g_sbHover == SBH_METER) return sb_tip_meter();
     if(g_sbTips&&eh_enabled()&&(g_sbHover==SBH_LOCKED||g_sbHover==SBH_POWER||g_sbHover==SBH_CATEGORY)){
         if(g_sbHover==SBH_POWER){snprintf(g_tipName,sizeof g_tipName,"SWITCH BUILDING POWER");return true;}
         if(g_sbHover==SBH_CATEGORY){static const char *n[]={"STRUCTURES","INFANTRY","VEHICLES","AIRCRAFT","SHIPS"};if(g_sbHoverCol>=0&&g_sbHoverCol<(g_sbRa?5:4))snprintf(g_tipName,sizeof g_tipName,"%s",n[g_sbHoverCol]);return g_tipName[0]!=0;}
         const EH_Display *d=eh_display(g_sbHoverCol,g_sbHoverSlot);if(!d)return false;
         const char *title=sb_title_for(d->name);snprintf(g_tipName,sizeof g_tipName,"%s",title?title:d->name);
         g_tipCost=d->catalog?d->catalog->cost:-1;
+        sb_tip_explain(sb_art_name(d->name),0);
         std::string need;
         if(d->catalog){
             char buf[128];snprintf(buf,sizeof buf,"%s",d->catalog->required);
@@ -226,6 +254,7 @@ bool sb_tip_resolve(void)
     if (!title) return false;
     snprintf(g_tipName, sizeof g_tipName, "%s", title);
     g_tipCost = cost;
+    sb_tip_explain(asset, g_sbHover == SBH_ITEM ? &g_sbState.entry[sb_display_index(g_sbHoverCol,g_sbHoverSlot)] : 0);
     return true;
 }
 
@@ -256,6 +285,25 @@ void sb_draw_tooltip(int fbw, int fbh)
             word=strtok(NULL," ");}
         if(!line.empty())requirements.push_back(line);
     }
+    /* the explanation goes between the price and what is still required, in white */
+    std::vector<std::string> help;
+    for (const char* p = g_tipHelp; *p; ) {
+        const char* end = strchr(p, '\n');
+        std::string word, line, rest(p, end ? (size_t)(end - p) : strlen(p));
+        rest += ' ';
+        for (char ch : rest) {
+            if (ch != ' ') { word += ch; continue; }
+            if (word.empty()) continue;
+            const std::string next = line.empty() ? word : line + " " + word;
+            if (!line.empty() && db_string_width(f, next.c_str(), DB_FONT6_XSPACING) > SBTIP_HELP_W) { help.push_back(line); line = word; }
+            else line = next;
+            word.clear();
+        }
+        if (!line.empty()) help.push_back(line);
+        p = end ? end + 1 : p + strlen(p);
+    }
+    const size_t helps = help.size();
+    requirements.insert(requirements.begin(), help.begin(), help.end());
     int w=(wName>wCost?wName:wCost)+4;
     for(size_t k=0;k<requirements.size();k++){int rw=db_string_width(f,requirements[k].c_str(),DB_FONT6_XSPACING)+4;if(rw>w)w=rw;}
     const int h=(price[0]?lh*2:lh)+(int)requirements.size()*lh+2;
@@ -266,18 +314,19 @@ void sb_draw_tooltip(int fbw, int fbh)
     static HudPlate tipPlate;
     static HudKey tipKey;
     tipKey.clear(); tipKey.p(g_dbPack); tipKey.raw(g_dbPack->pal8, 768); tipKey.s(title);
-    tipKey.s(price); tipKey.i(w); tipKey.i(h);
+    tipKey.s(price); tipKey.i(w); tipKey.i(h); tipKey.i((int)helps);
     for (size_t k = 0; k < requirements.size(); k++) tipKey.s(requirements[k].c_str());
     const bool tipFresh = hud_plate_fresh(tipPlate, g_tipTex, tipKey);
     if (!tipFresh || hud_compose_verify()) {
     DB_Surface surf; surf.w = SBTIP_W; surf.h = SBTIP_H; surf.px = g_tipPx;
     db_clip_reset(&surf);
     memset(g_tipPx, DB_BLACK, sizeof g_tipPx);
-    unsigned char fp[16];
+    unsigned char fp[16], white[16];
     db_font_palette(fp, DB_GREEN, DB_TBLACK);
+    db_font_palette(white, DB_WHITE, DB_TBLACK);
     db_print(&surf, f, title, 2, 1, fp, DB_FONT6_XSPACING);
     if (price[0]) db_print(&surf, f, price, 2, 1 + lh, fp, DB_FONT6_XSPACING);
-    for(size_t k=0;k<requirements.size();k++)db_print(&surf,f,requirements[k].c_str(),2,1+(price[0]?lh*2:lh)+(int)k*lh,fp,DB_FONT6_XSPACING);
+    for(size_t k=0;k<requirements.size();k++)db_print(&surf,f,requirements[k].c_str(),2,1+(price[0]?lh*2:lh)+(int)k*lh,k<helps?white:fp,DB_FONT6_XSPACING);
     /* the 1995 box: one pixel of the text colour around the plate */
     db_line_h(&surf, 0, w - 1, 0,     DB_GREEN);
     db_line_h(&surf, 0, w - 1, h - 1, DB_GREEN);
@@ -1859,6 +1908,8 @@ SbHit sb_hit_dos(int dx, int dy, int* column, int* slot)
             return SBH_ITEM;
         }
     }
+    /* the power gauge, the column left of the strips (after them: they never overlap) */
+    if (dx >= DB_POW_X && dx < DB_POW_X + DB_POW_WIDTH && dy >= (g_sbRa ? 89 : DB_POW_Y)) return SBH_METER;
     return SBH_NONE;
 }
 
@@ -1875,6 +1926,7 @@ SbHit sb_hit_h6(int hx, int hy, int* column, int* slot)
         if(hy>=229&&hy<259)for(i=0;i<5;i++)if(hx>=32+31*i&&hx<60+31*i){*column=i;return SBH_CATEGORY;}
         if(hx>=30&&hx<186&&hy>=34&&hy<185)return SBH_RADAR;
         eh_refresh();int maxTop=std::max(0,((int)g_ehItems.size()+1)/2-g_h6Rows);
+        if((hx>=2&&hx<28&&hy>=229&&hy<rah_height(g_h6Rows)-33)||(hx>=30&&hx<144&&hy>=rah_height(g_h6Rows)-33&&hy<rah_height(g_h6Rows)-17))return SBH_METER;
         if(hy>=rah_height(g_h6Rows)-33&&hy<rah_height(g_h6Rows)-17&&maxTop>0){*column=0;if(hx>=152&&hx<170&&g_ehTop[g_ehCategory]>0)return SBH_UP;if(hx>=176&&hx<194&&g_ehTop[g_ehCategory]<maxTop)return SBH_DOWN;}
         for(c=0;c<2;c++)if(hx>=RAH_GRID_X+c*RAH_DX&&hx<RAH_GRID_X+c*RAH_DX+RAH_CW)for(r=0;r<g_h6Rows;r++)if(hy>=RAH_GRID_Y+r*RAH_DY&&hy<RAH_GRID_Y+r*RAH_DY+RAH_CH){*column=c;*slot=r;const EH_Display *d=eh_display(c,r);return d?(d->engine<0?SBH_LOCKED:SBH_ITEM):SBH_NONE;}
         return SBH_NONE;
@@ -1887,8 +1939,11 @@ SbHit sb_hit_h6(int hx, int hy, int* column, int* slot)
         for(c=0;c<2;c++)if(hx>=H6_COL_X[c]&&hx<H6_COL_X[c]+61)for(r=0;r<g_h6Rows;r++)if(hy>=hud640_row_y(r)+66&&hy<hud640_row_y(r)+111){
             *column=c;*slot=r;const EH_Display *d=eh_display(c,r);return d?(d->engine<0?SBH_LOCKED:SBH_ITEM):SBH_NONE;
         }
+        if (hx >= H6_METER_X && hx < H6_METER_X + H6_METER_W && hy >= 264 && hy < hud_enhanced_height(g_h6Rows) - 30) return SBH_METER;
         return SBH_NONE;
     }
+    if (hx >= H6_METER_X && hx < H6_METER_X + H6_METER_W &&
+        hy >= H6_METER_Y0 && hy < H6_METER_Y0 + hud640_meter_h(g_h6Rows)) return SBH_METER;
     if (hy >= H6_BTN_REPAIR_Y && hy < H6_BTN_REPAIR_Y + H6_BTN_REPAIR_H) {
         if (hx >= H6_BTN_REPAIR_X && hx < H6_BTN_REPAIR_X + H6_BTN_REPAIR_W) return SBH_REPAIR;
         if (hx >= H6_BTN_SELL_X   && hx < H6_BTN_SELL_X   + H6_BTN_SELL_W)   return SBH_SELL;

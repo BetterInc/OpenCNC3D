@@ -630,7 +630,9 @@ enum SbHit {
     /* The DATABASE plate, in the slot immediately right of OPTIONS. It exists only in
        Enhanced with the Enhanced HUD; codex_available() below is what decides, and the
        hit test asks it rather than assuming. */
-    SBH_DATABASE, SBH_POWER, SBH_CATEGORY, SBH_LOCKED
+    SBH_DATABASE, SBH_POWER, SBH_CATEGORY, SBH_LOCKED,
+    /* the power meter: nothing to press, it has the numbers in its tooltip */
+    SBH_METER
 };
 
 /* THE DRAWER. The bar slides out to the right and back, in BAR-LOCAL INTEGER pixels so
@@ -1554,13 +1556,15 @@ void sb_slide_step(void);
 
 extern bool g_sbTips;              /* --notooltips is the A/B */
 #define SBTIP_W 240                        /* DOS px: wider than "Construction Yard" */
-#define SBTIP_H 64
+#define SBTIP_H 128
+#define SBTIP_HELP_W 150                   /* where an explanation wraps */
 extern unsigned char g_tipPx[SBTIP_W * SBTIP_H];
 extern unsigned char g_tipRGBA[SBTIP_W * SBTIP_H * 4];
 extern GLuint g_tipTex;
 /* What the last draw resolved, so a script can assert it without reading pixels. */
 extern char g_tipName[64];
 extern char g_tipRequires[160];
+extern char g_tipHelp[256];         /* what it does, its power, or the meter's numbers */
 extern int  g_tipCost;
 /* AND WHAT SIZE IT CAME OUT AT: the DOS-pixel box that was rasterised and the whole step
    it was magnified by, both zero when the last frame drew no plate. Same argument as the

@@ -253,6 +253,14 @@ struct FxState {
           the wheel zooms it; OFF, the 240x200 window of 1995 (classic_large). */
     int   classic_large;
 
+    /* 0l. THE EXPLANATIONS. ON, a line about what a thing does beside its name when the
+          pointer rests on it, in the sidebar and in the menus; OFF, the name and price. */
+    int   hover_help;
+
+    /* 0m. THE HIGHEST FRAME RATE, in frames a second; 0 is no limit (frame_limit.h). The
+          Settings screen offers a list, this file takes any number. */
+    float fps_limit;
+
     int   enabled;          /* the master switch. 0 = the chain does not run at all   */
     int   dos_classic;      /* original 320x200 top-down 2D presentation */
 
@@ -1734,6 +1742,10 @@ static const FxParam FX_PARAMS[] = {
   "units answer the first order of a route only; off = they answer every leg" },
 { FXP_BOOL,  "classic_large", "larger Classic view", FXO(classic_large), 0,1,0,
   "Classic shows as much map as N64 and Enhanced; off = the 1995 window" },
+{ FXP_BOOL,  "hover_help", "explanations", FXO(hover_help), 0,1,0,
+  "what a unit, building or setting does, when the pointer rests on it" },
+{ FXP_STEP,  "fps_limit", "frame rate limit", FXO(fps_limit), 0,1000,1,
+  "the most frames a second in battle; 0 = no limit" },
 { FXP_BOOL,  "enabled", "post chain", FXO(enabled), 0,1,0,
   "off = the native N64 presentation" },
 { FXP_BOOL,  "dos_classic", "DOS Classic", FXO(dos_classic), 0,1,0,

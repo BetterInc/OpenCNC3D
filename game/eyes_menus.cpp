@@ -212,6 +212,7 @@ extern "C" void game_hdr_setup(int allowed) { (void)hdr_dials; hdr_setup(allowed
 extern "C" void game_menu_vsync(void)
 {
     const int want = g_vsyncCLI ? g_vsyncMode : vsync_from_row();
+    em_set_hover_help(g_fx.hover_help);
     if (want == g_vsyncApplied) return;
     if (SDL_GL_SetSwapInterval(want) != 0 && want == -1) SDL_GL_SetSwapInterval(1);
     g_vsyncApplied = want;

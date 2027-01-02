@@ -655,6 +655,11 @@ SCRIPT_VERB_NOINLINE bool script_verbs_11_evhcscreen(SCRIPT_VERB_PARAMS)
                (int)g_sbHover, g_sbHoverCol, g_sbHoverSlot,
                g_tipName[0] ? g_tipName : "-", g_tipCost);
         if(g_tipRequires[0])printf("SBTIPREQ|%s\n",g_tipRequires);
+        if (g_tipHelp[0]) {       /* one line: the breaks print as slashes */
+            std::string s = g_tipHelp;
+            for (char& ch : s) if (ch == '\n') ch = '/';
+            printf("SBTIPHELP|%s\n", s.c_str());
+        }
         fflush(stdout);
     } else if (!strcmp(cmd, "sbtipnames")) {
         /* Every name the bake produced, so a gate can assert the TABLE rather than one

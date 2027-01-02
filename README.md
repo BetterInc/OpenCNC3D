@@ -124,6 +124,10 @@ The game is made for mouse and keyboard; a controller works too. Every key can b
 The map moves equally fast on every screen size; **Settings** has the speed. In Classic you see as
 much of the map as in N64. For the view of 1995, switch off **Larger view in Classic** there.
 
+Rest the pointer on a unit or building in the sidebar to read what it does and how much power it
+needs. On the power bar you see the exact numbers. Settings, match rules and the countries of Red
+Alert explain themselves in the same way.
+
 To move the map with **WASD**, switch on **WASD scrolls map** under **Settings > Gameplay**.
 Attack-move is then on Q, stop on F and build again on R.
 
@@ -133,6 +137,8 @@ Attack-move is then on Q, stop on F and build again on R.
 |---|---|
 | Brightness, contrast and colour, for the whole screen | **Settings > Display** |
 | Health bars: off, selected, selected and damaged, or always | **Settings > Interface** |
+| Frame limit: fewer frames a second, for a cooler and quieter computer | **Settings > Display** |
+| Explanations: what a unit, building or setting does | **Settings > Interface** |
 | Silent waypoints: units answer only the first order of a route (Shift + click) | **Settings > Audio** |
 
 ## Multiplayer

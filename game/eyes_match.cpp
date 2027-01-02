@@ -206,6 +206,10 @@ void opt_apply_gameplay(void* user, const DOPT_Gameplay* g)
     g_fx.hb_mode           = (float)g->bars;
     g_fx.quiet_queue       = g->quiet;
     g_fx.classic_large     = g->large;
+    g_fx.hover_help        = g->help;
+    /* a number of the player's own in the settings file stays until the slider is moved */
+    if (dopt_fps_step((int)(g_fx.fps_limit + 0.5f)) != g->fps) g_fx.fps_limit = (float)dopt_fps_of(g->fps);
+    em_set_hover_help(g_fx.hover_help);
 }
 
 /* THE DISPLAY ROWS: the window is switched only when the mode or the size actually
@@ -486,6 +490,8 @@ void opt_reset_visuals(void* user, DOPT_Visuals* v, int mode)
     d.hb_mode               = g_fx.hb_mode;
     d.quiet_queue           = g_fx.quiet_queue;
     d.classic_large         = g_fx.classic_large;
+    d.hover_help            = g_fx.hover_help;
+    d.fps_limit             = g_fx.fps_limit;
     d.display_mode          = g_fx.display_mode;
     d.res_w                 = g_fx.res_w;
     d.res_h                 = g_fx.res_h;

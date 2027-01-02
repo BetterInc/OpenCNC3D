@@ -206,6 +206,8 @@ void fx_defaults(FxState* s)
     s->pic_bright = s->pic_contrast = s->pic_colour = FX_PIC_MID;
     s->quiet_queue = 1;
     s->classic_large = 1;
+    s->hover_help = 1;
+    s->fps_limit = 0.0f;
 
     /* 2. NOT COPIED FROM THE FILE (2 of 2). The saved preset says enabled 1 because it
           was saved from a running Enhanced session. The compiled default stays OFF: the

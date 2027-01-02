@@ -1,6 +1,7 @@
 /* Hidden native-render/control integration test, not a playable UI fixture. */
 #include "enhanced_menu.cpp"
 #include <cassert>
+#include <functional>
 #include "menu_language_text.h"
 static int applied=0;
 static int sounds[2]={};
@@ -224,6 +225,50 @@ static void keys_page(DOPT_State *state,const char *prefix){
 }
 static void count_apply(void*,const DOPT_Settings*){tabapplied++;}
 static void count_gp(void*,const DOPT_Gameplay*){tabgp++;}
+/* EVERY SWITCH AND SLIDER EXPLAINS ITSELF: the pointer on each one's middle, once the wait is
+   over, draws more than the page without it, and with the explanations off it does not.
+   Returns the names that have no line. */
+static std::string help_missing(const std::function<void()> &build){
+ std::string missing;const int n=int(v.seats.size());
+ for(int i=0;i<n;i++){const Seat q=v.seats[i];if(q.kind!=CHECK&&q.kind!=RANGE)continue;
+  const MenuHelp *t=v.kind==OPT?SETTINGS_HELP:LOBBY_HELP;
+  const int k=v.kind==OPT?int(sizeof SETTINGS_HELP/sizeof SETTINGS_HELP[0]):int(sizeof LOBBY_HELP/sizeof LOBBY_HELP[0]);
+  if(!menu_help(t,k,q.sourceLabel)){missing+=" ["+q.sourceLabel+"]";continue;}
+  v.mousex=q.x+q.w/2;v.mousey=q.y+q.h/2;
+  hover_help=false;build();const std::vector<unsigned char> plain=v.rgba;
+  hover_help=true;build();build();assert(v.rgba.size()==plain.size());
+  int top=v.h,bottom=-1;for(int y=0;y<v.h;y++)if(memcmp(&v.rgba[y*v.w*4],&plain[y*v.w*4],v.w*4)){top=std::min(top,y);bottom=y;}
+  assert(bottom>=0&&bottom-top>=36&&top>=20&&bottom<v.h-16);
+  assert(bottom<q.y||top>=q.y+q.h);      /* never over the control itself */
+ }
+ return missing;
+}
+/* The match rules of Skirmish and of a room, and Red Alert's countries with their list open. */
+static void help_lobby(const DB_Pack *pack,const char *prefix,bool ra){
+ static SK_Map map={};map.scen="SCM01EA";map.name="Help review";map.starts=4;map.w=map.h=64;
+ const Uint32 wait=help_wait;help_wait=0;
+ SK_State st;sk_init(&st,&map,1,nullptr);if(ra)sk_set_red_alert(&st);
+ for(int net:{0,1}){st.net=net;em_lobby(&st,pack);v.sksection=1;em_lobby(&st,pack);
+  const std::string none=help_missing([&]{em_lobby(&st,pack);});
+  if(!none.empty())printf("ENMENU|%s|no explanation for a rule:%s\n",prefix,none.c_str()),fflush(stdout);assert(none.empty());}
+ st.net=0;em_lobby(&st,pack);for(const Seat &q:std::vector<Seat>(v.seats))if(q.sourceLabel=="Crates"){v.mousex=q.x+9;v.mousey=q.y+9;}
+ em_lobby(&st,pack);em_lobby(&st,pack);em_viewport(1280,720);assert(em_write_shot((shotdir+"/"+prefix+"-wishes-help-rules.png").c_str(),1280,720));
+ if(ra){v.mousex=-1000;st.popup=0;v.sksection=0;v.drop=-11;em_lobby(&st,pack);v.drop=-11;em_lobby(&st,pack);int told=0;
+  for(const Seat &q:std::vector<Seat>(v.seats))if(q.action==SKCOUNTRY){const char *t=menu_help(LOBBY_HELP,int(sizeof LOBBY_HELP/sizeof LOBBY_HELP[0]),q.sourceLabel);assert(t);told++;
+   if(q.sourceLabel=="Germany"){v.mousex=q.x+9;v.mousey=q.y+9;}}
+  assert(told==8);em_lobby(&st,pack);em_lobby(&st,pack);assert(em_write_shot((shotdir+"/ra-wishes-help-country.png").c_str(),1280,720));}
+ v.mousex=v.mousey=-1000;help_wait=wait;em_reset();
+ printf("ENMENU|%s|explanations|every match rule%s=PASS\n",prefix,ra?" and country":"");
+}
+static void help_gate(DOPT_State *state,const char *prefix){
+ const Uint32 wait=help_wait;help_wait=0;
+ for(int tab=0;tab<7;tab++){v.section=tab;em_options(state);const std::string none=help_missing([&]{em_options(state);});
+  if(!none.empty())printf("ENMENU|%s|no explanation on page %d:%s\n",prefix,tab,none.c_str()),fflush(stdout);assert(none.empty());}
+ v.section=0;em_options(state);for(const Seat &q:std::vector<Seat>(v.seats))if(q.sourceLabel=="Frame limit"){v.mousex=q.x+9;v.mousey=q.y+9;}
+ em_options(state);em_options(state);assert(em_write_shot((shotdir+"/"+prefix+"-wishes-help.png").c_str(),1280,720));
+ v.mousex=v.mousey=-1000;help_wait=wait;em_options(state);
+ printf("ENMENU|%s|explanations|every switch and slider of seven pages=PASS\n",prefix);
+}
 static void settings_tabs(DOPT_State *state,const char *prefix){
  dopt_bind(state,NULL,count_apply);dopt_bind_gameplay(state,count_gp);state->page=DOPT_PAGE_ADVANCED;em_options(state);
  const int sliders[2][4]={{DOPT_ES_SPEED,DOPT_ES_SCROLL,DOPT_ES_SCROLLPUSH,DOPT_ES_SCROLLGRAB},{DOPT_ES_MUSIC,DOPT_ES_SOUND,DOPT_ES_VOICES,DOPT_ES_AMBIENCE}};
@@ -250,9 +295,13 @@ static void settings_tabs(DOPT_State *state,const char *prefix){
   auto slide=[&](int which){for(int f:{1000,0,1000}){const int before=tabgp;click(state,EM_SETTING_SEAT-which,f);em_options(state);
    assert(dopt_enh_setting_value(state,which)==(f?dopt_enh_setting_max(which):0));if(f!=1000)assert(tabgp>before);}};
   for(int which:picture)slide(which);
+  slide(DOPT_ES_FPS);assert(dopt_fps_of(state->gp.fps)==360&&dopt_fps_step(100)==7&&dopt_fps_step(61)==4&&!dopt_fps_step(0));
+  dopt_enh_setting(state,DOPT_ES_FPS,0);
+  help_gate(state,prefix);
   v.section=3;em_options(state);slide(DOPT_ES_BARS);assert(state->gp.bars==3);
   dopt_enh_setting(state,DOPT_ES_BARS,2);
   {const int large=state->gp.large;click(state,EM_SETTING_SEAT-DOPT_ES_LARGE);em_options(state);assert(state->gp.large==!large);}
+  {const int help=state->gp.help;click(state,EM_SETTING_SEAT-DOPT_ES_HELP);em_options(state);assert(state->gp.help==!help);}
   v.section=6;em_options(state);const int was=state->gp.quiet;click(state,EM_SETTING_SEAT-DOPT_ES_QUIET);em_options(state);assert(state->gp.quiet==!was);
  }
  v.section=0;printf("ENMENU|%s|settings-tabs|gameplay and audio drawn, sliders to both ends, mouse scheme set three ways, switches toggled, page kept=PASS\n",prefix);
@@ -764,10 +813,10 @@ int main(int argc,char **argv){
  }
  /* --settings-only: the title's Settings screen alone, both games, for a quick look */
  if(argc==3&&!strcmp(argv[2],"--settings-only")){
-  title_settings(win,p);pause_audio(p,"td");db_pack_free(p);
+  help_lobby(p,"td",false);title_settings(win,p);pause_audio(p,"td");db_pack_free(p);
   FILE *f=fopen("ra3d/dosmenu.pack","rb");
   if(f){fclose(f);em_set_red_alert("Settings review","");texture=bgtexture=logotexture=legaltexture=bgtexture_lo=logotexture_lo=0;em_reset();assert(em_available());
-   p=db_pack_load("ra3d/dosmenu.pack",err,sizeof err);assert(p);DOPT_State o={};dopt_settings_init(&o.set);dopt_open(&o,p);em_title_mode(1);
+   p=db_pack_load("ra3d/dosmenu.pack",err,sizeof err);assert(p);help_lobby(p,"ra",true);DOPT_State o={};dopt_settings_init(&o.set);dopt_open(&o,p);em_title_mode(1);
    settings_tabs(&o,"ra");language_box(&o,"ra");pause_audio(p,"ra");em_title_mode(1);o.page=DOPT_PAGE_ADVANCED;v.section=6;em_options(&o);em_viewport(1280,720);assert(em_write_shot((shotdir+"/ra-title-settings-audio.png").c_str(),1280,720));db_pack_free(p);}
   SDL_GL_DeleteContext(gl);SDL_DestroyWindow(win);SDL_Quit();puts("ENMENU|SETTINGS|PASS");return 0;
  }
